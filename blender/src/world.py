@@ -36,6 +36,64 @@ def ease_in_out_quint(x):
     x = clamp01(x)
     return 16.0 * x**5 if x < 0.5 else 1.0 - ((-2.0 * x + 2.0) ** 5) * 0.5
 
+def cubic_bezier_ease(x1, y1, x2, y2, u):
+    """Exact CSS / After Effects / Alight Motion cubic-bezier(x1,y1,x2,y2) speed-graph solver."""
+    u = clamp01(u)
+    if u <= 0.0:
+        return 0.0
+    if u >= 1.0:
+        return 1.0
+    ax = 3.0 * x1 - 3.0 * x2 + 1.0
+    bx = 3.0 * x2 - 6.0 * x1
+    cx = 3.0 * x1
+    t = u
+    for _ in range(6):
+        xt = ((ax * t + bx) * t + cx) * t - u
+        dx = (3.0 * ax * t + 2.0 * bx) * t + cx
+        if abs(dx) < 1e-6:
+            break
+        t = clamp01(t - xt / dx)
+    ay = 3.0 * y1 - 3.0 * y2 + 1.0
+    by = 3.0 * y2 - 6.0 * y1
+    cy = 3.0 * y1
+    return ((ay * t + by) * t + cy) * t
+
+def ease_whip_in(x):
+    """Alight Motion / FluidMotionEngine blistering launch -> silky zero-jerk drift landing (for 3D typography)."""
+    return cubic_bezier_ease(0.05, 0.96, 0.14, 1.0, x)
+
+def ease_whip_out(x):
+    """Alight Motion / FluidMotionEngine smooth accelerating departure."""
+    return cubic_bezier_ease(0.84, 0.0, 0.96, 0.18, x)
+
+def ease_silk(x):
+    """Editorial long silky glide with gentle midpoint float and zero harsh stops."""
+    return cubic_bezier_ease(0.32, 0.0, 0.18, 1.0, x)
+
+def ease_arrive(x):
+    """Fluid cinema deceleration into continuous floating hold."""
+    return cubic_bezier_ease(0.12, 0.92, 0.22, 1.0, x)
+
+def cam_whip_in(x):
+    """Cinema-calibrated asymmetric fast entry -> continuous floating drift (v_peak <= 2.4x, v_end > 0)."""
+    x = clamp01(x)
+    return 0.18 * x + 0.82 * cubic_bezier_ease(0.24, 0.66, 0.34, 1.0, x)
+
+def cam_whip_out(x):
+    """Cinema-calibrated continuous drift -> smooth accelerating exit (v_start > 0, v_peak <= 2.4x)."""
+    x = clamp01(x)
+    return 0.18 * x + 0.82 * cubic_bezier_ease(0.66, 0.0, 0.76, 0.34, x)
+
+def cam_silk(x):
+    """Cinema-calibrated silky glide with non-zero endpoint floor (ZERO dead-stop braking!)."""
+    x = clamp01(x)
+    return 0.28 * x + 0.72 * cubic_bezier_ease(0.38, 0.0, 0.24, 1.0, x)
+
+def cam_arrive(x):
+    """Cinema-calibrated smooth deceleration settling into gentle living drift."""
+    x = clamp01(x)
+    return 0.22 * x + 0.78 * cubic_bezier_ease(0.28, 0.62, 0.42, 1.0, x)
+
 def catmull_rom(p0, p1, p2, p3, u):
     u2 = u * u
     u3 = u2 * u
@@ -58,6 +116,16 @@ def eval_keyed_spline(keys, t, vec=True):
             raw_u = clamp01((t - t0) / max(1e-5, t1 - t0))
             if mode == 'cut':
                 return Vector(v0) if vec else v0
+            elif mode == 'whip_in':
+                u = cam_whip_in(raw_u)
+            elif mode == 'whip_out':
+                u = cam_whip_out(raw_u)
+            elif mode == 'silk':
+                u = cam_silk(raw_u)
+            elif mode == 'arrive':
+                u = cam_arrive(raw_u)
+            elif mode == 'flow':
+                u = raw_u
             elif mode == 'whip':
                 u = ease_in_out_expo(raw_u)
             elif mode == 'quint':
@@ -79,14 +147,14 @@ def eval_keyed_spline(keys, t, vec=True):
             next_m = keys[i + 1][2] if (i + 1 < len(keys) - 1) else 'smooth'
             if mode in ('whip', 'quint') or prev_m in ('whip', 'cut') or next_m in ('cut',):
                 return vlerp(p1, p2, u)
-            # Clamp neighbor control points to <= 1.2x segment length (After Effects / Maya auto-clamped spline:
-            # preserves silky curved orbits while mathematically eliminating huge Catmull-Rom overshoot recoil on holds!)
+            # Clamp neighbor control points cleanly (allows silky continuous C1 arcs without recoil!)
+            clamp_fac = 1.45 if mode in ('flow', 'silk', 'whip_in', 'whip_out', 'arrive') else 1.2
             d_prev = (p1 - p0).length
             d_next = (p3 - p2).length
-            if d_prev > seg_len * 1.2:
-                p0 = p1 - (p1 - p0).normalized() * (seg_len * 1.2)
-            if d_next > seg_len * 1.2:
-                p3 = p2 + (p3 - p2).normalized() * (seg_len * 1.2)
+            if d_prev > seg_len * clamp_fac:
+                p0 = p1 - (p1 - p0).normalized() * (seg_len * clamp_fac)
+            if d_next > seg_len * clamp_fac:
+                p3 = p2 + (p3 - p2).normalized() * (seg_len * clamp_fac)
             return catmull_rom(p0, p1, p2, p3, u)
     return Vector(keys[-1][1]) if vec else keys[-1][1]
 
@@ -1886,6 +1954,146 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
                      location=(-width*0.5 + 0.85, y_start + length - 1.65, z_fl + 0.30),
                      rotation=(0.0, 0.0, math.radians(35.0)), scale=0.86, pick_mesh_indices=[3, 7])
 
+    # 8. ENRICHED OFFICIAL MV NINA AI INTERIOR STORYTELLING (Fills empty floor/wall zones with 0% collisions!)
+    # 8A. Signature MV Vertical Striped Accent Wall Paneling behind Bed (Official MV 01:52-02:04!)
+    mat_batten_rose = make_pbr_mat("MVWallBattenRose", (0.84, 0.50, 0.60, 1.0), metallic=0.0, roughness=0.86, coat=0.0, spec=0.10)
+    mat_batten_teal = make_pbr_mat("MVWallBattenTeal", (0.22, 0.42, 0.48, 1.0), metallic=0.0, roughness=0.88, coat=0.0, spec=0.10)
+    for bi_w in range(15):
+        by_b = bed_y - 2.10 + bi_w * 0.30
+        b_mat = mat_batten_rose if (bi_w % 2 == 0) else mat_batten_teal
+        box(f"MVBedWallBatten_{bi_w}", (width * 0.5 - 0.168, by_b, z_fl + 2.38), (0.024, 0.11, 2.52), b_mat, bev_w=0.004)
+
+    # 8B. Right-Wall Curated Console + Mantel Clock + Books + Standing Frame + MV Calendar & Fence Gallery (Y=19.5..24.4!)
+    rc_x = width * 0.5 - 0.44
+    rc_y = y_start + 11.30  # Y = 20.30 (clean 0.90m north of North Nightstand, 0.60m south of Pedestal Table!)
+    box("MVRightConsoleBody", (rc_x, rc_y, z_fl + 0.42), (0.44, 1.56, 0.68), mat_nightstd, bev_w=0.012)
+    for lx in (-0.17, 0.17):
+        for ly in (-0.68, 0.68):
+            lathe_mesh(f"MVRCLeg_{lx:.2f}_{ly:.2f}", [(0.015, 0.0), (0.021, 0.09)], (rc_x + lx, rc_y + ly, z_fl), mat_bed_wood, segs=12)
+    box("MVRightConsoleTop", (rc_x, rc_y, z_fl + 0.775), (0.48, 1.62, 0.030), mat_pedestal, bev_w=0.008)
+    rc_top = z_fl + 0.790
+    import_cc0_model("RightConsoleClock", os.path.join(mod_dir, "mantel_clock_01"), col, parent=root,
+                     location=(rc_x - 0.02, rc_y - 0.36, rc_top),
+                     rotation=(0.0, 0.0, math.radians(-82.0)), scale=0.92)
+    import_cc0_model("RightConsoleFrame", os.path.join(mod_dir, "standing_picture_frame_01"), col, parent=root,
+                     location=(rc_x + 0.02, rc_y + 0.02, rc_top),
+                     rotation=(0.0, 0.0, math.radians(-105.0)), scale=1.05)
+    import_cc0_model("RightConsoleBooks", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=root,
+                     location=(rc_x - 0.01, rc_y + 0.42, rc_top),
+                     rotation=(0.0, 0.0, math.radians(-90.0)), scale=1.05)
+    if tex_assets_dir:
+        fp_cal = os.path.join(tex_assets_dir, "mv_calendar_grid.png")
+        if os.path.exists(fp_cal):
+            cal_art = build_oled_frame(
+                "AptMVCalendarArtR", col, w=0.88, h=1.28, depth=0.026, radius=0.010, bezel_pad=0.028,
+                image_path=fp_cal, bezel_color=(0.06, 0.09, 0.14, 1.0), bezel_rough=0.42, bezel_metal=0.45,
+                emission_strength=0.42
+            )
+            cal_art["root"].location = (width * 0.5 - 0.20, rc_y, 0.54)
+            cal_art["root"].rotation_euler = (0.0, 0.0, math.radians(-90.0))
+            cal_art["root"].parent = root
+        fp_fence = os.path.join(tex_assets_dir, "mv_clips", "poster_1_fence.jpg")
+        if os.path.exists(fp_fence):
+            fence_art = build_oled_frame(
+                "AptMVFenceArtR", col, w=1.28, h=0.72, depth=0.026, radius=0.010, bezel_pad=0.028,
+                image_path=fp_fence, bezel_color=(0.06, 0.09, 0.14, 1.0), bezel_rough=0.42, bezel_metal=0.45,
+                emission_strength=0.40
+            )
+            fence_art["root"].location = (width * 0.5 - 0.20, y_start + 13.85, 0.58)
+            fence_art["root"].rotation_euler = (0.0, 0.0, math.radians(-90.0))
+            fence_art["root"].parent = root
+        fp_kanji = os.path.join(tex_assets_dir, "mv_kanji_crest_4k.png")
+        if os.path.exists(fp_kanji):
+            kj_art = build_oled_frame(
+                "AptMVKanjiArtL", col, w=0.82, h=0.82, depth=0.024, radius=0.010, bezel_pad=0.026,
+                image_path=fp_kanji, bezel_color=(0.06, 0.09, 0.14, 1.0), bezel_rough=0.42, bezel_metal=0.45,
+                emission_strength=0.44
+            )
+            kj_art["root"].location = (-width * 0.5 + 0.20, y_start + 5.25, 0.56)
+            kj_art["root"].rotation_euler = (0.0, 0.0, math.radians(90.0))
+            kj_art["root"].parent = root
+
+    # 8C. Left Entrance Plant Stand (between interior door Y=12.4 and TV credenza Y=16.8)
+    lathe_mesh("MVEntranceStand", [
+        (0.16, 0.0), (0.15, 0.02), (0.042, 0.07), (0.028, 0.54), (0.14, 0.58), (0.15, 0.60)
+    ], (-width * 0.5 + 0.48, y_start + 5.25, z_fl), mat_pedestal, segs=32)
+    import_cc0_model("EntrancePlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=root,
+                     location=(-width * 0.5 + 0.48, y_start + 5.25, z_fl + 0.60),
+                     rotation=(0.0, 0.0, math.radians(38.0)), scale=1.05)
+
+    # 8D. Mid-Century Balcony Reading Chair on Right Corner (frames pedestal cosmos vase & balcony view!)
+    chair_o = import_cc0_model(
+        "BalcLoungeChair", os.path.join(mod_dir, "mid_century_lounge_chair"), col, parent=root,
+        location=(2.46, y_start + 14.85, z_fl),
+        rotation=(0.0, 0.0, math.radians(-136.0)), scale=0.76
+    )
+    if chair_o:
+        mat_chair_fab = make_pbr_mat("MVChairSakuraFabric", (0.78, 0.48, 0.58, 1.0), metallic=0.0, roughness=0.90, coat=0.0, spec=0.08)
+        for ch in chair_o.children_recursive:
+            if ch.type == 'MESH' and ch.data:
+                for si, ms in enumerate(ch.data.materials):
+                    mn = (ms.name if ms else "").lower()
+                    if any(k in mn for k in ("fabric", "cushion", "leather", "cloth", "seat")):
+                        ch.data.materials[si] = mat_chair_fab
+
+    # 8E. Central Living Lounge Zone (Second Woven Rug + Low Coffee Table + Iconic "さよなら" Smartphone + Cassette!)
+    mat_rug_lounge = make_pbr_mat("AptLoungeRugMat", (0.20, 0.34, 0.42, 1.0), metallic=0.0, roughness=0.94, coat=0.0, spec=0.06)
+    box("AptLoungeRug", (-0.18, y_start + 11.75, z_fl + 0.005), (2.55, 3.15, 0.010), mat_rug_lounge, bev_w=0.003)
+    ct_x, ct_y = -0.22, y_start + 11.70
+    import_cc0_model("AptCoffeeTable", os.path.join(mod_dir, "modern_coffee_table_01"), col, parent=root,
+                     location=(ct_x, ct_y, z_fl),
+                     rotation=(0.0, 0.0, math.radians(90.0)), scale=0.92)
+    ct_top = z_fl + 0.390 * 0.92
+    import_cc0_model("CoffeeTableCassette", os.path.join(mod_dir, "cassette_player"), col, parent=root,
+                     location=(ct_x - 0.28, ct_y + 0.14, ct_top),
+                     rotation=(0.0, 0.0, math.radians(22.0)), scale=0.92)
+    # Iconic "さよなら" Smartphone resting on the coffee table (story anchor from Thanatos no Yuwaku!)
+    if tex_assets_dir:
+        fp_phone = os.path.join(tex_assets_dir, "phone_sayonara.png")
+        if os.path.exists(fp_phone):
+            ph_frame = build_oled_frame(
+                "AptSayonaraPhone", col, w=0.115, h=0.230, depth=0.011, radius=0.016, bezel_pad=0.006,
+                image_path=fp_phone, bezel_color=(0.04, 0.05, 0.08, 1.0), bezel_rough=0.22, bezel_metal=0.88,
+                emission_strength=1.35, physical_glass=True
+            )
+            ph_frame["root"].location = (ct_x + 0.18, ct_y - 0.10, ct_top + 0.009)
+            ph_frame["root"].rotation_euler = (math.radians(-90.0), 0.0, math.radians(-26.0))
+            ph_frame["root"].parent = root
+
+    # 8F. Delicate Scattered Nina Ai Magenta-Sakura Petals around Pedestal Table Base (MV signature accent!)
+    mat_floor_petal = make_pbr_mat("MVFloorPetalMagenta", (0.94, 0.22, 0.46, 1.0), metallic=0.0, roughness=0.68, coat=0.0,
+                                   emission=(0.94, 0.22, 0.46, 1.0), emission_str=0.18)
+    bm_fp = bmesh.new()
+    for p_i, (px_o, py_o, p_ang, p_sc) in enumerate([
+        (-0.34, -0.22, 18, 0.036), (-0.18, -0.42, 64, 0.028), (0.28, -0.30, 112, 0.034),
+        ( 0.42,  0.12, 42, 0.026), (-0.42,  0.18, 145, 0.032), (0.12,  0.38, 88, 0.030),
+        (-0.08,  0.26, 15, 0.024), ( 0.32,  0.34, 130, 0.028),
+    ]):
+        rm_fp = Matrix.Translation((pt_x + px_o, pt_y + py_o, z_fl + 0.006)) @ Matrix.Rotation(math.radians(p_ang), 4, 'Z')
+        ret_fp = bmesh.ops.create_uvsphere(bm_fp, u_segments=8, v_segments=5, radius=1.0)
+        for v in ret_fp["verts"]:
+            v.co = rm_fp @ Vector((v.co.x * p_sc, v.co.y * p_sc * 0.52, v.co.z * 0.003))
+    m_fp = bpy.data.meshes.new("MVFloorPetalsM"); bm_fp.to_mesh(m_fp); bm_fp.free(); set_smooth(m_fp)
+    o_fp = bpy.data.objects.new("MVFloorPetals", m_fp); o_fp.data.materials.append(mat_floor_petal)
+    o_fp.visible_shadow = False; link_obj(o_fp, col); o_fp.parent = root
+
+    # 8G. Overhead CC0 Modern Ceiling Pendant Lamp above Lounge Coffee Table (safe clearance Z >= +1.28!)
+    pend_o = import_cc0_model(
+        "AptCeilingPendant", os.path.join(mod_dir, "modern_ceiling_lamp_01"), col, parent=root,
+        location=(ct_x, ct_y, z_fl + height - 0.94),
+        rotation=(0.0, 0.0, 0.0), scale=0.84
+    )
+    if pend_o:
+        for ch in pend_o.children_recursive:
+            if ch.type == 'MESH':
+                ch.visible_shadow = False
+    ld_pend = bpy.data.lights.new("AptPendantGlow", type='POINT')
+    ld_pend.energy = 85.0; ld_pend.shadow_soft_size = 0.42; ld_pend.color = (1.0, 0.80, 0.72)
+    lo_pend = bpy.data.objects.new("AptPendantGlow", ld_pend)
+    lo_pend.location = (ct_x, ct_y, z_fl + height - 1.04)
+    lo_pend.visible_glossy = False
+    link_obj(lo_pend, col); lo_pend.parent = root
+
     # --- OFFICIAL MV SOFT STYLIZED ANIME-3D CYCLES LIGHTING (ALL-SOFT, WARM SAKURA SUNLIGHT vs COOL TEAL SHADOWS!) ---
     def add_area(nm, loc, rot, sx, sy, energy, col_rgb):
         ld = bpy.data.lights.new(nm, type='AREA')
@@ -1940,6 +2148,24 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
     box("CurtainTrack", (0.0, y_win - 0.48, z_fl + height - 0.14), (win_w + 1.2, 0.04, 0.03), mat_alum)
     build_draped_linen_curtain("CurtainL", col, -win_w*0.50, y_win - 0.52, z_fl + height*0.5 - 0.06, 1.05, height - 0.20, -1.0, mat_curtain, root)
     build_draped_linen_curtain("CurtainR", col,  win_w*0.50, y_win - 0.52, z_fl + height*0.5 - 0.06, 1.05, height - 0.20,  1.0, mat_curtain, root)
+    # Soft Sheer Inner Voile Curtain Layer catching aqua-sakura moonlight from Tokyo canyon!
+    mat_sheer = bpy.data.materials.new("AptSheerVoileMat")
+    mat_sheer.use_nodes = True
+    snt = mat_sheer.node_tree; snt.nodes.clear()
+    s_out = snt.nodes.new("ShaderNodeOutputMaterial")
+    s_tr  = snt.nodes.new("ShaderNodeBsdfTransparent")
+    s_bs  = snt.nodes.new("ShaderNodeBsdfPrincipled")
+    s_bs.inputs["Base Color"].default_value = (0.76, 0.88, 0.96, 1.0)
+    s_bs.inputs["Roughness"].default_value = 0.88
+    s_bs.inputs["Emission Color"].default_value = (0.52, 0.80, 0.94, 1.0)
+    s_bs.inputs["Emission Strength"].default_value = 0.16
+    s_mx  = snt.nodes.new("ShaderNodeMixShader"); s_mx.inputs["Fac"].default_value = 0.28
+    snt.links.new(s_tr.outputs["BSDF"], s_mx.inputs[1])
+    snt.links.new(s_bs.outputs["BSDF"], s_mx.inputs[2])
+    snt.links.new(s_mx.outputs["Shader"], s_out.inputs["Surface"])
+    sh_l = build_draped_linen_curtain("SheerCurtainL", col, -win_w*0.36, y_win - 0.34, z_fl + height*0.5 - 0.06, 0.65, height - 0.24, -1.0, mat_sheer, root)
+    sh_r = build_draped_linen_curtain("SheerCurtainR", col,  win_w*0.36, y_win - 0.34, z_fl + height*0.5 - 0.06, 0.65, height - 0.24,  1.0, mat_sheer, root)
+    sh_l.visible_shadow = False; sh_r.visible_shadow = False
     box("BalcDeck", (0.0, y_win + 1.1, z_fl - 0.08), (win_w + 2.2, 2.2, 0.22), mat_alum)
     box("BalcRailTop", (0.0, y_win + 1.85, z_fl + 1.16), (win_w + 2.0, 0.052, 0.052), mat_alum)
     box("BalcRailMid", (0.0, y_win + 1.85, z_fl + 0.64), (win_w + 2.0, 0.024, 0.024), mat_alum)
@@ -2274,6 +2500,55 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
             cal_f["root"].location = (7.48, 67.6, 2.55)
             cal_f["root"].rotation_euler = (0.0, 0.0, math.radians(-83.0))
             cal_f["root"].parent = root
+        # Official MV Kanji Crest Tower Banner on left canyon skyscraper (balances Calendar Facade with Yoru ni Kakeru identity!)
+        kj_fp = os.path.join(tex_assets_dir, "mv_kanji_crest_4k.png")
+        if os.path.exists(kj_fp):
+            kj_f = build_oled_frame(
+                "TkyMVKanjiBanner", col, w=3.80, h=3.80, depth=0.12, radius=0.04, bezel_pad=0.06,
+                image_path=kj_fp, bezel_color=(0.04, 0.08, 0.18, 1.0), bezel_rough=0.35, bezel_metal=0.78,
+                emission_strength=0.84, physical_glass=True
+            )
+            kj_f["root"].location = (-7.48, 60.5, 3.25)
+            kj_f["root"].rotation_euler = (0.0, 0.0, math.radians(83.0))
+            kj_f["root"].parent = root
+
+    # Sweeping Translucent Nina Ai Leading-Line Satin Light Ribbons weaving along outer canyon flanks (|X| = 5.4..6.6m -> zero text clip!)
+    for rib_idx, (r_side, r_col, r_z0, r_amp, r_phase) in enumerate([
+        (-1.0, (0.98, 0.34, 0.56, 1.0), 1.85, 1.15, 0.4),   # Coral-Pink Nina Ai leading ribbon (Left)
+        ( 1.0, (0.34, 0.88, 0.86, 1.0), 2.55, 1.05, 2.1),   # Cyan-Mint Nina Ai leading ribbon (Right)
+    ]):
+        mat_rib = bpy.data.materials.new(f"TkyMVRibbonMat_{rib_idx}")
+        mat_rib.use_nodes = True
+        rnt = mat_rib.node_tree; rnt.nodes.clear()
+        r_out = rnt.nodes.new("ShaderNodeOutputMaterial")
+        r_tr  = rnt.nodes.new("ShaderNodeBsdfTransparent")
+        r_em  = rnt.nodes.new("ShaderNodeEmission")
+        r_em.inputs["Color"].default_value = r_col
+        r_em.inputs["Strength"].default_value = 2.20
+        r_mx  = rnt.nodes.new("ShaderNodeMixShader"); r_mx.inputs["Fac"].default_value = 0.28
+        rnt.links.new(r_tr.outputs["BSDF"], r_mx.inputs[1])
+        rnt.links.new(r_em.outputs["Emission"], r_mx.inputs[2])
+        rnt.links.new(r_mx.outputs["Shader"], r_out.inputs["Surface"])
+
+        bm_rb = bmesh.new()
+        n_seg_r = 72
+        prev_pair = None
+        for si_r in range(n_seg_r + 1):
+            ur = si_r / float(n_seg_r)
+            ry = lerp(30.5, 81.0, ur)
+            rx = r_side * (5.95 + 0.55 * math.sin(ur * math.tau * 2.2 + r_phase))
+            rz = r_z0 + r_amp * math.cos(ur * math.tau * 1.8 + r_phase) + ur * 1.4
+            rw = 0.14 * (0.65 + 0.35 * math.sin(ur * math.pi))
+            v_lo = bm_rb.verts.new((rx, ry, rz - rw))
+            v_hi = bm_rb.verts.new((rx + r_side * 0.05, ry, rz + rw))
+            if prev_pair is not None:
+                bm_rb.faces.new((prev_pair[0], v_lo, v_hi, prev_pair[1]))
+            prev_pair = (v_lo, v_hi)
+        bmesh.ops.recalc_face_normals(bm_rb, faces=bm_rb.faces)
+        m_rb = bpy.data.meshes.new(f"TkyMVRibbonM_{rib_idx}"); bm_rb.to_mesh(m_rb); bm_rb.free(); set_smooth(m_rb)
+        o_rb = bpy.data.objects.new(f"TkyMVRibbon_{rib_idx}", m_rb); o_rb.data.materials.append(mat_rib)
+        o_rb.visible_shadow = False; o_rb.visible_diffuse = False
+        link_obj(o_rb, col); o_rb.parent = root
 
     # Real CC0 Exterior Aircon Condenser Units instanced along canyon balconies (zero extra RAM!)
     master_ac = import_cc0_model(
@@ -2979,12 +3254,12 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
             )
         else:
             m_fg, id_val = _make_sub_mat(
-                "Fg", (0.98, 0.99, 1.0, 1.0), (0.28, 0.28, 0.36, 1.0),
-                0.04, 0.22, 0.50, 0.07, (0.96, 0.98, 1.0, 1.0), 0.32
+                "Fg", (0.98, 0.99, 1.0, 1.0), (0.36, 0.36, 0.44, 1.0),
+                0.02, 0.22, 0.45, 0.08, (0.96, 0.98, 1.0, 1.0), 0.92
             )
             m_sd, sh_val = _make_sub_mat(
-                "Side", (0.018, 0.040, 0.115, 1.0), (0.20, 0.20, 0.26, 1.0),
-                0.88, 0.18, 0.72, 0.08, (0.018, 0.040, 0.115, 1.0), 0.0
+                "Side", (0.015, 0.032, 0.095, 1.0), (0.20, 0.20, 0.26, 1.0),
+                0.88, 0.18, 0.72, 0.08, (0.015, 0.032, 0.095, 1.0), 0.0
             )
         m_sub.materials.clear()
         m_sub.materials.append(m_fg)
@@ -3029,71 +3304,86 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
     e_out = u_out * u_out * u_out  # snappy cubic ease-in exit
     global_fade = 1.0 - smootherstep(u_out)
 
-    # Stagger budget cleanly fits inside ent_dur so ALL characters animate visibly across 3-4 frames!
-    stagger = min(0.032, (ent_dur * 0.42) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-    char_in_dur = max(0.20, ent_dur - stagger * (n_ch - 1))
+    # Snappy Alight-Motion stagger so ALL letters settle rapidly into razor-sharp reading hold!
+    stagger = min(0.024, (ent_dur * 0.36) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+    char_in_dur = max(0.14, ent_dur - stagger * (n_ch - 1))
 
     for idx_c, ce in enumerate(entry["chars"]):
         cs, cend = ce["cs"], ce["ce"]
         u_in = clamp01((t - (t0 + idx_c * stagger)) / char_in_dur)
-        # Smooth cubic/quintic ease-out (NOT instant expo snap!) so mid-motion is unmistakably visible!
-        e_in = 1.0 - pow(1.0 - u_in, 3.0)
+        # Asymmetric whip-in curve (FluidMotionEngine): fast launch -> silky zero-jerk reading settle!
+        e_in = ease_whip_in(u_in)
         rem = 1.0 - e_in
-        # Controlled gentle 4% overshoot settle near u_in ~ 0.78
-        ov = 0.045 * math.sin(math.pi * clamp01((u_in - 0.55) / 0.45)) if u_in > 0.55 else 0.0
+        ov = 0.035 * math.sin(math.pi * clamp01((u_in - 0.50) / 0.50)) if u_in > 0.50 else 0.0
 
-        u_lit = clamp01((t - (cs - 0.02)) / max(0.06, cend - cs))
+        u_lit = clamp01((t - (cs - 0.03)) / max(0.05, cend - cs))
         pulse = math.sin(math.pi * u_lit) if (0.0 < u_lit < 1.0) else 0.0
         lit = smootherstep(u_lit)
+        # Spotify-style per-syllable micro physical pop toward viewer when actively sung!
+        pop_scale = 1.0 + 0.055 * pulse
+        pop_fwd = -0.055 * pulse
 
         dx, dy, dz = 0.0, 0.0, 0.0
         rx, ry, rz = math.pi * 0.5, 0.0, ce["rot_z"]
         sc = 1.0
 
         if style == 'hinge_flip':
-            # V13 Clean left-to-right 3D edge-on unfold -> glides smoothly past camera lens WITH travel flow!
-            rz += math.radians(78.0 * rem)
-            rx += math.radians(-16.0 * rem)
-            dz  = -0.32 * rem + 0.015 * pulse
-            dy  =  0.35 * rem - 0.045 * pulse - 2.15 * e_out
-            sc  = max(0.02, lerp(0.40, 1.0, e_in) + ov + 0.018 * pulse) * lerp(1.0, 1.24, e_out)
+            rz += math.radians(74.0 * rem)
+            rx += math.radians(-14.0 * rem)
+            dz  = -0.26 * rem + 0.020 * pulse
+            dy  =  0.30 * rem + pop_fwd - 1.90 * e_out
+            sc  = max(0.02, lerp(0.45, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 1.22, e_out)
+
+        elif style == 'whip_slide':
+            # Dava Ulus / Alight Motion snappy lateral whip-in with subtle yaw settle -> opposite smooth slide exit!
+            dx  = -1.45 * rem + 1.20 * e_out
+            dy  =  0.22 * rem + pop_fwd - 0.85 * e_out
+            dz  =  0.022 * pulse
+            rz += math.radians(-18.0 * rem + 12.0 * e_out)
+            sc  = max(0.02, lerp(0.72, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 0.92, e_out)
+
+        elif style == 'spiral_bloom':
+            # Staggered radial arc bloom with expressive editorial twist!
+            ang_sp = math.radians(52.0 * rem)
+            sign_c = -1.0 if (idx_c % 2 == 0) else 1.0
+            dx  =  0.55 * math.sin(ang_sp) * sign_c
+            dy  =  0.85 * rem + pop_fwd - 1.65 * e_out
+            dz  = -0.42 * rem + 0.024 * pulse + 0.35 * e_out
+            rx += math.radians(-22.0 * rem)
+            rz += math.radians(24.0 * rem * sign_c)
+            sc  = max(0.02, lerp(0.32, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 1.18, e_out)
 
         elif style == 'wave_cascade' or style == 'zipper_split':
-            # V13 NON-SCRAMBLING LEFT-TO-RIGHT READING WAVE (ZERO "sih k" scramble! Exits cleanly WITH camera flow!)
-            dz  = -0.58 * rem + 0.016 * pulse
-            dy  =  0.65 * rem - 0.045 * pulse - 2.30 * e_out
-            rx += math.radians(24.0 * rem)
-            sc  = max(0.02, lerp(0.42, 1.0, e_in) + ov + 0.018 * pulse) * lerp(1.0, 1.25, e_out)
+            dz  = -0.50 * rem + 0.022 * pulse
+            dy  =  0.55 * rem + pop_fwd - 2.00 * e_out
+            rx += math.radians(20.0 * rem)
+            sc  = max(0.02, lerp(0.46, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 1.22, e_out)
 
         elif style == 'slam_drop':
-            # Hero kinetic overhead drop + elastic settle -> glides smoothly past camera lens along travel vector!
-            dz  = 1.15 * rem - 0.06 * ov + 0.016 * pulse
-            dy  = 0.35 * rem - 0.055 * pulse - 2.40 * e_out
-            rx += math.radians(-20.0 * rem)
-            sc  = max(0.02, lerp(1.48, 1.0, e_in) - ov * 0.4 + 0.020 * pulse) * lerp(1.0, 1.28, e_out)
+            dz  = 0.98 * rem - 0.05 * ov + 0.022 * pulse
+            dy  = 0.28 * rem + pop_fwd - 2.15 * e_out
+            rx += math.radians(-18.0 * rem)
+            sc  = max(0.02, lerp(1.38, 1.0, e_in) - ov * 0.35) * pop_scale * lerp(1.0, 1.24, e_out)
 
         elif style == 'depth_rush':
-            # Emerges smoothly out of canyon depth -> glides naturally past camera lens along travel flow!
-            dy  = 3.40 * rem - 0.055 * pulse - 2.80 * e_out
-            dz  = -0.25 * rem + 0.014 * pulse
-            rx += math.radians(22.0 * rem)
-            sc  = max(0.02, lerp(0.28, 1.0, e_in) + ov + 0.018 * pulse) * lerp(1.0, 1.32, e_out)
+            dy  = 2.85 * rem + pop_fwd - 2.40 * e_out
+            dz  = -0.22 * rem + 0.020 * pulse
+            rx += math.radians(18.0 * rem)
+            sc  = max(0.02, lerp(0.34, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 1.28, e_out)
 
         elif style == 'ribbon_arc':
-            # Sweeps smoothly forward along an orbital curve -> continues cleanly past lens with camera flow!
-            ang_in = math.radians(48.0 * rem)
-            dx  = -0.75 * math.sin(ang_in)
-            dy  =  1.10 * (1.0 - math.cos(ang_in)) - 0.050 * pulse - 2.10 * e_out
-            dz  = -0.35 * rem + 0.015 * pulse
-            rz += ang_in * 0.65
-            sc  = max(0.02, lerp(0.38, 1.0, e_in) + ov + 0.018 * pulse) * lerp(1.0, 1.20, e_out)
+            ang_in = math.radians(44.0 * rem)
+            dx  = -0.68 * math.sin(ang_in)
+            dy  =  0.95 * (1.0 - math.cos(ang_in)) + pop_fwd - 1.85 * e_out
+            dz  = -0.30 * rem + 0.022 * pulse
+            rz += ang_in * 0.60
+            sc  = max(0.02, lerp(0.42, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 1.18, e_out)
 
         else:  # 'monolith_rise'
-            # Sculptural horizon emergence -> gentle camera-aligned fade!
-            dz  = -1.05 * rem + 0.016 * pulse + 0.45 * e_out
-            dy  =  0.35 * rem - 0.045 * pulse - 1.25 * e_out
-            rx += math.radians(-28.0 * rem)
-            sc  = max(0.02, lerp(0.48, 1.0, e_in) + ov + 0.018 * pulse) * lerp(1.0, 0.85, e_out)
+            dz  = -0.92 * rem + 0.022 * pulse + 0.42 * e_out
+            dy  =  0.28 * rem + pop_fwd - 1.10 * e_out
+            rx += math.radians(-24.0 * rem)
+            sc  = max(0.02, lerp(0.52, 1.0, e_in) + ov) * pop_scale * lerp(1.0, 0.88, e_out)
 
         ce["obj"].location = (ce["bx"] + dx, ce["by"] + dy, dz)
         ce["obj"].rotation_euler = (rx, ry, rz)
@@ -3101,44 +3391,45 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
 
         dc, lc = ce["dim_col"], ce["lit_col"]
         ec = (lerp(dc[0], lc[0], lit), lerp(dc[1], lc[1], lit), lerp(dc[2], lc[2], lit), 1.0)
+        emit_cap = min(1.55, float(ce.get("emit_cap", 1.32)))
         bsdf = ce["bsdf"]
         col_node = ce["col_node"]
         if ce["chrome"]:
-            col_node.outputs[0].default_value = (0.98, 0.99, 1.0, 1.0) if lit > 0.15 else (0.76, 0.82, 0.92, 1.0)
-            bsdf.inputs["Metallic"].default_value = 0.38
-            bsdf.inputs["Specular IOR Level"].default_value = 0.65
-            bsdf.inputs["Coat Weight"].default_value = 0.72
+            col_node.outputs[0].default_value = (0.98, 0.99, 1.0, 1.0) if lit > 0.15 else (0.76, 0.84, 0.96, 1.0)
+            bsdf.inputs["Metallic"].default_value = 0.28
+            bsdf.inputs["Specular IOR Level"].default_value = 0.62
+            bsdf.inputs["Coat Weight"].default_value = 0.68
             bsdf.inputs["Coat Roughness"].default_value = 0.06
             bsdf.inputs["Emission Color"].default_value = (0.94, 0.97, 1.0, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.04, 0.16, lit) + 0.08 * pulse) * global_fade
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.38, 0.95, lit) * emit_cap + 0.24 * pulse) * global_fade
         elif entry["id_dark"]:
-            # Pure physical matte-lacquered Ink-Navy / Wine-Crimson sculpture lit 100% by dawn sun & AO!
+            # Pure physical matte-lacquered Ink-Navy / Wine-Crimson sculpture lit by dawn sun & AO (razor crisp against bright sky!)
             col_node.outputs[0].default_value = ec
             bsdf.inputs["Metallic"].default_value = 0.05
             bsdf.inputs["Specular IOR Level"].default_value = 0.45
             bsdf.inputs["Coat Weight"].default_value = 0.48
             bsdf.inputs["Coat Roughness"].default_value = 0.08
             bsdf.inputs["Emission Color"].default_value = ec
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.0, 0.02, lit) + 0.02 * pulse) * global_fade
-        elif lc[0] > 0.60 and lc[1] < 0.15:
-            # Deep Crimson Lacquer ("kimi ga" / "kirai da"): rich reflective clearcoat + crisp light/shadow planes!
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.0, 0.025, lit) + 0.02 * pulse) * global_fade
+        elif lc[0] > 0.60 and lc[1] < 0.28:
+            # Luminous Coral-Crimson Lacquer ("kimi ga" / "kirai da"): vivid readable neon-rose glow synced per syllable!
             col_node.outputs[0].default_value = ec
-            bsdf.inputs["Metallic"].default_value = 0.08
-            bsdf.inputs["Specular IOR Level"].default_value = 0.62
-            bsdf.inputs["Coat Weight"].default_value = 0.88
-            bsdf.inputs["Coat Roughness"].default_value = 0.05
-            bsdf.inputs["Emission Color"].default_value = ec
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.02, 0.11, lit) + 0.05 * pulse) * global_fade
-        else:
-            # Physically grounded Porcelain Night Sculpture: AO crevices + real WorldMoonSun & directional shadow!
-            col_node.outputs[0].default_value = ec
-            bsdf.inputs["Metallic"].default_value = 0.04
-            bsdf.inputs["Specular IOR Level"].default_value = 0.52
-            bsdf.inputs["Coat Weight"].default_value = 0.65
+            bsdf.inputs["Metallic"].default_value = 0.06
+            bsdf.inputs["Specular IOR Level"].default_value = 0.58
+            bsdf.inputs["Coat Weight"].default_value = 0.78
             bsdf.inputs["Coat Roughness"].default_value = 0.06
             bsdf.inputs["Emission Color"].default_value = ec
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.05, 0.18, lit) + 0.08 * pulse) * global_fade
-        bsdf.inputs["Alpha"].default_value = clamp01(u_in * 2.4) * global_fade
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.36, 1.02, lit) * emit_cap + 0.28 * pulse) * global_fade
+        else:
+            # High-Contrast Luminous Porcelain Night Sculpture: unmistakable Spotify-style syllable highlight over Tokyo bokeh!
+            col_node.outputs[0].default_value = ec
+            bsdf.inputs["Metallic"].default_value = 0.03
+            bsdf.inputs["Specular IOR Level"].default_value = 0.48
+            bsdf.inputs["Coat Weight"].default_value = 0.56
+            bsdf.inputs["Coat Roughness"].default_value = 0.06
+            bsdf.inputs["Emission Color"].default_value = ec
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.34, 0.92, lit) * emit_cap + 0.26 * pulse) * global_fade
+        bsdf.inputs["Alpha"].default_value = clamp01(u_in * 3.0) * global_fade
 
     # Smooth kinetic slide-up entrance + slide-out for Indonesian subtitle (NEVER pops statically in 1 frame!)
     u_sub_in = clamp01((t - (t0 + 0.06)) / 0.26)
@@ -3389,18 +3680,23 @@ def configure_cycles_colab(
     if hasattr(c, "adaptive_min_samples"):
         c.adaptive_min_samples = min(eff_samples, int(cfg["min_s"]))
     c.use_denoising = True
-    if cfg["optix_denoise"] and backend == "OPTIX":
-        c.denoiser = 'OPTIX'
-    else:
-        c.denoiser = 'OPENIMAGEDENOISE'
+    # Permanently lock OPENIMAGEDENOISE + GPU acceleration on Tesla T4 (OptiX denoiser fails on Colab driver!)
+    c.denoiser = 'OPENIMAGEDENOISE'
+    try:
+        c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
+    except Exception:
+        pass
+    try:
+        c.denoising_prefilter = cfg["prefilter"]
+    except Exception:
+        pass
+    oidn_gpu = False
+    if hasattr(c, "denoising_use_gpu"):
         try:
-            c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
+            c.denoising_use_gpu = (dev_mode == "GPU")
+            oidn_gpu = bool(c.denoising_use_gpu)
         except Exception:
-            pass
-        try:
-            c.denoising_prefilter = cfg["prefilter"]
-        except Exception:
-            pass
+            oidn_gpu = False
     if hasattr(c, "use_auto_tile"):
         c.use_auto_tile = False
 
@@ -3416,6 +3712,13 @@ def configure_cycles_colab(
     c.sample_clamp_indirect = float(sample_clamp_indirect)
 
     scene.render.use_persistent_data = bool(cfg["persistent"]) and (dev_mode == "GPU")
+    comp_dev = "CPU"
+    if hasattr(scene.render, "compositor_device"):
+        try:
+            scene.render.compositor_device = 'GPU' if (dev_mode == "GPU") else 'CPU'
+            comp_dev = str(scene.render.compositor_device)
+        except Exception:
+            comp_dev = "CPU"
     scene.render.threads_mode = 'AUTO'
     scene.render.resolution_x = int(res_x)
     scene.render.resolution_y = int(res_y)
@@ -3430,7 +3733,7 @@ def configure_cycles_colab(
     dev_str = f"{dev_mode}:{backend}({','.join(gpu_names)})" if gpu_names else "CPU"
     print(
         f"[RENDER_CFG] engine=CYCLES device={dev_str} quality={q} res={res_x}x{res_y} "
-        f"samples={eff_samples} adapt={eff_adapt:.3f} denoiser={c.denoiser} fps={eff_fps} "
+        f"samples={eff_samples} adapt={eff_adapt:.3f} denoiser={c.denoiser}(gpu={oidn_gpu}) comp_dev={comp_dev} fps={eff_fps} "
         f"bounces={max_bounces}/{diffuse_bounces}/{glossy_bounces}/{transmission_bounces}/{transparent_max_bounces}/vol={volume_bounces} "
         f"mb={'ON' if cfg['mb'] else 'OFF'} persistent_data={scene.render.use_persistent_data}",
         flush=True,
