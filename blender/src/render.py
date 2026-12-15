@@ -14,12 +14,13 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from world import (
-    PALETTE_MV, load_lyrics_words, verify_uv_aspect_1to1,
+    PALETTE_MV, load_lyrics_words, verify_uv_aspect_1to1, is_valid_png_file,
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
+    whip_in, whip_out, arrive_silk, cam_glide, whip_s,
     clamp_roll_rad, eval_keyed_spline, orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat, build_oled_frame,
     build_small_macos_cursor, build_youtube_spinner, build_click_ripple,
     build_architectural_billboard, build_youtube_intro_studio,
-    build_japanese_1k_apartment, animate_wind_curtains,
+    build_japanese_1k_apartment, animate_wind_curtains, animate_balcony_doors,
     build_hyperreal_tokyo_canyon, build_hyperreal_dawn_rooftop,
     build_sculpted_3d_phrase, animate_sculpted_phrase,
     build_mv_butterflies, animate_mv_butterflies,
@@ -41,7 +42,7 @@ SEQ_FPS = None
 FRAME_START = None
 FRAME_END   = None
 OUT_DIR_OVERRIDE = None
-SKIP_EXISTING = False
+SKIP_EXISTING = True  # Auto resume-safe by default for parallel Colab T4 workers!
 ONLY_SET = None
 QA_TIMES = []
 QA_OUT   = ""
@@ -63,6 +64,7 @@ for i, a in enumerate(argv):
     elif a in ("--frame-end", "--end-frame") and i + 1 < len(argv): FRAME_END = int(argv[i + 1])
     elif a == "--out-dir" and i + 1 < len(argv): OUT_DIR_OVERRIDE = argv[i + 1]
     elif a == "--skip-existing": SKIP_EXISTING = True
+    elif a in ("--overwrite", "--no-skip-existing"): SKIP_EXISTING = False
     elif a == "--only" and i + 1 < len(argv):
         ONLY_SET = set(x.strip() for x in argv[i + 1].split(",") if x.strip())
     elif a == "--qa-times" and i + 1 < len(argv):
@@ -71,7 +73,12 @@ for i, a in enumerate(argv):
         QA_OUT = argv[i + 1]
 
 if FPS is None:
-    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
+    if QUALITY == "colab_final":
+        FPS = 60
+    elif QUALITY == "colab_preview":
+        FPS = 30
+    else:
+        FPS = 24
 if SEQ_FPS is None:
     SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 6
 
@@ -385,8 +392,9 @@ apt_info = build_japanese_1k_apartment(
 )
 apt_root = apt_info["root"]
 
-# ZONE 2 (Y = 29..96): VOLUMETRIC TOKYO NIGHT CANYON + 6 GLOWING 16:9 FACADE VISUALIZATION LED SCREENS!
-city_root = build_hyperreal_tokyo_canyon(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=29.0, y_end=96.0)
+# ZONE 2 (Y = 29..84): VOLUMETRIC TOKYO NIGHT CANYON + 6 GLOWING 16:9 FACADE VISUALIZATION LED SCREENS!
+# Ends cleanly at Y=84 before Twilight Rooftop crest at Y=89..91 for a continuous unbroken crane climb (ZERO hard-cut!)
+city_root = build_hyperreal_tokyo_canyon(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=29.0, y_end=84.0)
 
 canyon_vis_specs = [
     ("BBCanyonVis_L1", (-7.48, 36.5, 3.90),  70.0, "city_1", 0.0, PALETTE_MV["coral_pink"][:3],    165.0),
@@ -412,8 +420,18 @@ for _bnm, _bloc, _byaw, _bclip, _boff, _bspill, _ben in canyon_vis_specs:
 bb_canyon_L = canyon_vis_screens[2][0]
 bb_canyon_R = canyon_vis_screens[3][0]
 
-# ZONE 3 (Y = 92..135): OFFICIAL NINA AI ROSE-PINK / MAGENTA / TWILIGHT VIOLET ROOFTOP + 2 DISTANT 16:9 LED SCREENS!
+# ZONE 3 (Y = 91..135): OFFICIAL NINA AI ROSE-PINK / MAGENTA / TWILIGHT VIOLET ROOFTOP + 2 DISTANT 16:9 LED SCREENS!
 sky_root = build_hyperreal_dawn_rooftop(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0)
+# Silhouetted front rooftop parapet crest at Y=90.8 so the continuous city->rooftop crane climb crests over real architecture!
+mat_roof_crest = make_pbr_mat("DawnFrontRidgeMat", (0.14, 0.08, 0.22, 1.0), metallic=0.18, roughness=0.72, coat=0.04)
+bm_rc = bmesh.new(); bmesh.ops.create_cube(bm_rc, size=1.0)
+for v in bm_rc.verts:
+    v.co.x *= 32.0; v.co.y *= 0.55; v.co.z *= 1.15
+m_rc = bpy.data.meshes.new("DawnFrontRidgeM"); bm_rc.to_mesh(m_rc); bm_rc.free()
+o_rc = bpy.data.objects.new("DawnFrontRidge", m_rc)
+o_rc.location = (0.0, 90.8, -0.30)
+o_rc.data.materials.append(mat_roof_crest)
+link_obj(o_rc, col); o_rc.parent = sky_root
 mat_dawn_nb = make_pbr_mat("BBRoofNeighborMat", (0.34, 0.20, 0.44, 1.0), metallic=0.10, roughness=0.78, coat=0.0,
                            emission=(0.82, 0.24, 0.48, 1.0), emission_str=0.26)
 
@@ -624,15 +642,16 @@ p_L02c_2 = build_sculpted_3d_phrase(
     tracking=1.08, lit_emit_cap=1.18, italic_shear=0.18
 )
 
-# L03a..b Twilight Rose-Pink / Violet Rooftop Beats (Bold Editorial Serif + matching Serif Italic!)
+# L03a..b Twilight Rose-Pink / Violet Rooftop Beats:
+# Luminous Pearl-Ivory front faces + Deep Metallic Twilight-Plum/Indigo extruded sidewalls -> razor-sharp bright contrast over Rose-Violet sky!
 p_L03a_1 = build_sculpted_3d_phrase(
     "L03a1", typo_col,
     words_data=load_lyrics_words(LYRICS_JSON, "L03", [0]),
     font_obj=FONT_SERIF, id_text="Seolah terpesona", font_id=FONT_SANS,
     size=0.84, id_size=0.500, extrude=0.132, bevel=0.0,
-    front_lit=(0.18, 0.012, 0.085, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
-    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.08
+    front_lit=(1.00, 0.98, 0.99, 1.0), front_dim=(0.86, 0.80, 0.92, 1.0),
+    side_metal_col=(0.065, 0.025, 0.165, 1.0), side_rough=0.12, side_metallic=0.92,
+    tracking=1.07, id_dark=False, lit_emit_cap=1.85
 )
 
 p_L03a_2 = build_sculpted_3d_phrase(
@@ -640,9 +659,9 @@ p_L03a_2 = build_sculpted_3d_phrase(
     words_data=load_lyrics_words(LYRICS_JSON, "L03", [1, 2]),
     font_obj=FONT_SERIF, id_text="bagaikan sedang", font_id=FONT_SANS,
     size=0.82, id_size=0.390, extrude=0.130, bevel=0.0,
-    front_lit=(0.18, 0.012, 0.085, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
-    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.08
+    front_lit=(1.00, 0.97, 0.99, 1.0), front_dim=(0.84, 0.80, 0.92, 1.0),
+    side_metal_col=(0.095, 0.025, 0.175, 1.0), side_rough=0.12, side_metallic=0.92,
+    tracking=1.07, id_dark=False, lit_emit_cap=1.85
 )
 
 p_L03a_3 = build_sculpted_3d_phrase(
@@ -650,9 +669,9 @@ p_L03a_3 = build_sculpted_3d_phrase(
     words_data=load_lyrics_words(LYRICS_JSON, "L03", [3]),
     font_obj=FONT_SERIF, id_text="terpaku indah,", font_id=FONT_SANS,
     size=0.96, id_size=0.500, extrude=0.134, bevel=0.0,
-    front_lit=(0.18, 0.012, 0.090, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
-    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.08, italic_shear=0.18
+    front_lit=(1.00, 0.95, 0.98, 1.0), front_dim=(0.86, 0.78, 0.90, 1.0),
+    side_metal_col=(0.145, 0.024, 0.145, 1.0), side_rough=0.12, side_metallic=0.92,
+    tracking=1.06, id_dark=False, lit_emit_cap=1.90, italic_shear=0.18
 )
 
 p_L03b_1 = build_sculpted_3d_phrase(
@@ -660,9 +679,9 @@ p_L03b_1 = build_sculpted_3d_phrase(
     words_data=load_lyrics_words(LYRICS_JSON, "L03", [4, 5]),
     font_obj=FONT_SERIF, id_text="seolah sedang", font_id=FONT_SANS,
     size=0.88, id_size=0.480, extrude=0.138, bevel=0.0,
-    front_lit=(0.014, 0.055, 0.185, 1.0), front_dim=(0.020, 0.042, 0.135, 1.0),
-    side_metal_col=(0.98, 0.90, 0.96, 1.0), side_rough=0.10, side_metallic=0.95,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
+    front_lit=(1.00, 0.98, 1.00, 1.0), front_dim=(0.82, 0.86, 0.96, 1.0),
+    side_metal_col=(0.045, 0.065, 0.220, 1.0), side_rough=0.11, side_metallic=0.94,
+    tracking=1.06, id_dark=False, lit_emit_cap=1.90, italic_shear=0.18
 )
 
 p_L03b_2 = build_sculpted_3d_phrase(
@@ -670,168 +689,155 @@ p_L03b_2 = build_sculpted_3d_phrase(
     words_data=load_lyrics_words(LYRICS_JSON, "L03", [6]),
     font_obj=FONT_SERIF, id_text="jatuh cinta", font_id=FONT_SANS,
     size=1.08, id_size=0.700, extrude=0.145, bevel=0.0,
-    front_lit=(0.010, 0.055, 0.185, 1.0), front_dim=(0.018, 0.042, 0.135, 1.0),
-    side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.09, side_metallic=0.96,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
+    front_lit=(1.00, 0.99, 1.00, 1.0), front_dim=(0.85, 0.88, 0.98, 1.0),
+    side_metal_col=(0.035, 0.055, 0.210, 1.0), side_rough=0.10, side_metallic=0.95,
+    tracking=1.06, id_dark=False, lit_emit_cap=1.95, italic_shear=0.18
 )
 
 # ---------------------------------------------------------------------------
-# CINEMA CAMERA CHOREOGRAPHY: MINIMALIST iMAC OPENING -> WIDE FLOWING ROOM SWEEP -> VOLUMETRIC NIGHT CITY -> ROSE-VIOLET ROOF!
+# ASYMMETRIC SPEED-GRAPH CAMERA CHOREOGRAPHY (FluidMotionEngine / AE Speed Graph!)
+# - Zero dead-stop v=0 braking, continuous C1 floating drift across every phrase.
+# - Beat-rhythmic wide room sweep (130 BPM accents) -> physical sliding balcony doors -> smooth canyon -> continuous crane climb onto rooftop (ZERO 17.28s hard-cut!).
 # ---------------------------------------------------------------------------
 CAM_POS_KEYS = [
-    # 0. Minimalist iMac / Studio Monitor Desk Establishing Glide (00:00 - 00:03.60)
-    ( 0.00, ( 2.45, -10.85,  1.85), 'smooth'), # Hero 3/4 establishing minimalist iMac, grounded clock/plant & desk lamp!
-    ( 0.90, ( 1.35,  -9.55,  1.45), 'smooth'), # Silky glide across sleek aluminum keyboard & oiled walnut desk
-    ( 1.92, ( _btn_world.x - 0.14, -5.25, _btn_world.z + 0.58), 'smooth'), # Smooth push-in onto YouTube Continue button
-    ( 2.18, ( _btn_world.x - 0.14, -5.28, _btn_world.z + 0.58), 'smooth'), # Settled tactile hover & press
-    ( 2.72, ( _scr_world.x - 0.28, -6.95, _scr_world.z + 0.78), 'smooth'), # Clean re-center framing full YouTube UI on iMac!
-    ( 3.24, ( _scr_world.x - 0.28, -6.85, _scr_world.z + 0.76), 'smooth'), # Crisp white spinner settled
-    ( 3.60, ( _scr_world.x - 0.10, -2.25, _scr_world.z + 0.24), 'cut'),    # Push straight into player viewport
-    # 1. WIDE FLOWING CINEMATIC SWEEP ACROSS ENTIRE HIGH-CRAFT ROOM (X in [-3.2,3.2], Y in [16.8,26.0], Z in [-1.65,1.50]):
-    # Wide 20mm->24mm Steadicam arc capturing sofa, rumpled bed, "さよなら" phone, bookshelf, study desk (no laptop!) & open night balcony!
-    ( 3.64, (-2.28,  18.10,  0.34), 'smooth'), # Wide rear-left establishing sweep revealing entire cozy apartment & balcony skyline!
-    ( 5.05, (-1.42,  19.75,  0.02), 'smooth'), # Flowing wide arc across lounge rug, rumpled bed & warm bedside "さよなら" phone!
-    ( 6.85, (-0.52,  21.45,  0.02), 'smooth'), # Graceful S-curve showcase of study desk, cosmos vase, paper calendar & bookshelves!
-    ( 8.75, (-0.16,  23.20,  0.10), 'smooth'), # Smooth glide past wall clock & corner plant toward billowing sheer curtains!
-    (10.05, (-0.04,  24.30,  0.15), 'smooth'), # Framing billowing sheer curtains & glowing city visualization screens outside!
-    # 2. VOLUMETRIC NIGHT CITY CORRIDOR & 6 GLOWING FACADE SCREENS (11.02..17.28s)
-    (11.02, ( 0.04,  24.85,  0.16), 'smooth'), # Step 0 (0 deg): Continuous forward glide into crisp world-anchored "Kimi ni"!
-    (11.88, (-0.10,  25.45,  0.18), 'smooth'),
-    (12.30, (-0.08,  26.10,  0.20), 'smooth'), # Gliding cleanly out through open balcony door into night air!
-    (12.76, ( 0.02,  26.85,  0.22), 'smooth'),
-    (13.20, (-0.12,  28.10,  0.38), 'smooth'), # Passing over balcony railing into glowing facade corridor ("mienai")!
-    (13.84, (-0.24,  29.40,  0.56), 'smooth'),
-    (14.34, ( 0.85,  33.20,  3.25), 'smooth'), # Open volumetric canyon -> dead-center "Nanika wo" + glowing facade LEDs!
-    (14.84, ( 0.55,  34.40,  3.35), 'smooth'),
-    (15.32, (-0.85,  48.80,  1.25), 'smooth'), # Smooth forward glide through glowing cyan/coral canyon ("mitsumeru")!
-    (15.80, (-0.42,  50.55,  1.38), 'smooth'),
-    (15.98, (-2.65,  59.40,  1.48), 'smooth'), # Lateral orbit around Coral-Rose "kimi ga"
-    (16.56, ( 2.35,  60.15,  1.48), 'smooth'),
-    (16.78, ( 1.15,  63.40,  0.28), 'smooth'), # Low-angle hero tilt-up: Coral-Crimson "kirai da"
-    (17.16, ( 0.92,  64.25,  0.65), 'smooth'),
-    (17.28, ( 0.50,  65.40,  1.90), 'cut'),    # Seamless rose-magenta mist handoff into Twilight Rooftop!
-    # 3. TWILIGHT ROSE-PINK / MAGENTA / VIOLET ROOFTOP (17.32..22.20s, exact Act II seam at 22.20s!)
-    (17.32, (-1.65,  86.80,  1.75), 'smooth'),
-    (17.62, (-1.35,  88.40,  4.25), 'smooth'),
-    (17.80, (-1.15,  89.40,  5.60), 'smooth'),
-    (18.06, (-0.85,  91.20,  3.15), 'smooth'),
-    (18.46, (-0.88,  91.85,  3.15), 'smooth'),
-    (18.68, (-1.15,  94.80,  2.96), 'smooth'),
-    (19.50, ( 2.35,  95.80,  2.98), 'smooth'),
-    (19.74, ( 1.45,  96.80,  1.12), 'smooth'),
-    (20.28, ( 1.75,  98.10,  1.52), 'smooth'),
-    (20.46, ( 1.85,  99.85,  2.55), 'smooth'),
-    (20.78, ( 3.40, 101.10,  3.22), 'smooth'),
-    (21.18, ( 3.72, 101.55,  3.30), 'smooth'),
-    (21.44, ( 3.15, 102.00,  2.68), 'smooth'),
-    (22.20, ( 2.35,  99.40,  2.86), 'smooth'),
+    # 0. Minimalist iMac Opening Glide (00:00 - 00:03.60)
+    ( 0.00, ( 2.45, -10.85,  1.85), 'arrive'),
+    ( 1.00, ( 1.15,  -9.15,  1.38), 'glide'),
+    ( 1.88, ( _btn_world.x - 0.14, -5.25, _btn_world.z + 0.58), 'flow'),
+    ( 2.22, ( _btn_world.x - 0.12, -5.08, _btn_world.z + 0.55), 'arrive'),
+    ( 2.72, ( _scr_world.x - 0.28, -6.92, _scr_world.z + 0.78), 'flow'),
+    ( 3.24, ( _scr_world.x - 0.22, -6.68, _scr_world.z + 0.72), 'whip_out'),
+    ( 3.60, ( _scr_world.x - 0.08, -2.15, _scr_world.z + 0.22), 'cut'),
+    # 1. BEAT-RHYTHMIC WIDE FLOWING ROOM SWEEP (03.64s - 10.98s, C1 continuous momentum, sliding balcony doors glide open 8.40..10.35s!)
+    ( 3.64, (-2.25,  18.25,  0.38), 'whip_in'),
+    ( 4.56, (-1.65,  19.35,  0.16), 'flow'),
+    ( 5.48, (-1.10,  20.25,  0.04), 'glide'),
+    ( 6.85, (-0.52,  21.45,  0.02), 'arrive'),
+    ( 8.25, (-0.28,  22.85,  0.08), 'flow'),
+    ( 9.65, (-0.12,  24.15,  0.15), 'glide'),
+    (10.60, (-0.04,  24.85,  0.18), 'flow'),
+    # 2. SMOOTH WELL-PACED VOLUMETRIC NIGHT CANYON (11.02..17.20s, ZERO 51 m/s spikes, ZERO v=0 stops!)
+    (11.02, (-0.02,  25.25,  0.20), 'flow'),
+    (11.95, (-0.06,  26.35,  0.22), 'whip_s'),
+    (12.30, (-0.04,  28.40,  0.28), 'flow'),
+    (12.80, ( 0.08,  29.65,  0.38), 'whip_s'),
+    (13.20, ( 0.35,  32.80,  0.75), 'flow'),
+    (13.85, ( 0.65,  35.10,  1.45), 'whip_s'),
+    (14.30, ( 0.72,  41.20,  2.85), 'flow'),
+    (14.84, ( 0.55,  43.40,  2.70), 'whip_s'),
+    (15.28, (-0.55,  50.20,  1.85), 'flow'),
+    (15.78, (-0.75,  52.30,  1.75), 'whip_s'),
+    (16.12, (-1.15,  58.20,  1.70), 'flow'),
+    (16.56, ( 0.65,  60.40,  1.65), 'whip_s'),
+    (16.86, ( 0.85,  64.80,  1.40), 'flow'),
+    # 3. CONTINUOUS CRANE WHIP-CLIMB CREST OVER CANYON RIDGE ONTO TWILIGHT ROOFTOP (17.20..17.95s, ZERO 'cut'!)
+    (17.20, ( 0.45,  68.40,  2.35), 'whip_s'),
+    (17.62, (-0.55,  83.20,  6.85), 'arrive'),
+    # 4. DYNAMIC FLOWING TWILIGHT ROOFTOP (18.04..22.20s -> EXACT Act II seam at 22.20s!)
+    (18.04, (-0.85,  91.20,  3.35), 'flow'),
+    (18.48, (-0.35,  93.40,  3.25), 'glide'),
+    (18.88, ( 0.85,  95.20,  3.05), 'flow'),
+    (19.48, ( 2.15,  96.40,  2.85), 'glide'),
+    (19.86, ( 1.55,  97.60,  1.65), 'flow'),
+    (20.36, ( 2.35,  99.10,  2.35), 'glide'),
+    (20.80, ( 3.45, 101.10,  3.22), 'flow'),
+    (21.24, ( 3.72, 101.85,  3.26), 'glide'),
+    (21.62, ( 3.10, 101.40,  2.74), 'flow'),
+    (22.20, ( 2.35,  99.40,  2.86), 'flow'),
 ]
 
 CAM_LOOK_KEYS = [
-    ( 0.00, ( 0.15, -0.45, -0.55), 'smooth'),
-    ( 0.90, ( 0.05, -0.30, -0.35), 'smooth'),
-    ( 1.92, ( _btn_world.x, _btn_world.y, _btn_world.z), 'smooth'),
-    ( 2.18, ( _btn_world.x, _btn_world.y, _btn_world.z), 'smooth'),
-    ( 2.72, ( _scr_world.x, _scr_world.y, _scr_world.z), 'smooth'),
-    ( 3.24, ( _scr_world.x, _scr_world.y, _scr_world.z), 'smooth'),
+    ( 0.00, ( 0.15, -0.45, -0.55), 'arrive'),
+    ( 1.00, ( 0.05, -0.30, -0.35), 'glide'),
+    ( 1.88, ( _btn_world.x, _btn_world.y, _btn_world.z), 'flow'),
+    ( 2.22, ( _btn_world.x, _btn_world.y, _btn_world.z), 'arrive'),
+    ( 2.72, ( _scr_world.x, _scr_world.y, _scr_world.z), 'flow'),
+    ( 3.24, ( _scr_world.x, _scr_world.y, _scr_world.z), 'whip_out'),
     ( 3.60, ( _scr_world.x, _scr_world.y, _scr_world.z), 'cut'),
-    # WIDE FLOWING ROOM SIGHTLINE (captures whole room -> bed/phone -> desk/bookshelf -> open glowing balcony!)
-    ( 3.64, ( 0.85, 22.80, -0.42), 'smooth'),
-    ( 5.05, ( 1.25, 22.40, -0.55), 'smooth'),
-    ( 6.85, ( 0.95, 23.85, -0.22), 'smooth'),
-    ( 8.75, ( 0.05, 27.20,  0.04), 'smooth'),
-    (10.05, (-0.04, 30.20,  0.18), 'smooth'),
-    # CONTINUOUS +Y VERSE EYE-TRACE SIGHTLINES (anti-dizzy, zero 180-deg flip!)
-    (11.02, (-0.10, 32.00,  0.22), 'smooth'),
-    (11.88, (-0.05, 34.00,  0.24), 'smooth'),
-    (12.30, ( 0.08, 36.20,  0.28), 'smooth'),
-    (12.76, ( 0.10, 38.40,  0.32), 'smooth'),
-    (13.20, (-0.18, 41.20,  0.56), 'smooth'),
-    (13.84, (-0.26, 44.00,  0.76), 'smooth'),
-    (14.34, (-1.85, 51.80,  4.45), 'smooth'),
-    (14.84, (-1.95, 53.00,  4.55), 'smooth'),
-    (15.32, ( 0.75, 62.00,  2.05), 'smooth'),
-    (15.80, ( 0.85, 64.50,  2.15), 'smooth'),
-    (15.98, ( 0.10, 65.40,  1.52), 'smooth'),
-    (16.56, ( 0.25, 66.20,  1.56), 'smooth'),
-    (16.78, ( 0.10, 72.50,  2.08), 'smooth'),
-    (17.16, ( 0.10, 74.00,  2.18), 'smooth'),
-    (17.28, ( 0.00, 75.00,  3.20), 'cut'),
-    # Backlit Rose-Violet Twilight Rooftop Emergence (17.32s -> 22.20s exact Act II seam!)
-    (17.32, (-0.60, 102.00, 2.20), 'smooth'),
-    (17.62, (-1.10, 100.50, 2.55), 'smooth'),
-    (17.80, (-1.50,  99.00, 2.75), 'smooth'),
-    (18.06, (-1.65,  99.50, 3.18), 'smooth'),
-    (18.46, (-1.65, 101.00, 3.20), 'smooth'),
-    (18.68, ( 1.85, 103.50, 3.12), 'smooth'),
-    (19.50, ( 2.45, 104.50, 3.12), 'smooth'),
-    (19.74, ( 2.30, 105.50, 3.35), 'smooth'),
-    (20.28, ( 2.55, 106.80, 3.38), 'smooth'),
-    (20.46, ( 6.50, 108.50, 3.35), 'smooth'),
-    (20.78, ( 6.82, 108.50, 3.35), 'smooth'),
-    (21.18, ( 6.95, 109.20, 3.38), 'smooth'),
-    (21.44, ( 3.60, 109.20, 7.08), 'smooth'),
-    (22.20, ( 3.60, 109.20, 7.55), 'smooth'),
+    # Wide beat-rhythmic room sightline (sofa/bed/phone -> study desk/bookshelves -> open sliding balcony -> glowing city!)
+    ( 3.64, ( 0.85, 22.80, -0.42), 'whip_in'),
+    ( 4.56, ( 1.15, 22.40, -0.50), 'flow'),
+    ( 5.48, ( 1.20, 22.90, -0.44), 'glide'),
+    ( 6.85, ( 0.95, 23.85, -0.22), 'arrive'),
+    ( 8.25, ( 0.28, 26.20, -0.02), 'flow'),
+    ( 9.65, ( 0.02, 29.20,  0.14), 'glide'),
+    (10.60, (-0.04, 31.20,  0.20), 'flow'),
+    # Smooth unified canyon sightline (single-source orientation -> ZERO DAMPED_TRACK tug-of-war!)
+    (11.02, (-0.06, 32.20,  0.24), 'flow'),
+    (11.95, (-0.04, 34.00,  0.28), 'whip_s'),
+    (12.30, ( 0.05, 36.20,  0.34), 'flow'),
+    (12.80, ( 0.14, 38.40,  0.46), 'whip_s'),
+    (13.20, ( 0.22, 41.20,  0.88), 'flow'),
+    (13.85, ( 0.18, 44.50,  1.65), 'whip_s'),
+    (14.30, (-1.10, 52.00,  3.85), 'flow'),
+    (14.84, (-1.05, 54.50,  3.75), 'whip_s'),
+    (15.28, ( 0.65, 62.00,  2.35), 'flow'),
+    (15.78, ( 0.55, 64.50,  2.25), 'whip_s'),
+    (16.12, ( 0.25, 68.50,  2.05), 'flow'),
+    (16.56, ( 0.35, 71.50,  2.15), 'whip_s'),
+    (16.86, ( 0.20, 76.50,  2.55), 'flow'),
+    # Continuous soaring sightline cresting over rooftop ridge into twilight sky!
+    (17.20, (-0.15, 84.50,  4.20), 'whip_s'),
+    (17.62, (-1.05, 98.50,  3.90), 'arrive'),
+    # Dynamic flowing rooftop sightlines -> EXACT Act II handoff at 22.20s!
+    (18.04, (-1.45, 100.50, 3.30), 'flow'),
+    (18.48, (-1.10, 102.00, 3.25), 'glide'),
+    (18.88, ( 1.45, 103.50, 3.18), 'flow'),
+    (19.48, ( 2.40, 104.80, 3.15), 'glide'),
+    (19.86, ( 2.25, 105.80, 3.32), 'flow'),
+    (20.36, ( 3.10, 107.20, 3.40), 'glide'),
+    (20.80, ( 6.50, 108.50, 3.38), 'flow'),
+    (21.24, ( 6.20, 109.20, 3.65), 'glide'),
+    (21.62, ( 4.20, 109.20, 6.65), 'flow'),
+    (22.20, ( 3.60, 109.20, 7.55), 'flow'),
 ]
 
-# ANTI-DIZZY DUTCH ROLL CLAMPED STRICTLY WITHIN [-12.0 deg, +12.0 deg]!
+# UNIDIRECTIONAL CINEMA BANKING ROLL (ZERO back-and-forth wobble, clamped strictly within [-12.0, +12.0] deg!)
 CAM_ROLL_KEYS = [
-    ( 0.00,   -1.8, 'smooth'),
-    ( 0.90,    0.0, 'smooth'),
-    ( 1.92,    0.0, 'smooth'),
-    ( 3.60,    0.0, 'cut'),
-    ( 3.64,    0.0, 'smooth'),
-    (11.02,    0.0, 'smooth'),
-    (11.88,    0.0, 'smooth'),
-    (12.30,   -7.5, 'smooth'),
-    (12.76,   -7.5, 'smooth'),
-    (13.20,    8.5, 'smooth'),
-    (13.84,    8.5, 'smooth'),
-    (14.34,   -9.0, 'smooth'),
-    (14.84,   -9.0, 'smooth'),
-    (15.32,    0.0, 'smooth'),
-    (17.28,    0.0, 'cut'),
-    (17.32,    0.0, 'smooth'),
-    (22.20,    0.0, 'smooth'),
+    ( 0.00,  -1.5, 'arrive'),
+    ( 0.90,   0.0, 'flow'),
+    ( 3.60,   0.0, 'cut'),
+    ( 3.64,   0.0, 'flow'),
+    (11.02,   0.0, 'flow'),
+    (12.30,   3.5, 'glide'),
+    (13.85,   7.5, 'glide'),
+    (15.28,  10.0, 'flow'),
+    (16.86,   6.5, 'whip_s'),
+    (17.62,   0.0, 'arrive'),
+    (18.88,  -3.5, 'glide'),
+    (20.80,  -2.5, 'glide'),
+    (21.62,   0.0, 'flow'),
+    (22.20,   0.0, 'flow'),
 ]
 
 CAM_LENS_KEYS = [
-    ( 0.00, 35.0, 'smooth'),
-    ( 0.90, 37.0, 'smooth'),
-    ( 1.92, 54.0, 'smooth'),
-    ( 2.18, 54.0, 'smooth'),
-    ( 2.72, 39.0, 'smooth'),
-    ( 3.24, 39.5, 'smooth'),
+    ( 0.00, 35.0, 'arrive'),
+    ( 1.00, 37.5, 'glide'),
+    ( 1.88, 54.0, 'flow'),
+    ( 2.22, 54.0, 'arrive'),
+    ( 2.72, 39.0, 'flow'),
+    ( 3.24, 39.5, 'whip_out'),
     ( 3.60, 52.0, 'cut'),
-    # Wide architectural room sweep lens (20.5mm -> 24mm -> 28mm into balcony!)
-    ( 3.64, 20.5, 'smooth'),
-    ( 5.05, 21.5, 'smooth'),
-    ( 6.85, 22.5, 'smooth'),
-    ( 8.75, 24.5, 'smooth'),
-    (10.05, 27.5, 'smooth'),
-    (11.02, 30.0, 'smooth'),
-    (13.84, 29.0, 'smooth'),
-    (14.34, 24.0, 'smooth'),
-    (14.84, 24.0, 'smooth'),
-    (15.32, 26.0, 'smooth'),
-    (15.80, 26.0, 'smooth'),
-    (15.98, 29.0, 'smooth'),
-    (16.56, 29.0, 'smooth'),
-    (16.78, 27.0, 'smooth'),
-    (17.16, 27.0, 'smooth'),
-    (17.28, 26.0, 'cut'),
-    (17.32, 26.0, 'smooth'),
-    (17.80, 26.0, 'smooth'),
-    (18.06, 26.0, 'smooth'),
-    (18.46, 26.0, 'smooth'),
-    (18.68, 31.0, 'smooth'),
-    (19.50, 31.0, 'smooth'),
-    (19.74, 28.0, 'smooth'),
-    (20.46, 26.0, 'smooth'),
-    (20.78, 26.0, 'smooth'),
-    (21.18, 26.0, 'smooth'),
-    (21.44, 30.0, 'smooth'),
-    (22.20, 28.0, 'smooth'),
+    # Wide architectural room sweep lens (20.5mm -> 27.5mm gliding out balcony!)
+    ( 3.64, 20.5, 'whip_in'),
+    ( 5.48, 21.5, 'glide'),
+    ( 6.85, 22.5, 'arrive'),
+    ( 8.25, 24.0, 'flow'),
+    ( 9.65, 26.5, 'glide'),
+    (11.02, 29.0, 'flow'),
+    (13.85, 27.5, 'whip_s'),
+    (14.30, 24.0, 'flow'),
+    (15.28, 25.5, 'flow'),
+    (16.12, 27.5, 'flow'),
+    (16.86, 26.5, 'whip_s'),
+    (17.20, 24.5, 'whip_s'),
+    (17.62, 22.0, 'arrive'),
+    (18.04, 26.0, 'flow'),
+    (18.88, 29.0, 'flow'),
+    (19.86, 27.5, 'flow'),
+    (20.80, 26.0, 'flow'),
+    (21.62, 29.0, 'flow'),
+    (22.20, 28.0, 'flow'),
 ]
 
 # Place ALL 12 Act I World-Anchored 3D Phrases cleanly inside camera safe margins at their hold frames!
@@ -847,18 +853,18 @@ def _place_act1_phrase(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.0,
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
 
 _phrase_hold_specs = [
-    (p_L01a,   11.45, 4.40,  0.00,  0.14,   6.0, -2.0),  # Crisp ivory in wide-open balcony air (ZERO mullions!)
-    (p_L01b,   12.50, 4.55,  0.05,  0.12,  -5.0, -2.0),  # Crisp tack-sharp "shika" (ZERO mullion occlusion!)
-    (p_L01c,   13.45, 4.85, -0.04,  0.26,   5.0, -2.0),  # Raised cleanly above overhead power cables!
-    (p_L02a,   14.55, 6.10,  0.62,  0.28,  -4.0, -2.0),  # Shifted clear of left billboard & above cables!
-    (p_L02b,   15.52, 6.40, -0.60,  0.12,   7.0, -2.0),  # Split-Left vs Distant Bokeh BB R
-    (p_L02c_1, 16.28, 5.40,  0.00,  0.14,   0.0, -2.0),  # Vibrant Coral-Rose italic "kimi ga"
-    (p_L02c_2, 16.95, 4.25,  0.02,  0.04,  -4.0, -2.0),  # Clean open canyon air below raised powerlines & clear of butterflies!
-    (p_L03a_1, 18.22, 6.40,  0.95,  0.42,  -6.0, -2.0),  # Shifted right/up cleanly clear of left rooftop billboard!
-    (p_L03a_2, 19.08, 6.10,  0.00,  0.16,   0.0, -2.0),  # Side-Tracking Fence Parallax "iru ka no"
-    (p_L03a_3, 20.00, 6.00,  0.00,  0.18,   6.0, -2.0),  # Serif Italic "you na,"
-    (p_L03b_1, 20.92, 6.30, -1.25,  0.54,   6.0, -2.0),  # Shifted cleanly left/up into open peach sky clear of right billboard!
-    (p_L03b_2, 21.75, 7.60,  0.00,  0.20,  -5.0, -2.0),  # Sweeping Serif Italic Finale "you na"!
+    (p_L01a,   11.45, 4.40,  0.00,  0.14,   6.0, -2.0),  # Crisp ivory in wide-open balcony air (doors smoothly slid open!)
+    (p_L01b,   12.50, 4.55,  0.05,  0.12,  -5.0, -2.0),  # Crisp tack-sharp "shika"
+    (p_L01c,   13.45, 4.85, -0.04,  0.22,   5.0, -2.0),  # Clean open night canyon
+    (p_L02a,   14.55, 6.10,  0.48,  0.24,  -4.0, -2.0),  # Shifted clear of left facade LED!
+    (p_L02b,   15.52, 6.30, -0.45,  0.14,   7.0, -2.0),  # Split-Left vs Right facade LED
+    (p_L02c_1, 16.28, 5.40,  0.00,  0.16,   0.0, -2.0),  # Vibrant Coral-Rose italic "kimi ga"
+    (p_L02c_2, 16.95, 4.45,  0.02,  0.10,  -4.0, -2.0),  # Hero Coral-Crimson "kirai da" entering canyon crest!
+    (p_L03a_1, 18.22, 6.20,  0.75,  0.34,  -6.0, -2.0),  # Luminous Pearl-Ivory serif clear of left rooftop LED!
+    (p_L03a_2, 19.08, 6.00,  0.00,  0.18,   0.0, -2.0),  # Dynamic lateral tracking parallax "iru ka no"
+    (p_L03a_3, 20.00, 5.90,  0.00,  0.20,   6.0, -2.0),  # Serif Italic "you na,"
+    (p_L03b_1, 20.92, 6.20, -1.05,  0.44,   6.0, -2.0),  # Luminous serif clear of right rooftop LED!
+    (p_L03b_2, 21.75, 7.40,  0.00,  0.22,  -5.0, -2.0),  # Sweeping Serif Italic Finale "you na"!
 ]
 for _pe, _th, _d, _or, _ou, _ey, _ep in _phrase_hold_specs:
     _place_act1_phrase(_pe, _th, _d, _or, _ou, _ey, _ep)
@@ -921,54 +927,23 @@ def _act1_focus_dist(t, pos, look):
 scene.frame_start = 0
 scene.frame_end = TOTAL_FRAMES
 
-# Cinema BEZIER F-Curves (FREE handles, flat hold tangents, clamped Dutch roll, Noise breathing on 1K room & rooftop!)
-ACT1_HOLD_WINDOWS = [
-    (1.90, 2.20), (2.70, 3.26), (4.55, 4.75), (6.40, 7.00),
-    (11.15, 11.88), (12.25, 12.76), (13.15, 13.84), (14.30, 14.84),
-    (15.28, 15.80), (16.00, 16.56), (16.75, 17.16), (18.02, 18.46),
-    (18.72, 19.50), (19.75, 20.28), (20.74, 21.18), (21.48, 22.15),
-]
+# Asymmetric Speed-Graph BEZIER F-Curves (C1 continuous floating drift, ZERO v=0 dead stops, ZERO 17.28s hard-cut!)
 setup_cinema_camera_fcurves(
     cam_obj, cam_data, CAM_POS_KEYS, CAM_LOOK_KEYS, CAM_ROLL_KEYS, CAM_LENS_KEYS,
     fps=FPS, t_start=0.0, total_frames=TOTAL_FRAMES,
     focus_dist_fn=_act1_focus_dist,
-    hold_windows=ACT1_HOLD_WINDOWS,
-    noise_ranges=[(3.68, 10.95), (17.40, 22.15)],
-    cut_times=[3.60, 17.28],
+    hold_windows=[],
+    noise_ranges=[(3.68, 10.95), (17.75, 22.15)],
+    cut_times=[3.60],
     floor_z_min=-1.25,
+    motion_style='speed_graph',
 )
 
-# Attach Cam_Focus_Anchor Empty + DAMPED_TRACK (wide room sweep stays free/low-influence so camera sweeps whole room cleanly!)
-ACT1_ANCHOR_KEYS = [
-    ( 0.00, _scr_world, 'smooth'),
-    ( 3.60, _scr_world, 'cut'),
-    ( 3.64, _room_wide_pt, 'smooth'),
-    ( 5.20, _phone_center, 'smooth'),
-    ( 6.85, _mbp_center, 'smooth'),
-    ( 9.50, _bfly_canyon_pt, 'smooth'),
-    (11.45, _act1_phrase_centers["L01a"], 'smooth'),
-    (12.50, _act1_phrase_centers["L01b"], 'smooth'),
-    (13.45, _act1_phrase_centers["L01c"], 'smooth'),
-    (14.55, _act1_phrase_centers["L02a"], 'smooth'),
-    (15.52, _act1_phrase_centers["L02b"], 'smooth'),
-    (16.28, _act1_phrase_centers["L02c1"], 'smooth'),
-    (16.95, _act1_phrase_centers["L02c2"], 'smooth'),
-    (17.28, _act1_phrase_centers["L02c2"], 'cut'),
-    (17.50, Vector((-0.80, 100.0, 2.50)), 'smooth'),
-    (18.22, _act1_phrase_centers["L03a1"], 'smooth'),
-    (19.08, _act1_phrase_centers["L03a2"], 'smooth'),
-    (20.00, _act1_phrase_centers["L03a3"], 'smooth'),
-    (20.92, _act1_phrase_centers["L03b1"], 'smooth'),
-    (21.75, _act1_phrase_centers["L03b2"], 'smooth'),
-    (22.20, _act1_phrase_centers["L03b2"], 'smooth'),
-]
-ACT1_ANCHOR_INF = [
-    ( 0.00, 0.00), ( 3.60, 0.00), ( 3.72, 0.18), ( 9.80, 0.28),
-    (10.95, 0.75), (17.18, 0.75), (17.26, 0.00), (17.65, 0.00),
-    (17.85, 0.75), (21.95, 0.75), (22.20, 0.00),
-]
+# Unified Single-Source Camera Orientation: Cam_Focus_Anchor tracks the exact unified look spline cleanly
+# without DAMPED_TRACK fighting rotation_euler or causing LINEAR influence snaps!
+ACT1_ANCHOR_KEYS = [(tk, pt, mode) for tk, pt, mode in CAM_LOOK_KEYS]
 cam_focus_anchor, cam_damped_track = attach_focus_anchor(
-    cam_obj, col, ACT1_ANCHOR_KEYS, ACT1_ANCHOR_INF, fps=FPS, t_start=0.0, total_frames=TOTAL_FRAMES
+    cam_obj, col, ACT1_ANCHOR_KEYS, [], fps=FPS, t_start=0.0, total_frames=TOTAL_FRAMES, enable_track=False
 )
 
 # Audio-Reactive 30Hz-140Hz Bass Driver via sound_to_samples / sound_bake on audio_v3.wav!
@@ -985,10 +960,13 @@ def eval_dynamic_props(fr):
     t = fr / FPS
     scene.frame_set(fr)
 
-    in_cut_seam = (3.58 <= t <= 3.68) or (17.24 <= t <= 17.34)
+    # Motion blur stays 100% ON through the continuous city->rooftop whip-climb (17.15..17.75s, shutter=0.56)!
+    # Disabled ONLY on the single screen-portal cut at 3.60s and crisp YouTube spinner hold.
+    in_cut_seam = (3.58 <= t <= 3.66)
     in_spinner_hold = (2.60 <= t <= 3.32)
     scene.render.use_motion_blur = ALLOW_MOTION_BLUR and (not in_cut_seam) and (not in_spinner_hold)
-    scene.render.motion_blur_shutter = SHUTTER_VAL
+    u_crest_mb = math.sin(math.pi * clamp01((t - 17.12) / 0.66)) if (17.12 <= t <= 17.78) else 0.0
+    scene.render.motion_blur_shutter = lerp(SHUTTER_VAL, min(0.58, SHUTTER_VAL + 0.13), u_crest_mb)
 
     # Dynamic Shallow DoF locked LIVE to active 3D text center with fstop >= 2.2 (100% tack-sharp "shika" & all lyrics!)
     cam_data.dof.use_dof = True
@@ -1041,20 +1019,21 @@ def eval_dynamic_props(fr):
     else:
         comp["set_glare"](size=7, threshold=1.50, mix=-0.54)
 
-    # Typography lights + Real World-Space Moon/Sunset Sun Lights casting true physical shadows onto world & 3D text!
+    # Typography lights + Smooth Cross-Blend Moon -> Twilight Rose-Pink Sun across 16.75s..17.90s (ZERO 1-frame jump!)
     u_tl = smootherstep((t - 10.96) / 0.25)
     for lo in (L_TYPO_KEY, L_TYPO_RIM, L_TYPO_WARM):
         lo.hide_render = (u_tl < 0.01)
-    u_ms = smootherstep((t - 10.60) / 0.45) * (1.0 - smootherstep((t - 17.20) / 0.20))
-    L_WORLD_MOON.hide_render = (t < 10.60) or (t >= 17.32) or (u_ms < 0.005)
+    u_dawn_blend = smootherstep((t - 16.75) / 1.15) if t >= 16.75 else 0.0
+    u_ms = smootherstep((t - 10.60) / 0.45) * (1.0 - smootherstep((t - 16.85) / 0.75))
+    L_WORLD_MOON.hide_render = (t < 10.60) or (u_ms < 0.005)
     L_WORLD_MOON.data.energy = 2.4 * u_ms
     L_WORLD_MOON.data.color = (0.58, 0.64, 1.0)
 
-    # Twilight Rose-Pink / Magenta Sun ramps in smoothly from 17.25s..17.75s (ZERO dull orange!)
-    u_sun_in = smootherstep((t - 17.25) / 0.50) if t >= 17.25 else 0.0
-    L_WORLD_DAWN_SUN.hide_render = (t < 17.25)
-    L_WORLD_DAWN_SUN.data.energy = lerp(0.65, 4.1, u_sun_in)
-    L_WORLD_DAWN_SUN.data.color = (1.00, 0.54, 0.68)
+    # Twilight Rose-Pink / Magenta Sun cross-fades seamlessly across 16.85s..17.90s (ZERO dull orange!)
+    u_sun_in = smootherstep((t - 16.85) / 1.05) if t >= 16.85 else 0.0
+    L_WORLD_DAWN_SUN.hide_render = (u_sun_in < 0.005)
+    L_WORLD_DAWN_SUN.data.energy = lerp(0.0, 4.3, u_sun_in)
+    L_WORLD_DAWN_SUN.data.color = (1.00, 0.56, 0.72)
 
     u_bal = 1.0 - smootherstep((t - 12.75) / 0.50)
     L_TYPO_KEY.location = vlerp((-3.8, 3.2, -2.2), (-1.10, 0.95, -2.95), u_bal)
@@ -1062,29 +1041,29 @@ def eval_dynamic_props(fr):
     L_TYPO_KEY.data.size = lerp(0.90, 0.65, u_bal)
     L_TYPO_KEY.data.size_y = lerp(0.90, 0.65, u_bal)
     L_TYPO_RIM.location = vlerp((4.6, 0.4, -4.4), (1.35, -0.35, -3.85), u_bal)
-    if t >= 17.32:
-        L_TYPO_KEY.data.energy = 105.0; L_TYPO_KEY.data.color = (1.00, 0.78, 0.88)
-        L_TYPO_RIM.data.energy = 68.0;  L_TYPO_RIM.data.color = PALETTE_MV["coral_pink"][:3]
-        L_TYPO_WARM.data.energy = 0.0
-    else:
-        L_TYPO_KEY.data.energy = lerp(420.0, 165.0, u_bal) * u_tl; L_TYPO_KEY.data.color = (0.90, 0.96, 1.0)
-        L_TYPO_RIM.data.energy = lerp(90.0,   42.0, u_bal) * u_tl; L_TYPO_RIM.data.color = PALETTE_MV["coral_pink"][:3]
-        L_TYPO_WARM.data.energy = 0.0
+    # Bright crisp front key + vivid rim lighting smoothly cross-blended into Twilight Rooftop (17.3..22.2s)!
+    L_TYPO_KEY.data.energy = lerp(lerp(420.0, 185.0, u_bal) * u_tl, 275.0, u_dawn_blend)
+    L_TYPO_KEY.data.color  = (lerp(0.90, 1.00, u_dawn_blend), lerp(0.96, 0.94, u_dawn_blend), lerp(1.00, 0.97, u_dawn_blend))
+    L_TYPO_RIM.data.energy = lerp(lerp(90.0, 48.0, u_bal) * u_tl, 135.0, u_dawn_blend)
+    L_TYPO_RIM.data.color  = (
+        lerp(PALETTE_MV["coral_pink"][0], PALETTE_MV["cyan_mint"][0], u_dawn_blend * 0.45),
+        lerp(PALETTE_MV["coral_pink"][1], PALETTE_MV["cyan_mint"][1], u_dawn_blend * 0.45),
+        lerp(PALETTE_MV["coral_pink"][2], PALETTE_MV["cyan_mint"][2], u_dawn_blend * 0.45),
+    )
+    L_TYPO_WARM.data.energy = 0.0
 
-    # 100% PERMANENT PHYSICAL ENVIRONMENTS (sky_root enters early at 17.25s -> ZERO blank cream gap at 17.38..17.62s!)
+    # 100% CONTINUOUS PHYSICAL ENVIRONMENTS:
+    # - Balcony sliding glass doors physically glide wide open 8.40s..10.35s (ZERO 1-frame pop-hide!)
+    # - sky_root enters early at 16.20s behind mist crest & city_root stays behind camera until 18.30s (ZERO binary swap!)
     set_tree_vis(yt_stage,  t < 3.62)
-    set_tree_vis(apt_root,  3.62 <= t < 14.05)
-    # CRITICAL: hide balcony sliding glass door mullions AFTER set_tree_vis(apt_root) so recursive unhide NEVER brings them back on Frames 05-06!
-    if apt_info.get("slide_panes") and (3.62 <= t < 14.05):
-        show_panes = (t < 10.85)
-        for sp_d in apt_info["slide_panes"]:
-            set_tree_vis(sp_d["grp"], show_panes)
-    set_tree_vis(city_root, 3.62 <= t < 17.30)
-    set_tree_vis(sky_root,  t >= 17.25)
+    set_tree_vis(apt_root,  3.62 <= t < 14.20)
+    if 3.62 <= t < 14.20:
+        door_open_u = clamp01((t - 8.40) / 1.95)
+        animate_balcony_doors(apt_info, door_open_u)
+    set_tree_vis(city_root, 3.62 <= t < 18.30)
+    set_tree_vis(sky_root,  t >= 16.20)
 
-    # CHRONOLOGICAL COLOR PROGRESSION:
-    # Phase 1 (00.00..17.25s): Cold Blue-Violet Lonely Night (1K apartment & night canyon)
-    # Phase 2 (17.25..22.20s): Warm Orange-Coral-Pink Sunset (silhouetted rooftop emerging smoothly from 17.25s!)
+    # CONTINUOUS CHRONOLOGICAL SKY & HDRI CROSS-BLEND (16.75s -> 17.90s: ZERO 1-frame color jump!)
     if t < 3.62:
         mix_studio.inputs["Fac"].default_value = 1.0
         mix_ref.inputs["Fac"].default_value = 0.0
@@ -1093,47 +1072,29 @@ def eval_dynamic_props(fr):
         rmp_sky.color_ramp.elements[2].color = (0.002, 0.003, 0.010, 1.0)
         cld_mix.inputs[7].default_value = (0.006, 0.006, 0.016, 1.0)
         bg_cam.inputs["Strength"].default_value = 0.85
-    elif t < 17.25:
+    else:
         mix_studio.inputs["Fac"].default_value = 0.0
         bg_ref_n.inputs["Strength"].default_value = 1.25
-        mix_ref.inputs["Fac"].default_value = 0.0
-        # Official Nina Ai Deep Midnight Indigo (#141638) night gradient with delicate coral-violet horizon glow
-        rmp_sky.color_ramp.elements[0].color = (0.068, 0.036, 0.195, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.024, 0.028, 0.135, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.008, 0.010, 0.052, 1.0)
-        cld_mix.inputs[7].default_value = (0.42, 0.22, 0.48, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.24 if (10.95 <= t <= 14.00) else 1.32
-    elif t < 17.75:
-        # Smooth Rose-Pink / Magenta / Twilight Violet emergence (ZERO dull orange!)
-        mix_studio.inputs["Fac"].default_value = 0.0
-        u_sw = smootherstep((t - 17.25) / 0.50)
-        mix_ref.inputs["Fac"].default_value = lerp(0.35, 1.0, u_sw)
-        rmp_sky.color_ramp.elements[0].color = (lerp(0.64, 0.94, u_sw), lerp(0.14, 0.22, u_sw), lerp(0.32, 0.42, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[1].color = (lerp(0.42, 0.68, u_sw), lerp(0.10, 0.16, u_sw), lerp(0.44, 0.56, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[2].color = (lerp(0.08, 0.16, u_sw), lerp(0.05, 0.09, u_sw), lerp(0.28, 0.44, u_sw), 1.0)
-        cld_mix.inputs[7].default_value = (1.00, 0.58, 0.78, 1.0)
-        bg_cam.inputs["Strength"].default_value = lerp(1.05, 1.66, u_sw)
-    else:
-        # Locked Official Nina Ai Rose-Pink (#F06277) -> Magenta (#D84A84) -> Twilight Violet (#5E327C) Sunset!
-        mix_studio.inputs["Fac"].default_value = 0.0
-        mix_ref.inputs["Fac"].default_value = 1.0
-        rmp_sky.color_ramp.elements[0].color = (0.94, 0.22, 0.42, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.68, 0.16, 0.56, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.16, 0.09, 0.44, 1.0)
-        cld_mix.inputs[7].default_value = (1.00, 0.62, 0.80, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.66
+        u_sw = u_dawn_blend
+        mix_ref.inputs["Fac"].default_value = u_sw
+        rmp_sky.color_ramp.elements[0].color = (lerp(0.068, 0.94, u_sw), lerp(0.036, 0.22, u_sw), lerp(0.195, 0.42, u_sw), 1.0)
+        rmp_sky.color_ramp.elements[1].color = (lerp(0.024, 0.68, u_sw), lerp(0.028, 0.16, u_sw), lerp(0.135, 0.56, u_sw), 1.0)
+        rmp_sky.color_ramp.elements[2].color = (lerp(0.008, 0.16, u_sw), lerp(0.010, 0.09, u_sw), lerp(0.052, 0.44, u_sw), 1.0)
+        cld_mix.inputs[7].default_value = (lerp(0.42, 1.00, u_sw), lerp(0.22, 0.62, u_sw), lerp(0.48, 0.80, u_sw), 1.0)
+        base_night_bg = 1.24 if (10.95 <= t <= 14.00) else 1.32
+        bg_cam.inputs["Strength"].default_value = lerp(base_night_bg, 1.66, u_sw)
 
-    # Camera Veil (subtle aperture breath at 3.55s & delicate rose-magenta twilight mist at 17.26s..17.64s, NEVER opaque!)
+    # Camera Veil (subtle aperture breath on screen portal at 3.55s & delicate rose-magenta sunrise mist crest 17.18..17.74s!)
     if 3.52 <= t <= 3.74:
-        va = smootherstep((t - 3.52) / 0.08) * (1.0 - smootherstep((t - 3.60) / 0.14)) * 0.52
+        va = smootherstep((t - 3.52) / 0.08) * (1.0 - smootherstep((t - 3.60) / 0.14)) * 0.48
         v_rad_on.outputs[0].default_value = 0.0
         v_em.inputs["Strength"].default_value = 0.60
         v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
-    elif 17.24 <= t <= 17.64:
-        va = smootherstep((t - 17.24) / 0.10) * (1.0 - smootherstep((t - 17.34) / 0.30)) * 0.24
+    elif 17.16 <= t <= 17.78:
+        va = math.sin(math.pi * clamp01((t - 17.16) / 0.62)) * 0.20
         v_rad_on.outputs[0].default_value = 1.0
-        v_em.inputs["Strength"].default_value = 1.05
+        v_em.inputs["Strength"].default_value = 1.15
         v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
     else:
@@ -1195,24 +1156,24 @@ def eval_dynamic_props(fr):
         spinner_root.rotation_euler = (0.0, -t * 3.0, 0.0)
 
     # LIVE WIND-BLOWN SHEER CURTAINS + POWERLINE WIND SWAY + ALL 6 GLOWING CITY FACADE VISUALIZATION SCREENS!
-    if 3.62 <= t < 14.05:
+    if 3.62 <= t < 14.20:
         animate_wind_curtains(apt_info, t, wind_amp=0.22, wind_speed=2.4)
-    if 3.62 <= t < 17.30:
+    if 3.62 <= t < 18.30:
         for _bb_vis, _bclip_nm, _boff_s, _ in canyon_vis_screens:
             set_clip_tex(_bb_vis, _bclip_nm, max(0.0, t - 3.60 + _boff_s))
-        if 12.80 <= t <= 17.30:
+        if 12.80 <= t <= 18.30:
             animate_powerlines_wind(city_root, t)
-    if t >= 17.25:
+    if t >= 16.20:
         rc_l = "roof_2" if t < 19.20 else "roof_1"
         rc_r = "roof_4" if t < 21.10 else "roof_3"
-        set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - 17.25))
-        set_clip_tex(bb_roof_right, rc_r, max(0.0, t - 17.25))
+        set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - 16.20))
+        set_clip_tex(bb_roof_right, rc_r, max(0.0, t - 16.20))
 
     # Animate Official MV Luminous Pastel-Mint 3D Butterflies with Figure-8 Eye-Leading Paths!
-    if 3.62 <= t < 17.30:
+    if 3.62 <= t < 18.30:
         animate_mv_butterflies(canyon_butterflies, t, t_ref=11.0, eye_lead_paths=ACT1_CANYON_EYE_LEAD)
-    if t >= 17.25:
-        animate_mv_butterflies(roof_butterflies, t, t_ref=17.32, eye_lead_paths=ACT1_ROOF_EYE_LEAD)
+    if t >= 16.20:
+        animate_mv_butterflies(roof_butterflies, t, t_ref=17.62, eye_lead_paths=ACT1_ROOF_EYE_LEAD)
 
     # LAYERED PER-CHARACTER 3D KINETIC LYRICS + SYNCHRONIZED 2D STATIC LOWER-THIRD SUBTITLE OVERLAY!
     active_sub_key, active_sub_alpha = None, 0.0
@@ -1302,7 +1263,7 @@ elif MODE == "seq":
         ts_s = fr / FPS
         fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
         out_p = os.path.join(seq_out_dir, fname)
-        if SKIP_EXISTING and os.path.isfile(out_p) and os.path.getsize(out_p) > 10240:
+        if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=2048):
             skipped_n += 1
             continue
         eval_dynamic_props(fr)
@@ -1313,11 +1274,12 @@ elif MODE == "seq":
         if rendered_n % 5 == 0 or idx_s == len(frames) - 1:
             el = time.time() - t0
             print(f"[V8_SEQ] rendered={rendered_n} skipped={skipped_n} ({prefix} {ts_s:.2f}s) | {el:.1f}s elapsed", flush=True)
-    normalize_monotonic_mtimes(seq_out_dir)
+    if not is_chunk:
+        normalize_monotonic_mtimes(seq_out_dir)
     print(f"V8_SEQ_DONE (rendered={rendered_n}, skipped={skipped_n}) in {(time.time()-t0)/60:.2f}m", flush=True)
 
 elif MODE == "probe":
-    print("=== ACT I COLAB T4 60FPS MATHEMATICAL FRAMING, MESH, UV & ANTI-DITHER PROBE ===", flush=True)
+    print("=== ACT I COLAB T4 MATHEMATICAL FRAMING, COLLISION, MESH, UV & ANTI-DITHER PROBE ===", flush=True)
     def _wverts(root_obj):
         pts = []
         def _rec(o):
@@ -1327,6 +1289,11 @@ elif MODE == "probe":
             for ch in o.children: _rec(ch)
         _rec(root_obj)
         return pts
+
+    def _bbox_overlaps(a, b, tol=0.01):
+        return (a[0] + tol < b[1] and a[1] - tol > b[0] and
+                a[2] + tol < b[3] and a[3] - tol > b[2] and
+                a[4] + tol < b[5] and a[5] - tol > b[4])
 
     # 1. Audit ZERO DITHERED translucent materials
     dither_bad = [
@@ -1340,7 +1307,7 @@ elif MODE == "probe":
     ]
     print(f"[DITHER_AUDIT] translucent DITHERED count={len(dither_bad)} ({dither_bad})", flush=True)
 
-    # 2. Audit 3D glyph mesh integrity (especially "Kimi ni" L01a!) -> zero cracked/zero-front glyphs!
+    # 2. Audit 3D glyph mesh integrity (especially "Kimi ni" L01a!) -> zero cracked/zero-front/zero-side glyphs!
     mesh_ok = True
     for _sk, _pe, _, _, _, _, _ in ACT1_BEAT_SPECS:
         for _ce in _pe["chars"]:
@@ -1364,6 +1331,91 @@ elif MODE == "probe":
     uv_ok = uv_ok and _ok_rl and _ok_rr
     print(f"[UV_AUDIT] All Act I screens 1:1 UV aspect: {'PASS' if uv_ok else 'WARN'}", flush=True)
 
+    # 4. HARD BOUNDING-BOX COLLISION AUDIT (Room props + Sliding Doors + City Signs/Poles/Wires/Lamps/AC vs 6 LEDs!)
+    collision_errors = []
+    eval_dynamic_props(int(round(4.10 * FPS)))
+    bpy.context.view_layer.update()
+
+    def _named_bb(nm):
+        o = bpy.data.objects.get(nm)
+        return _world_bb(o) if o is not None else None
+
+    room_checks = [
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_WallL"),
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_WinWallL"),
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_CurtainL"),
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_CurtainR"),
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_SlidePaneGrp_0"),
+        ("Apt1K_A1_CornerPlant", "Apt1K_A1_SlidePaneGrp_1"),
+        ("Apt1K_A1_LoungeSofa",  "Apt1K_A1_DoorFrame"),
+        ("Apt1K_A1_LoungeSofa",  "Apt1K_A1_DoorLeaf"),
+        ("Apt1K_A1_LoungeSofa",  "Apt1K_A1_WallL"),
+    ]
+    for _na, _nb in room_checks:
+        _ba, _bb = _named_bb(_na), _named_bb(_nb)
+        if _ba and _bb and _bbox_overlaps(_ba, _bb, tol=0.01):
+            collision_errors.append(f"ROOM_COLLISION:{_na}<->{_nb}")
+    _cl_bb = _named_bb("Apt1K_A1_CeilLamp")
+    _ceil_z = apt_info["origin"].z + apt_info["dims"][2]
+    if _cl_bb and _cl_bb[5] > _ceil_z + 0.01:
+        collision_errors.append(f"CEIL_PENETRATION:CeilLamp Z_max={_cl_bb[5]:.2f} > {_ceil_z:.2f}")
+
+    # Verify balcony sliding glass doors physically glide WIDE OPEN before camera exits (10.50s)!
+    eval_dynamic_props(int(round(10.50 * FPS)))
+    bpy.context.view_layer.update()
+    _sp0_bb = _named_bb("Apt1K_A1_SlidePaneGrp_0")
+    _sp1_bb = _named_bb("Apt1K_A1_SlidePaneGrp_1")
+    _door_gap = (_sp1_bb[0] - _sp0_bb[1]) if (_sp0_bb and _sp1_bb) else 0.0
+    if _door_gap < 2.80:
+        collision_errors.append(f"DOOR_NOT_OPEN:gap={_door_gap:.2f}m < 2.80m at t=10.50s")
+    print(f"[DOOR_AUDIT] t=10.50s sliding balcony clear opening={_door_gap:.2f}m ({'PASS' if _door_gap >= 2.80 else 'FAIL'})", flush=True)
+
+    # Verify ZERO Neon Sign / Utility Pole / Powerline / Street Lamp / AC Unit collides with ANY of the 6 LED screens!
+    eval_dynamic_props(int(round(14.55 * FPS)))
+    bpy.context.view_layer.update()
+    _led_bbs = []
+    for _bb_v, _, _, _ in canyon_vis_screens:
+        _led_bbs.append((_bb_v["root"].name, _world_bb(_bb_v["root"])))
+
+    _city_prop_objs = [
+        o for o in city_root.children
+        if o.name.startswith(("TkyNeonSign_", "MasterStreetLamp", "StLamp_", "MasterCanyonAC", "CanyonAC_"))
+    ]
+    for _po in _city_prop_objs:
+        _pbb = _world_bb(_po)
+        for _lnm, _lbb in _led_bbs:
+            if _bbox_overlaps(_pbb, _lbb, tol=0.01):
+                collision_errors.append(f"CITY_LED_COLLISION:{_po.name}<->{_lnm}")
+
+    # Verify utility poles & powerlines against every LED screen at actual polygon level (since poles/wires are merged meshes)
+    for _m_nm in ("TkyUtilPoles", "TkyPowerLines"):
+        _mo = bpy.data.objects.get(_m_nm)
+        if _mo and _mo.type == 'MESH':
+            _mw = _mo.matrix_world
+            for _lnm, _lbb in _led_bbs:
+                _hit = False
+                for _v in _mo.data.vertices:
+                    _wp = _mw @ _v.co
+                    if (_lbb[0] <= _wp.x <= _lbb[1] and _lbb[2] <= _wp.y <= _lbb[3] and _lbb[4] <= _wp.z <= _lbb[5]):
+                        _hit = True
+                        break
+                if _hit:
+                    collision_errors.append(f"CITY_LED_MESH_HIT:{_m_nm}<->{_lnm}")
+
+    # Verify ZERO 'CONSTANT' cut on 17.28s & smooth city->rooftop transition
+    _has_17s_cut = False
+    if cam_obj.animation_data and cam_obj.animation_data.action:
+        for _fc in cam_obj.animation_data.action.fcurves:
+            if _fc.data_path == "location":
+                for _kp in _fc.keyframe_points:
+                    _tk = _kp.co.x / float(FPS)
+                    if 16.0 <= _tk <= 18.0 and _kp.interpolation == 'CONSTANT':
+                        _has_17s_cut = True
+    if _has_17s_cut:
+        collision_errors.append("TRANSITION_FAIL:CONSTANT cut still present in 16..18s")
+    coll_ok = (len(collision_errors) == 0)
+    print(f"[COLLISION_AUDIT] Room/Door/Sign/Pole/Wire/LED collisions={len(collision_errors)} ({collision_errors}) -> {'PASS' if coll_ok else 'FAIL'}", flush=True)
+
     probe_targets = [
         ( 0.45, "01 iMacOpen",  None,     monitor_root),
         ( 4.10, "03 WideRoomA", None,     apt_info["phone_root"]),
@@ -1373,11 +1425,12 @@ elif MODE == "probe":
         (13.45, "07 L01c",      p_L01c,   None),
         (14.55, "08 L02a",      p_L02a,   bb_canyon_L["root"]),
         (16.95, "09 L02c2",     p_L02c_2, None),
+        (17.45, "09b Crest",    None,     None),
         (18.22, "10 L03a1",     p_L03a_1, bb_roof_left["root"]),
         (20.92, "11 L03b1",     p_L03b_1, bb_roof_right["root"]),
         (21.75, "12 L03b2",     p_L03b_2, None),
     ]
-    all_ok = (len(dither_bad) == 0) and mesh_ok and uv_ok
+    all_ok = (len(dither_bad) == 0) and mesh_ok and uv_ok and coll_ok
     for ts_s, lbl, p_ent, extra_obj in probe_targets:
         fr = int(round(ts_s * FPS))
         eval_dynamic_props(fr)

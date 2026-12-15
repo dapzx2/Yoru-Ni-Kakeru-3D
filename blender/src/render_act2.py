@@ -22,6 +22,7 @@ from world import (
     setup_cinema_camera_fcurves, attach_focus_anchor, build_subtitle_2d_compositor,
     build_popart_2d_beat_card,
     configure_render_engine, swap_image_node_file, purge_unused_images, enforce_eevee_no_dither,
+    is_valid_png_file,
 )
 from act2_world import (
     clamp_billboard_struts_radial,
@@ -42,7 +43,7 @@ SEQ_FPS = None
 FRAME_START = None
 FRAME_END   = None
 OUT_DIR_OVERRIDE = None
-SKIP_EXISTING = False
+SKIP_EXISTING = True
 ONLY_SET = None
 QA_TIMES = []
 QA_OUT   = ""
@@ -64,6 +65,7 @@ for i, a in enumerate(argv):
     elif a in ("--frame-end", "--end-frame") and i + 1 < len(argv): FRAME_END = int(argv[i + 1])
     elif a == "--out-dir" and i + 1 < len(argv): OUT_DIR_OVERRIDE = argv[i + 1]
     elif a == "--skip-existing": SKIP_EXISTING = True
+    elif a in ("--overwrite", "--no-skip-existing"): SKIP_EXISTING = False
     elif a == "--only" and i + 1 < len(argv):
         ONLY_SET = set(x.strip() for x in argv[i + 1].split(",") if x.strip())
     elif a == "--qa-times" and i + 1 < len(argv):
@@ -71,7 +73,7 @@ for i, a in enumerate(argv):
     elif a == "--qa-out" and i + 1 < len(argv):
         QA_OUT = argv[i + 1]
 if FPS is None:
-    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
+    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY == "colab_preview" else 24)
 if SEQ_FPS is None:
     SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 8
 
@@ -1445,7 +1447,7 @@ if __name__ == "__main__":
             ts_s = ACT2_START + fr / FPS
             fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
             out_p = os.path.join(seq_out_dir, fname)
-            if SKIP_EXISTING and os.path.isfile(out_p) and os.path.getsize(out_p) > 10240:
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=2048):
                 skipped_n += 1
                 continue
             eval_dynamic_props(fr)
@@ -1456,7 +1458,8 @@ if __name__ == "__main__":
             if rendered_n % 5 == 0 or idx_s == len(frames) - 1:
                 el = time.time() - t0
                 print(f"[ACT2_V3_SEQ] rendered={rendered_n} skipped={skipped_n} ({prefix} {ts_s:.2f}s) | {el:.1f}s elapsed", flush=True)
-        normalize_monotonic_mtimes(seq_out_dir)
+        if not is_chunk:
+            normalize_monotonic_mtimes(seq_out_dir)
         print(f"ACT2_V3_SEQ_DONE (rendered={rendered_n}, skipped={skipped_n}) in {(time.time()-t0)/60:.2f}m", flush=True)
 
     elif MODE == "qa":

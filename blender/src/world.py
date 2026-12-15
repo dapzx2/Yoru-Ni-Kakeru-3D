@@ -283,6 +283,62 @@ def ease_out_back(x, s=1.45):
     u = x - 1.0
     return 1.0 + (s + 1.0) * (u * u * u) + s * (u * u)
 
+def cubic_bezier_ease(u, x1, y1, x2, y2):
+    """Exact cubic-bezier(x1, y1, x2, y2) timing curve matching Alight Motion / AE Speed Graph."""
+    u = clamp01(u)
+    if u <= 0.0:
+        return 0.0
+    if u >= 1.0:
+        return 1.0
+    t = u
+    for _ in range(7):
+        mt = 1.0 - t
+        bx = 3.0 * mt * mt * t * x1 + 3.0 * mt * t * t * x2 + t * t * t
+        dx = 3.0 * mt * mt * x1 + 6.0 * mt * t * (x2 - x1) + 3.0 * t * t * (1.0 - x2)
+        if abs(dx) < 1e-6:
+            break
+        t = clamp01(t - (bx - u) / dx)
+    mt = 1.0 - t
+    return 3.0 * mt * mt * t * y1 + 3.0 * mt * t * t * y2 + t * t * t
+
+def whip_in(u):
+    """Alight Motion fast-launch / silky-tail arrival: cubic-bezier(0.05, 0.96, 0.14, 1.0)."""
+    return cubic_bezier_ease(u, 0.05, 0.96, 0.14, 1.0)
+
+def whip_out(u):
+    """Smooth anticipation launch into high-velocity exit: cubic-bezier(0.84, 0.0, 0.96, 0.18)."""
+    return cubic_bezier_ease(u, 0.84, 0.0, 0.96, 0.18)
+
+def arrive_silk(u):
+    """Editorial silk deceleration landing: cubic-bezier(0.12, 0.88, 0.28, 1.0)."""
+    return cubic_bezier_ease(u, 0.12, 0.88, 0.28, 1.0)
+
+def cam_glide(u):
+    """Flowing cinema glide curve: cubic-bezier(0.22, 0.62, 0.36, 1.0)."""
+    return cubic_bezier_ease(u, 0.22, 0.62, 0.36, 1.0)
+
+def whip_s(u):
+    """Asymmetric AE whip-pan S-curve: snaps hard through center blur, feathers into C1 drift."""
+    return cubic_bezier_ease(u, 0.78, 0.0, 0.16, 1.0)
+
+def is_valid_png_file(path, min_bytes=2048):
+    """Fast resume-safe PNG check (header + IEND footer + non-zero payload) for parallel Colab workers."""
+    try:
+        if not os.path.isfile(path):
+            return False
+        sz = os.path.getsize(path)
+        if sz <= int(min_bytes):
+            return False
+        with open(path, "rb") as fh:
+            if fh.read(8) != b"\x89PNG\r\n\x1a\n":
+                return False
+            fh.seek(max(0, sz - 16))
+            if b"IEND\xaeB`\x82" not in fh.read(16):
+                return False
+        return True
+    except OSError:
+        return False
+
 def clamp_roll_rad(t, roll_rad):
     """Hard Dutch roll clamp: [-0.2094, +0.2094] rad (+/-12 deg) everywhere, except +/-0.4363 rad (+/-25 deg) ONLY during 47.50s..49.50s climax fall."""
     lim = 0.4363 if (47.50 <= t <= 49.50) else 0.2094
@@ -313,12 +369,24 @@ def eval_keyed_spline(keys, t, vec=True):
             raw_u = clamp01((t - t0) / max(1e-5, t1 - t0))
             if mode == 'cut':
                 return Vector(v0) if vec else v0
+            elif mode == 'whip_in':
+                u = whip_in(raw_u)
+            elif mode == 'whip_out':
+                u = whip_out(raw_u)
+            elif mode in ('arrive', 'silk'):
+                u = arrive_silk(raw_u)
+            elif mode == 'glide':
+                u = cam_glide(raw_u)
+            elif mode == 'whip_s':
+                u = whip_s(raw_u)
             elif mode == 'whip':
                 u = ease_in_out_expo(raw_u)
             elif mode == 'quint':
                 u = ease_in_out_quint(raw_u)
             elif mode == 'smooth':
                 u = smootherstep(raw_u)
+            elif mode == 'flow':
+                u = raw_u
             else:
                 u = raw_u
             if not vec:
@@ -1061,7 +1129,8 @@ def make_shibuya_led_mat(name, image_path=None, emission_strength=0.92, alpha=1.
 # PHOTOREALISTIC POLY HAVEN CC0 .GLTF IMPORTER & LINKED INSTANCER
 # ---------------------------------------------------------------------------
 def import_cc0_model(name, model_dir, col, parent=None, location=(0,0,0), rotation=(0,0,0),
-                     scale=1.0, center_xy=True, ground_z=True, pick_mesh_indices=None):
+                     scale=1.0, center_xy=True, ground_z=True, pick_mesh_indices=None,
+                     target_height=None, target_max_dim=None, ceiling_z=False):
     gltfs = glob.glob(os.path.join(model_dir, "*.gltf"))
     if not gltfs:
         print(f"WARN missing gltf in {model_dir}")
@@ -1085,11 +1154,30 @@ def import_cc0_model(name, model_dir, col, parent=None, location=(0,0,0), rotati
         for c in o.bound_box:
             pts.append(o.matrix_world @ Vector(c))
     off = Vector((0, 0, 0))
+    norm_scale = 1.0
     if pts:
-        cx = 0.5 * (min(p.x for p in pts) + max(p.x for p in pts)) if center_xy else 0.0
-        cy = 0.5 * (min(p.y for p in pts) + max(p.y for p in pts)) if center_xy else 0.0
-        mz = min(p.z for p in pts) if ground_z else 0.0
+        min_x, max_x = min(p.x for p in pts), max(p.x for p in pts)
+        min_y, max_y = min(p.y for p in pts), max(p.y for p in pts)
+        min_z, max_z = min(p.z for p in pts), max(p.z for p in pts)
+        cx = 0.5 * (min_x + max_x) if center_xy else 0.0
+        cy = 0.5 * (min_y + max_y) if center_xy else 0.0
+        if ceiling_z:
+            mz = max_z
+        elif ground_z:
+            mz = min_z
+        else:
+            mz = 0.0
         off = Vector((-cx, -cy, -mz))
+        raw_dx = max(1e-4, max_x - min_x)
+        raw_dy = max(1e-4, max_y - min_y)
+        raw_dz = max(1e-4, max_z - min_z)
+        s_cands = []
+        if target_height is not None and target_height > 0.0:
+            s_cands.append(float(target_height) / raw_dz)
+        if target_max_dim is not None and target_max_dim > 0.0:
+            s_cands.append(float(target_max_dim) / max(raw_dx, raw_dy, raw_dz))
+        if s_cands:
+            norm_scale = min(s_cands)
 
     holder = bpy.data.objects.new(name, None)
     link_obj(holder, col)
@@ -1106,7 +1194,11 @@ def import_cc0_model(name, model_dir, col, parent=None, location=(0,0,0), rotati
 
     holder.location = location
     holder.rotation_euler = rotation
-    holder.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+    if isinstance(scale, (int, float)):
+        eff_s = float(scale) * norm_scale
+        holder.scale = (eff_s, eff_s, eff_s)
+    else:
+        holder.scale = (scale[0] * norm_scale, scale[1] * norm_scale, scale[2] * norm_scale)
     if parent:
         holder.parent = parent
     optimize_cc0_materials(holder)
@@ -2315,21 +2407,29 @@ def build_japanese_1k_apartment(
     box("CeilBeam", (0.0, length * 0.50, height - 0.08), (width, 0.14, 0.12), mat_ink_trim, bev_w=0.008)
 
     if cinema_wide:
-        # Refined cinema interior architecture: vertical walnut headboard slats, ceiling pendant & cozy left lounge!
+        # Refined cinema interior architecture with normalized GLTF bounds (ZERO door/wall/ceiling/curtain collisions!)
         for hsl_i in range(-7, 8):
             box(f"HeadWallSlat_{hsl_i}", (width * 0.5 - 0.02, 4.25 + hsl_i * 0.135, 1.48),
                 (0.032, 0.055, 2.72), mat_wood, bev_w=0.004)
+        # Ceiling pendant anchored flush under ceiling underside (Z_max <= height - 0.01 -> ZERO roof penetration!)
         import_cc0_model(f"{prefix}_CeilLamp", os.path.join(mod_dir, "modern_ceiling_lamp_01"), col, parent=root,
-                         location=(0.0, length * 0.44, height - 0.52), rotation=(0.0, 0.0, 0.0), scale=1.05)
+                         location=(0.0, length * 0.44, height - 0.015), rotation=(0.0, 0.0, 0.0),
+                         scale=1.0, ground_z=False, ceiling_z=True, target_height=0.52)
+        # Lounge sofa + coffee table placed cleanly along rear wall (100% clear of DoorFrame on WallL & camera entry arc!)
         import_cc0_model(f"{prefix}_LoungeSofa", os.path.join(mod_dir, "Sofa_01"), col, parent=root,
-                         location=(-width * 0.5 + 0.78, 2.15, 0.0), rotation=(0.0, 0.0, math.radians(82.0)), scale=0.82)
-        add_contact_shadow_disc(f"{prefix}_SofaAO", col, (-width * 0.5 + 0.78, 2.15, 0.0), 1.35, 2.15, strength=0.72, parent=root, z_offset=0.004)
+                         location=(0.35, 0.78, 0.0), rotation=(0.0, 0.0, 0.0),
+                         scale=1.0, target_height=0.82, target_max_dim=1.82)
+        add_contact_shadow_disc(f"{prefix}_SofaAO", col, (0.35, 0.78, 0.0), 1.98, 1.05, strength=0.72, parent=root, z_offset=0.004)
         import_cc0_model(f"{prefix}_CoffeeTable", os.path.join(mod_dir, "modern_coffee_table_01"), col, parent=root,
-                         location=(-0.72, 2.35, 0.0), rotation=(0.0, 0.0, math.radians(12.0)), scale=0.85)
-        add_contact_shadow_disc(f"{prefix}_CoffeeAO", col, (-0.72, 2.35, 0.0), 1.15, 0.85, strength=0.68, parent=root, z_offset=0.004)
+                         location=(0.35, 1.92, 0.0), rotation=(0.0, 0.0, math.radians(6.0)),
+                         scale=1.0, target_height=0.40, target_max_dim=1.02)
+        add_contact_shadow_disc(f"{prefix}_CoffeeAO", col, (0.35, 1.92, 0.0), 1.15, 0.85, strength=0.68, parent=root, z_offset=0.004)
+        # Corner Pachira plant normalized to realistic 1.24m height / <=0.82m spread tucked safely inside front-left corner
+        # (100% clear of WallL, WinWallL, CurtainL, SlidePaneGrp_0/1, and open balcony city sightline!)
         import_cc0_model(f"{prefix}_CornerPlant", os.path.join(mod_dir, "pachira_aquatica_01"), col, parent=root,
-                         location=(-width * 0.5 + 0.62, length - 1.05, 0.0), rotation=(0.0, 0.0, math.radians(28.0)), scale=1.18)
-        add_contact_shadow_disc(f"{prefix}_PlantAO", col, (-width * 0.5 + 0.62, length - 1.05, 0.0), 0.78, 0.78, strength=0.72, parent=root, z_offset=0.004)
+                         location=(-width * 0.5 + 0.58, length - 1.55, 0.0), rotation=(0.0, 0.0, math.radians(28.0)),
+                         scale=1.0, target_height=1.24, target_max_dim=0.82)
+        add_contact_shadow_disc(f"{prefix}_PlantAO", col, (-width * 0.5 + 0.58, length - 1.55, 0.0), 0.72, 0.72, strength=0.72, parent=root, z_offset=0.004)
 
     # 2. JAPANESE INTERIOR ENTRY DOOR ON REAR-LEFT WALL (y = 1.45)
     dx_w = -width * 0.5 + 0.025
@@ -2698,25 +2798,25 @@ def build_japanese_1k_apartment(
     box("WinJambL", (-win_w * 0.5, y_win, z_wc), (0.06, 0.32, win_h), mat_alum)
     box("WinJambR", ( win_w * 0.5, y_win, z_wc), (0.06, 0.32, win_h), mat_alum)
 
-    pane_w = win_w * 0.52
-    # Keep sliding glass doors widely parted in Sunset Zero-G (parked neatly at far-left jamb -> ZERO center mullion bisecting L11 HUD!)
-    # and store slide_pane_objs so Act I can smoothly part/clear mullions during 11.10s..12.80s ("Kimi ni" / "shika")!
+    pane_w = win_w * 0.50
+    # Sliding glass doors physically glide open into flanking wall pockets via animate_balcony_doors(apt_info, open_u)!
     slide_pane_objs = []
     if is_sunset:
         pane_xs = [(-win_w * 0.5 + pane_w * 0.28, y_win + 0.03), (-win_w * 0.5 + pane_w * 0.32, y_win - 0.03)]
     else:
-        pane_xs = [(-win_w * 0.25, y_win + 0.03), (win_w * 0.25 - 0.16, y_win - 0.03)]
+        pane_xs = [(-win_w * 0.245, y_win + 0.035), (win_w * 0.245, y_win - 0.035)]
     for pi_s, (px_s, py_s) in enumerate(pane_xs):
-        pw_eff = pane_w * (0.55 if is_sunset else 1.0)
+        pw_eff = pane_w * (0.55 if is_sunset else 0.99)
         p_grp = bpy.data.objects.new(f"{prefix}_SlidePaneGrp_{pi_s}", None)
         p_grp.location = (px_s, py_s, 0.0)
         link_obj(p_grp, col); p_grp.parent = root
         box(f"SlidePaneGlass_{pi_s}", (0.0, 0.0, z_wc), (pw_eff - 0.08, 0.012, win_h - 0.10), mat_glass, prt=p_grp)
-        box(f"SlidePaneL_{pi_s}", (-pw_eff * 0.5 + 0.025, 0.0, z_wc), (0.055, 0.045, win_h - 0.04), mat_alum, prt=p_grp)
-        box(f"SlidePaneR_{pi_s}", ( pw_eff * 0.5 - 0.025, 0.0, z_wc), (0.055, 0.045, win_h - 0.04), mat_alum, prt=p_grp)
-        box(f"SlidePaneT_{pi_s}", (0.0, 0.0, 0.08 + win_h - 0.03), (pw_eff, 0.045, 0.055), mat_alum, prt=p_grp)
-        box(f"SlidePaneB_{pi_s}", (0.0, 0.0, 0.11), (pw_eff, 0.045, 0.062), mat_alum, prt=p_grp)
-        slide_pane_objs.append({"grp": p_grp, "base_x": px_s, "side": -1.0 if pi_s == 0 else 1.0})
+        box(f"SlidePaneL_{pi_s}", (-pw_eff * 0.5 + 0.025, 0.0, z_wc), (0.052, 0.042, win_h - 0.04), mat_alum, prt=p_grp)
+        box(f"SlidePaneR_{pi_s}", ( pw_eff * 0.5 - 0.025, 0.0, z_wc), (0.052, 0.042, win_h - 0.04), mat_alum, prt=p_grp)
+        box(f"SlidePaneT_{pi_s}", (0.0, 0.0, 0.08 + win_h - 0.03), (pw_eff, 0.042, 0.052), mat_alum, prt=p_grp)
+        box(f"SlidePaneB_{pi_s}", (0.0, 0.0, 0.11), (pw_eff, 0.042, 0.058), mat_alum, prt=p_grp)
+        open_x = (-win_w * 0.5 - pw_eff * 0.48) if pi_s == 0 else (win_w * 0.5 + pw_eff * 0.48)
+        slide_pane_objs.append({"grp": p_grp, "base_x": px_s, "open_x": open_x, "base_y": py_s, "side": -1.0 if pi_s == 0 else 1.0})
 
     # Thickened 1.5x non-glossy dark satin curtain track & balcony rails -> ZERO 720p dotted white aliasing!
     box("CurtainTrack", (0.0, y_win - 0.24, 0.08 + win_h + 0.10), (win_w + 0.72, 0.048, 0.042), mat_ink_trim)
@@ -2832,6 +2932,16 @@ def build_japanese_1k_apartment(
     }
     animate_wind_curtains(apt_info, 0.0, wind_amp=0.38 if is_sunset else 0.12)
     return apt_info
+
+
+def animate_balcony_doors(apt_info, open_u):
+    """Physically glides both Japanese balcony sliding glass doors smoothly open into flanking pockets (ZERO pop-hide!)."""
+    u = arrive_silk(clamp01(open_u))
+    for sp_d in apt_info.get("slide_panes", []):
+        grp = sp_d["grp"]
+        target_x = lerp(sp_d["base_x"], sp_d.get("open_x", sp_d["base_x"] + sp_d["side"] * 1.55), u)
+        grp.location.x = target_x
+        set_tree_vis(grp, True)
 
 
 def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=10.0, length=8.4, width=5.2, height=2.95):
@@ -2981,8 +3091,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
 
     bm_dt = bmesh.new()
     for ix in range(-10, 11):
-        hx = ix * 4.2 + rng.uniform(-0.8, 0.8)
-        hy = rng.uniform(102.0, 128.0)
+        hx = ix * 4.6 + rng.uniform(-0.8, 0.8)
+        hy = rng.uniform(152.0, 182.0)
         hbw = rng.uniform(3.6, 5.8)
         hbh = rng.uniform(22.0, 44.0) if abs(ix) >= 2 else rng.uniform(16.0, 28.0)
         zt = -14.0 + hbh
@@ -3035,7 +3145,7 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
     hnt.links.new(h_tr.outputs["BSDF"], h_mx.inputs[1])
     hnt.links.new(h_em.outputs["Emission"], h_mx.inputs[2])
     hnt.links.new(h_mx.outputs["Shader"], h_out.inputs["Surface"])
-    for hy_m, h_idx in ((86.0, 0), (100.0, 1)):
+    for hy_m, h_idx in ((85.5, 0), (144.0, 1)):
         bm_h = bmesh.new(); bmesh.ops.create_grid(bm_h, x_segments=1, y_segments=1, size=1.0)
         mh = bpy.data.meshes.new(f"TkyMistM_{h_idx}"); bm_h.to_mesh(mh); bm_h.free()
         oh = bpy.data.objects.new(f"TkyMist_{h_idx}", mh)
@@ -3131,27 +3241,28 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         for s in range(steps):
             add_seg(bm, pts[s], pts[s+1], rad, segs=5)
 
-    pole_ys = [34.0, 43.5, 53.0, 62.5, 72.0, 82.0]
-    for py in pole_ys:
-        for side in (-1.0, 1.0):
-            px = side * 7.65
-            add_seg(bm_pole, (px, py, -11.5), (px, py, 5.65), 0.12, segs=10)
-            # Twin steel crossarms + ceramic insulators high above the lyric band
-            for cz in (4.95, 4.35):
+    # Staggered utility poles placed strictly in non-screen facade gaps (ZERO collision with all 6 16:9 LED screens!)
+    pole_ys_L = [31.2, 43.2, 58.2, 74.0, 82.0]
+    pole_ys_R = [34.5, 49.8, 65.2, 81.0]
+    pole_ys = sorted(set(pole_ys_L + pole_ys_R))
+    for side, p_list in ((-1.0, pole_ys_L), (1.0, pole_ys_R)):
+        px = side * 7.65
+        for py in p_list:
+            add_seg(bm_pole, (px, py, -11.5), (px, py, 9.35), 0.12, segs=10)
+            # Twin steel crossarms + ceramic insulators safely ABOVE all 6 facade LED screens (Z_top <= 7.35m!)
+            for cz in (8.95, 8.35):
                 add_seg(bm_pole, (px - side * 0.95, py, cz), (px + side * 0.45, py, cz), 0.042, segs=6)
                 for ox in (-0.82, -0.36, 0.28):
                     add_box(bm_ins, px + side * ox, py, cz + 0.08, 0.08, 0.08, 0.12)
-        # Iconic diagonal overhead Japanese powerlines raised high (+1.2m) & thickened -> cleanly ABOVE "kirai da" (09) & smooth 720p AA!
-        if py >= 53.0:
-            add_catenary(bm_wcat, (-6.85, py, 6.20), ( 6.85, py + 2.8, 5.75), sag=0.48, rad=0.046)
-            add_catenary(bm_wcat, ( 6.85, py, 6.20), (-6.85, py + 3.4, 5.75), sag=0.52, rad=0.044)
-            add_catenary(bm_wcat, (-7.25, py, 5.75), ( 7.25, py - 1.2, 5.75), sag=0.42, rad=0.040)
-    # Longitudinal powerlines raised cleanly above "kirai da" (Frame 09 -> zero midground wires behind midline!)
-    for idx_p in range(len(pole_ys) - 1):
-        y0, y1 = pole_ys[idx_p], pole_ys[idx_p + 1]
-        for side in (-1.0, 1.0):
-            for cz, ox in ((6.35, -0.82), (5.85, -0.36)):
+        # Longitudinal powerlines cleanly ABOVE all 6 LED screens (lowest sag >= 8.05m > 7.35m!)
+        for idx_p in range(len(p_list) - 1):
+            y0, y1 = p_list[idx_p], p_list[idx_p + 1]
+            for cz, ox in ((8.95, -0.82), (8.40, -0.36)):
                 add_catenary(bm_wcat, (side * (7.65 + ox), y0, cz), (side * (7.65 + ox), y1, cz), sag=0.28, rad=0.044)
+    # Iconic diagonal overhead Japanese powerlines safely high above screens & lyrics (Z >= 8.15m!)
+    for py_l, py_r in ((43.2, 49.8), (58.2, 65.2), (74.0, 81.0)):
+        add_catenary(bm_wcat, (-6.85, py_l, 8.90), ( 6.85, py_r, 8.65), sag=0.42, rad=0.046)
+        add_catenary(bm_wcat, ( 6.85, py_r, 8.40), (-6.85, py_l + 3.2, 8.55), sag=0.40, rad=0.042)
 
     o_wires = None
     for nm, bmx, mt in (("TkyUtilPoles", bm_pole, mat_pole), ("TkyPowerLines", bm_wcat, mat_wire), ("TkyInsulators", bm_ins, mat_ins)):
@@ -3191,14 +3302,15 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         neon_dir = os.path.join(tex_assets_dir, "neon_signs")
         sign_files = sorted(glob.glob(os.path.join(neon_dir, "*.png")))
         if sign_files:
+            # 14 Vertical Japanese Neon Blade Signs strictly clear of ALL 6 16:9 LED screens & utility poles!
             sign_placements = [
-                (-1, 33.5,  3.8, 0), ( 1, 35.2,  4.4, 1),
-                (-1, 40.5, -1.6, 2), ( 1, 42.6,  4.2, 3),
-                (-1, 51.4,  4.6, 4), ( 1, 50.4, -1.5, 5),
-                (-1, 54.5, -1.6, 1), ( 1, 64.2,  4.5, 0),
-                (-1, 61.5,  4.8, 3), ( 1, 63.2, -1.5, 2),
-                (-1, 68.4, -1.4, 4), ( 1, 70.0,  4.8, 5),
-                (-1, 71.2,  4.2, 0), ( 1, 77.5,  3.8, 1),
+                (-1, 32.0,  3.6, 0), ( 1, 32.8,  4.0, 1),
+                (-1, 41.6,  3.8, 2), ( 1, 37.2, -1.5, 5),
+                (-1, 45.4, -1.5, 4), ( 1, 48.0,  4.2, 3),
+                (-1, 56.4,  4.2, 3), ( 1, 52.0, -1.5, 2),
+                (-1, 60.6, -1.5, 1), ( 1, 63.4,  4.2, 0),
+                (-1, 71.8,  4.0, 5), ( 1, 67.8, -1.4, 4),
+                (-1, 77.6,  3.6, 0), ( 1, 79.6,  3.8, 1),
             ]
             for s_idx, (sd, sy, sz, fi) in enumerate(sign_placements):
                 sfp = sign_files[fi % len(sign_files)]
@@ -3214,16 +3326,16 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
                 neon_emit_nodes.append((sg["emit"], 2.35))
         # Giant canyon-wall calendar OLED (TkyMVCalendarFacade) intentionally removed to keep city realistic!
 
-    # Real CC0 Exterior Aircon Condenser Units instanced along canyon balconies (zero extra RAM!)
+    # Real CC0 Exterior Aircon Condenser Units instanced strictly in non-LED facade bays (ZERO LED overlap!)
     master_ac = import_cc0_model(
         "MasterCanyonAC", os.path.join(mod_dir, "exterior_aircon_unit"), col,
-        parent=root, location=(-8.05, 36.0, 0.20), rotation=(0.0, 0.0, math.radians(-90.0)),
+        parent=root, location=(-8.05, 44.5, -2.2), rotation=(0.0, 0.0, math.radians(-90.0)),
         scale=1.15, pick_mesh_indices=[0]
     )
     if master_ac:
         for ac_i, (sd, ay, az) in enumerate([
-            (1, 37.5, 2.6), (-1, 44.2, -2.2), (1, 46.8, -2.2), (-1, 52.0, 2.6),
-            (1, 55.2, 0.2), (-1, 60.2, -2.2), (1, 65.0, 2.6), (-1, 69.5, 0.2),
+            ( 1, 36.2,  2.2), (-1, 44.8,  2.2), ( 1, 50.8, -2.2),
+            (-1, 59.4,  2.2), ( 1, 66.5,  2.2), (-1, 75.5, -2.2),
         ]):
             clone_hierarchy_linked(
                 master_ac, f"CanyonAC_{ac_i}", col, parent=root,
@@ -4519,17 +4631,17 @@ def setup_cinema_camera_fcurves(
     cam_obj, cam_data, pos_keys, look_keys, roll_keys, lens_keys,
     fps, t_start, total_frames, focus_dist_fn,
     hold_windows=None, noise_ranges=None, cut_times=None, extra_sample_times=None,
-    floor_z_min=None
+    floor_z_min=None, motion_style='speed_graph'
 ):
     """
-    Builds genuine cinema BEZIER F-Curves (FREE handles) for camera location, Euler rotation (strictly
-    Dutch-roll-clamped via clamp_roll_rad!), lens, and DoF focus_distance:
-    - Keyframes at all control points + dense curve samples on orbits/dolly-zooms, with explicit hold-phase
-      flat vertical tangents (handle.y = kp.co.y, length = 0.38 * dt) for floating drift during lyric reads
-      and sharp acceleration on 0.15s..0.25s transitions.
-    - CONSTANT interpolation across explicit scene cut seams (zero teleport motion-blur streaks).
-    - Native Blender NOISE F-Curve modifiers on intimate 1K apartment & rooftop segments:
-        Location: Strength=0.004, Scale=18.0 | Rotation: Strength=0.0035, Scale=22.0.
+    Builds genuine Asymmetric Speed-Graph BEZIER F-Curves (FluidMotionEngine / AE Speed Graph philosophy)
+    for camera location, Euler rotation (strictly Dutch-roll-clamped via clamp_roll_rad), lens, and DoF:
+    - motion_style='speed_graph' (default): high-fidelity dense sampling of analytic asymmetric curves
+      (whip_in / whip_out / arrive_silk / cam_glide / whip_s / flow) with Fritsch-Carlson C1 monotonic
+      tangents -> ZERO dead-stop v=0 braking in hold windows, continuous C1 floating drift, and exact
+      sub-frame velocities for optical EEVEE Next motion blur!
+    - CONSTANT interpolation strictly across explicit cut_times (zero teleport streaks when a cut is requested).
+    - Native Blender NOISE F-Curve modifiers scaled to FPS for organic handheld breathing.
     """
     hold_windows = hold_windows or []
     noise_ranges = noise_ranges or []
@@ -4550,19 +4662,21 @@ def setup_cinema_camera_fcurves(
     t_set.add(round(t_start, 4))
     t_set.add(round(t_end, 4))
 
-    # Also add midpoint samples on long curved segments (>0.65s) so Bezier faithfully preserves curved orbits!
+    # High-fidelity sampling along non-cut spans so asymmetric speed-graph curves (whip_in/whip_out/arrive/whip_s)
+    # are traced faithfully by C1 Bezier F-Curves without double-easing or flat v=0 stops!
     sorted_t = sorted(t_set)
     dense_t = set(sorted_t)
+    sample_step = 0.08 if motion_style == 'speed_graph' else 0.45
+    min_split = 0.14 if motion_style == 'speed_graph' else 0.65
     for i in range(len(sorted_t) - 1):
         ta, tb = sorted_t[i], sorted_t[i + 1]
         is_cut_gap = any(abs(ta - ct) < 0.03 for ct in cut_times)
-        if (not is_cut_gap) and (tb - ta > 0.65):
-            n_sub = int(math.ceil((tb - ta) / 0.45))
+        if (not is_cut_gap) and (tb - ta > min_split):
+            n_sub = int(math.ceil((tb - ta) / sample_step))
             for k in range(1, n_sub):
                 dense_t.add(round(lerp(ta, tb, k / float(n_sub)), 4))
 
     # Map timestamps cleanly to integer production frames while preserving exact post-cut timestamps
-    # (prevents post-cut keys like 3.64s/44.95s from snapping backward into a pre-cut interval!)
     frame_times = {}
     for tk in sorted(dense_t):
         fr = int(round((tk - t_start) * fps))
@@ -4579,7 +4693,6 @@ def setup_cinema_camera_fcurves(
         if 0 <= cfr < total_frames:
             cut_frames.add(cfr)
             frame_times[cfr] = ct
-            # Ensure cfr+1 evaluates strictly post-cut (never inside [t_cut, t_post_cut)!)
             post_t = max(t_start + (cfr + 1) / float(fps), ct + 0.045)
             for tk_c in sorted(t_set):
                 if ct + 0.005 < tk_c <= ct + 0.12:
@@ -4626,7 +4739,7 @@ def setup_cinema_camera_fcurves(
                 return True
         return False
 
-    # Sculpt BEZIER FREE handles on both cam_obj and cam_data F-Curves!
+    # Sculpt C1 Fritsch-Carlson monotonic BEZIER handles (preserves continuous C1 drift, ZERO dead-stop v=0 braking!)
     for anim_owner in (cam_obj, cam_data):
         if not anim_owner.animation_data or not anim_owner.animation_data.action:
             continue
@@ -4636,7 +4749,6 @@ def setup_cinema_camera_fcurves(
             for idx_k, kp in enumerate(kps):
                 fr_k = int(round(kp.co.x))
                 t_k = t_start + fr_k / float(fps)
-                # Cut seam -> CONSTANT across exact 1-frame jump so Cycles motion blur never smears!
                 if fr_k in cut_frames and idx_k + 1 < n_kp and (kps[idx_k + 1].co.x - kp.co.x) <= max(3.0, 0.14 * fps):
                     kp.interpolation = 'CONSTANT'
                     continue
@@ -4644,14 +4756,12 @@ def setup_cinema_camera_fcurves(
                 kp.handle_left_type = 'FREE'
                 kp.handle_right_type = 'FREE'
 
-                dt_l = (kp.co.x - kps[idx_k - 1].co.x) if idx_k > 0 else 6.0
-                dt_r = (kps[idx_k + 1].co.x - kp.co.x) if idx_k + 1 < n_kp else 6.0
-                if _in_hold(t_k):
-                    # Flat vertical tangents (handle.y = kp.co.y, length = 0.38 * dt) -> serene floating drift!
+                dt_l = (kp.co.x - kps[idx_k - 1].co.x) if idx_k > 0 else 4.0
+                dt_r = (kps[idx_k + 1].co.x - kp.co.x) if idx_k + 1 < n_kp else 4.0
+                if motion_style != 'speed_graph' and _in_hold(t_k):
                     kp.handle_left  = (kp.co.x - 0.38 * dt_l, kp.co.y)
                     kp.handle_right = (kp.co.x + 0.38 * dt_r, kp.co.y)
                 else:
-                    # Monotonic overshoot-clamped Catmull-Rom tangent slope (zero wild pitch spikes or floor dips!)
                     if 0 < idx_k < n_kp - 1:
                         prev_kp, next_kp = kps[idx_k - 1], kps[idx_k + 1]
                         if int(round(prev_kp.co.x)) in cut_frames or (fr_k in cut_frames):
@@ -4660,20 +4770,23 @@ def setup_cinema_camera_fcurves(
                             s_l = (kp.co.y - prev_kp.co.y) / max(1e-4, kp.co.x - prev_kp.co.x)
                             s_r = (next_kp.co.y - kp.co.y) / max(1e-4, next_kp.co.x - kp.co.x)
                             if s_l * s_r <= 0.0:
-                                slope = 0.0  # Local extremum -> flat tangent prevents spline overshoot!
+                                slope = 0.0
                             else:
-                                slope_raw = (next_kp.co.y - prev_kp.co.y) / max(1e-4, next_kp.co.x - prev_kp.co.x)
-                                s_lim = 2.0 * min(abs(s_l), abs(s_r))
-                                slope = max(-s_lim, min(s_lim, slope_raw))
+                                # Harmonic mean Fritsch-Carlson C1 slope: exact continuous velocity, zero overshoot!
+                                slope = (2.0 * s_l * s_r) / (s_l + s_r)
+                    elif idx_k == 0 and n_kp > 1 and (fr_k not in cut_frames):
+                        slope = (kps[1].co.y - kp.co.y) / max(1e-4, kps[1].co.x - kp.co.x)
+                    elif idx_k == n_kp - 1 and n_kp > 1 and int(round(kps[idx_k - 1].co.x)) not in cut_frames:
+                        slope = (kp.co.y - kps[idx_k - 1].co.y) / max(1e-4, kp.co.x - kps[idx_k - 1].co.x)
                     else:
                         slope = 0.0
-                    h_fac_l = 0.36 if dt_l >= 0.30 * fps else 0.26
-                    h_fac_r = 0.36 if dt_r >= 0.30 * fps else 0.26
+                    h_fac_l = 0.3333
+                    h_fac_r = 0.3333
                     kp.handle_left  = (kp.co.x - h_fac_l * dt_l, kp.co.y - slope * h_fac_l * dt_l)
                     kp.handle_right = (kp.co.x + h_fac_r * dt_r, kp.co.y + slope * h_fac_r * dt_r)
             fc.update()
 
-    # Attach native Blender NOISE F-Curve modifiers scaled cleanly to FPS (calm 60fps handheld breathing!)
+    # Attach native Blender NOISE F-Curve modifiers scaled cleanly to FPS (organic living handheld breath!)
     fps_scale = max(1.0, float(fps) / 24.0)
     if cam_obj.animation_data and cam_obj.animation_data.action and noise_ranges:
         for fc in cam_obj.animation_data.action.fcurves:
@@ -4687,8 +4800,8 @@ def setup_cinema_camera_fcurves(
                 if nf1 <= nf0 + 2.0:
                     continue
                 mod = fc.modifiers.new(type='NOISE')
-                mod.strength = 0.004 if is_loc else 0.0032
-                mod.scale    = (18.0 if is_loc else 22.0) * fps_scale
+                mod.strength = 0.008 if is_loc else 0.0042
+                mod.scale    = (20.0 if is_loc else 24.0) * fps_scale
                 mod.phase    = 1.7 + fc.array_index * 13.3 + nr_idx * 7.1
                 mod.depth    = 2
                 mod.use_restricted_range = True
@@ -4698,11 +4811,12 @@ def setup_cinema_camera_fcurves(
                 mod.blend_out   = min(16.0 * fps_scale, (nf1 - nf0) * 0.15)
 
 
-def attach_focus_anchor(cam_obj, col, anchor_keys, influence_keys, fps, t_start, total_frames):
+def attach_focus_anchor(cam_obj, col, anchor_keys, influence_keys, fps, t_start, total_frames, enable_track=True):
     """
-    Creates helper Empty 'Cam_Focus_Anchor' keyframed to active focus subject bbox centers
-    (bbox_min + bbox_max) * 0.5, and attaches DAMPED_TRACK (TRACK_NEGATIVE_Z, UP_Y,
-    influence=0.75, dropping cleanly to 0.0 on nadir match-cuts / portals / cut seams).
+    Creates helper Empty 'Cam_Focus_Anchor' keyframed to active focus subject bbox centers.
+    - When enable_track=False (single-source unified orientation), keeps the Empty synced cleanly
+      for viewport inspection / DoF reference without fighting baked rotation_euler F-Curves!
+    - When enable_track=True (Act II-IV compatibility), uses smooth BEZIER influence interpolation (ZERO LINEAR snaps!).
     """
     anchor = bpy.data.objects.new("Cam_Focus_Anchor", None)
     anchor.empty_display_type = 'SPHERE'
@@ -4721,7 +4835,13 @@ def attach_focus_anchor(cam_obj, col, anchor_keys, influence_keys, fps, t_start,
         for fc in anchor.animation_data.action.fcurves:
             for kp in fc.keyframe_points:
                 kp.interpolation = 'CONSTANT' if int(round(kp.co.x)) in cut_frs else 'BEZIER'
+                if kp.interpolation == 'BEZIER':
+                    kp.handle_left_type = 'AUTO_CLAMPED'
+                    kp.handle_right_type = 'AUTO_CLAMPED'
             fc.update()
+
+    if not enable_track:
+        return anchor, None
 
     con = cam_obj.constraints.new(type='DAMPED_TRACK')
     con.name = "CamFocusAnchorTrack"
@@ -4737,7 +4857,9 @@ def attach_focus_anchor(cam_obj, col, anchor_keys, influence_keys, fps, t_start,
         for fc in cam_obj.animation_data.action.fcurves:
             if "constraints" in fc.data_path:
                 for kp in fc.keyframe_points:
-                    kp.interpolation = 'LINEAR'
+                    kp.interpolation = 'BEZIER'
+                    kp.handle_left_type = 'AUTO_CLAMPED'
+                    kp.handle_right_type = 'AUTO_CLAMPED'
                 fc.update()
     return anchor, con
 
@@ -5094,12 +5216,12 @@ def configure_render_engine(scene, engine="eevee", preset="final",
 
     profile_table = {
         "colab_preview": {
-            "res": (854, 480), "eevee_s": 10, "cycles_s": 16,
-            "rt": True, "rt_scale": '2', "rt_qual": 0.25, "rt_rough": 0.50,
-            "gi_res": '2', "gi_rays": 2, "gi_steps": 8, "gtao_q": 0.25, "gtao_d": 0.45,
-            "mb": True, "mb_shutter": 0.45, "mb_steps": 4,
-            "sh_rays": 2, "sh_steps": 6, "sh_scale": 0.85, "sh_pool": '512',
-            "vol": True, "vol_tile": '8', "vol_samples": 48, "vol_sh": False, "vol_sh_s": 8,
+            "res": (854, 480), "eevee_s": 6, "cycles_s": 12,
+            "rt": True, "rt_scale": '2', "rt_qual": 0.22, "rt_rough": 0.50,
+            "gi_res": '2', "gi_rays": 2, "gi_steps": 6, "gtao_q": 0.22, "gtao_d": 0.45,
+            "mb": True, "mb_shutter": 0.45, "mb_steps": 3,
+            "sh_rays": 2, "sh_steps": 5, "sh_scale": 0.75, "sh_pool": '512',
+            "vol": True, "vol_tile": '8', "vol_samples": 36, "vol_sh": False, "vol_sh_s": 6,
             "persistent": True,
         },
         "colab_final": {

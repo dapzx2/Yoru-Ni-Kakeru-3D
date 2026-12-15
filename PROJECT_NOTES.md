@@ -5,8 +5,8 @@
 - **Local Laptop Policy:** Laptop lokal (`C:\Users\Dava\Kuliah\LAST SEM\Remotion\_tools\blender\blender.exe`) HANYA digunakan untuk `--mode probe` dan `py_compile`. JANGAN render video atau sequence di laptop lokal.
 - **Cross-OS Path Rule:** Seluruh script wajib memakai path relatif berbasis `Path(__file__).resolve()`. Dilarang keras hardcode path Windows (`C:\...`) atau separator `\` pada logika file.
 - **Colab Render Presets (`--quality`):**
-  - `colab_preview`: `854x480`, `60 fps`, `10 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), volumetric ringan (~5-8 menit total di T4 untuk audit motion 60 fps & look-dev).
-  - `colab_final`: `1920x1080` native, `60 fps`, `32-48 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), high-res soft shadows, GTAO/GI penuh, volumetric fog/god rays.
+  - `colab_preview`: `854x480`, `30 fps` (`2,640` frames), `6 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), volumetric ringan (cepat diaudit, mendukung 3-4 worker paralel via `--workers` atau `--start-frame`/`--end-frame` + auto skip-existing).
+  - `colab_final`: `1920x1080` native, `60 fps` (`5,280` frames), `40 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), high-res soft shadows, GTAO/GI penuh, volumetric fog/god rays.
 
 ## 2. Hard Visual & Typography Standards
 - **Official Nina Ai / MV "Yoru ni Kakeru" Color Palette:**

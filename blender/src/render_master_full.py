@@ -5,14 +5,16 @@ Project: YOASOBI - "Yoru ni Kakeru" 3D MMG (Acts I-IV, 88.000s)
 
 Targets:
 - Primary (Google Colab Linux NVIDIA T4 16 GB VRAM):
-    * --quality colab_preview : 854x480  @ 60 fps (5,280 frames), 10 TAA, RT=ON, MB=ON, light volumetrics
+    * --quality colab_preview : 854x480  @ 30 fps (2,640 frames), 6 TAA, RT=ON, MB=ON, light volumetrics
     * --quality colab_final   : 1920x1080 @ 60 fps (5,280 frames), 40 TAA, RT=ON, MB=ON, full shadows/GI/volumetrics
+- Parallel multi-worker support via --workers N (e.g. --workers 3 or 4 on Tesla T4).
 - Legacy / 24 fps fallback supported via --quality final --fps 24 (2,112 frames).
 - 100% Cross-OS relative paths via Path(__file__).resolve() (Linux Colab & Windows).
 - 100% resume-safe chunked execution with PNG header/IEND integrity audit and FFmpeg mastering.
 """
 
 import argparse
+import concurrent.futures
 import ctypes
 import json
 import os
@@ -35,7 +37,7 @@ DEFAULT_SEQ_ROOT = PROJECT_ROOT / "renders" / "seq"
 DEFAULT_FINAL_DIR = PROJECT_ROOT / "renders" / "final"
 
 QUALITY_SPECS = {
-    "colab_preview": {"fps": 60, "w": 854,  "h": 480,  "chunk": 180, "out_tag": "480p60_Preview"},
+    "colab_preview": {"fps": 30, "w": 854,  "h": 480,  "chunk": 120, "out_tag": "480p30_Preview"},
     "colab_final":   {"fps": 60, "w": 1920, "h": 1080, "chunk": 150, "out_tag": "1080p60_Master"},
     "draft":         {"fps": 24, "w": 960,  "h": 540,  "chunk": 100, "out_tag": "540p24_Draft"},
     "preview":       {"fps": 24, "w": 1280, "h": 720,  "chunk": 100, "out_tag": "720p24_Preview"},
@@ -48,6 +50,8 @@ PNG_IEND = b"IEND\xaeB`\x82"
 
 LOG_PATH = DEFAULT_SEQ_ROOT / "master_render.log"
 STATS_PATH = DEFAULT_SEQ_ROOT / "render_stats.json"
+_LOG_LOCK = threading.Lock()
+_STATE_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -56,13 +60,14 @@ STATS_PATH = DEFAULT_SEQ_ROOT / "render_stats.json"
 def log(msg):
     ts = time.strftime("%H:%M:%S")
     line = f"[{ts}] {msg}"
-    print(line, flush=True)
-    try:
-        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with LOG_PATH.open("a", encoding="utf-8") as fh:
-            fh.write(line + "\n")
-    except OSError:
-        pass
+    with _LOG_LOCK:
+        print(line, flush=True)
+        try:
+            LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_PATH.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        except OSError:
+            pass
 
 
 def load_stats():
@@ -76,11 +81,12 @@ def load_stats():
 
 
 def save_stats(stats):
-    STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = STATS_PATH.with_suffix(".json.tmp")
-    with tmp.open("w", encoding="utf-8") as fh:
-        json.dump(stats, fh, indent=2)
-    os.replace(str(tmp), str(STATS_PATH))
+    with _LOG_LOCK:
+        STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATS_PATH.with_suffix(".json.tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
+            json.dump(stats, fh, indent=2)
+        os.replace(str(tmp), str(STATS_PATH))
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +296,7 @@ def expected_frame_info(act_cfg, fr, fps):
     ts_s = act_cfg["t_start"] + fr / float(fps)
     fname = f"{prefix:03d}_{ts_s:05.2f}s_f{fr:03d}.png"
     fpath = str(Path(act_cfg["out_dir"]) / fname)
-    min_bytes = 2048 if ts_s >= 87.50 else 8192
+    min_bytes = 1024 if ts_s >= 87.50 else 2048
     return fname, fpath, ts_s, min_bytes
 
 
@@ -368,7 +374,7 @@ def run_preflight(acts, fps, blender_override=None, final_dir=DEFAULT_FINAL_DIR)
         if not sp.is_file():
             raise RuntimeError(f"Missing render script: {sp}")
         txt = sp.read_text(encoding="utf-8")
-        for tok in ("--frame-start", "--frame-end", "--out-dir", "--skip-existing", "--quality"):
+        for tok in ("--start-frame", "--end-frame", "--frame-start", "--frame-end", "--out-dir", "--skip-existing", "--quality"):
             if tok not in txt:
                 raise RuntimeError(f"Script {sp} missing required CLI flag {tok}")
         Path(ac["out_dir"]).mkdir(parents=True, exist_ok=True)
@@ -420,7 +426,7 @@ def run_preflight(acts, fps, blender_override=None, final_dir=DEFAULT_FINAL_DIR)
 # ---------------------------------------------------------------------------
 # CHUNKED SUBPROCESS RENDERING WITH CROSS-OS RAM MONITORING
 # ---------------------------------------------------------------------------
-def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_existing=True):
+def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_existing=True, worker_tag=""):
     cmd = [
         blender_bin,
         "-b",
@@ -432,12 +438,14 @@ def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_exist
         "--quality", quality,
         "--fps", str(fps),
         "--seq-fps", str(fps),
-        "--frame-start", str(fr_s),
-        "--frame-end", str(fr_e),
+        "--start-frame", str(fr_s),
+        "--end-frame", str(fr_e),
         "--out-dir", act_cfg["out_dir"],
     ]
     if skip_existing:
         cmd.append("--skip-existing")
+    else:
+        cmd.append("--overwrite")
 
     t0 = time.time()
     proc = subprocess.Popen(
@@ -452,6 +460,7 @@ def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_exist
     )
 
     tail_lines = []
+    w_pfx = f"[{worker_tag}]" if worker_tag else ""
 
     def _drain():
         assert proc.stdout is not None
@@ -468,7 +477,7 @@ def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_exist
                     or "Error" in s
                     or "Traceback" in s
                 ):
-                    log(f"    [{act_cfg['act']}] {s}")
+                    log(f"    {w_pfx}[{act_cfg['act']}] {s}")
 
     reader = threading.Thread(target=_drain, daemon=True)
     reader.start()
@@ -499,14 +508,15 @@ def count_completed_frames(manifest):
     return sum(1 for item in manifest if is_valid_png_fast(item["path"], item["min_bytes"]))
 
 
-def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, only_acts=None):
+def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, only_acts=None, workers=1):
     chunk_size = max(1, int(chunk_size))
+    workers = max(1, int(workers))
     expected_total = len(manifest)
     stats = load_stats()
     overall_t0 = time.time()
-    session_rendered = 0
-    session_render_sec = 0.0
+    session_state = {"rendered": 0, "render_sec": 0.0}
 
+    pending_jobs = []
     for act_cfg in acts:
         act_name = act_cfg["act"]
         if only_acts and act_name not in only_acts:
@@ -514,7 +524,7 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
             continue
 
         Path(act_cfg["out_dir"]).mkdir(parents=True, exist_ok=True)
-        act_stat = stats["acts"].setdefault(
+        stats["acts"].setdefault(
             act_name,
             {
                 "expected_frames": act_cfg["frame_end"] - act_cfg["frame_start"] + 1,
@@ -539,7 +549,7 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
 
         all_frs = list(range(act_cfg["frame_start"], act_cfg["frame_end"] + 1))
         slots = [all_frs[i : i + chunk_size] for i in range(0, len(all_frs), chunk_size)]
-        log(f"=== {act_name}: {len(all_frs)} frames across {len(slots)} chunk(s) (max {chunk_size}f/proc) ===")
+        log(f"=== {act_name}: {len(all_frs)} frames across {len(slots)} chunk(s) (max {chunk_size}f/proc, workers={workers}) ===")
 
         for ci, slot in enumerate(slots, start=1):
             missing = [
@@ -549,26 +559,35 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
             if not missing:
                 log(f"[{act_name}] Chunk {ci}/{len(slots)} [f{slot[0]:04d}..f{slot[-1]:04d}]: 100% present -> SKIP")
                 continue
+            pending_jobs.append((act_cfg, ci, len(slots), slot, missing))
 
-            sub_s, sub_e = missing[0], missing[-1]
-            log(
-                f"[{act_name}] Chunk {ci}/{len(slots)} [f{sub_s:04d}..f{sub_e:04d}] "
-                f"({len(missing)} missing of {len(slot)}) -> spawning fresh Blender..."
+    def _exec_job(job_idx, job):
+        act_cfg, ci, n_slots, slot, missing = job
+        act_name = act_cfg["act"]
+        sub_s, sub_e = missing[0], missing[-1]
+        w_tag = f"W{(job_idx % workers) + 1}" if workers > 1 else ""
+        log(
+            f"[{act_name}] Chunk {ci}/{n_slots} [f{sub_s:04d}..f{sub_e:04d}] "
+            f"({len(missing)} missing of {len(slot)}) -> spawning fresh Blender{' ' + w_tag if w_tag else ''}..."
+        )
+        elapsed, peak_ws = run_blender_chunk(
+            blender_bin, act_cfg, sub_s, sub_e, quality, fps, skip_existing=True, worker_tag=w_tag
+        )
+
+        still_missing = [
+            fr for fr in slot
+            if not is_valid_png_fast(expected_frame_info(act_cfg, fr, fps)[1], expected_frame_info(act_cfg, fr, fps)[3])
+        ]
+        if still_missing:
+            raise RuntimeError(
+                f"[{act_name}] Chunk {ci} completed but {len(still_missing)} frame(s) still missing/invalid: "
+                f"{still_missing[:10]}"
             )
-            elapsed, peak_ws = run_blender_chunk(blender_bin, act_cfg, sub_s, sub_e, quality, fps, skip_existing=True)
 
-            still_missing = [
-                fr for fr in slot
-                if not is_valid_png_fast(expected_frame_info(act_cfg, fr, fps)[1], expected_frame_info(act_cfg, fr, fps)[3])
-            ]
-            if still_missing:
-                raise RuntimeError(
-                    f"[{act_name}] Chunk {ci} completed but {len(still_missing)} frame(s) still missing/invalid: "
-                    f"{still_missing[:10]}"
-                )
-
-            session_rendered += len(missing)
-            session_render_sec += elapsed
+        with _STATE_LOCK:
+            session_state["rendered"] += len(missing)
+            session_state["render_sec"] += elapsed
+            act_stat = stats["acts"][act_name]
             act_stat["rendered_this_pipeline"] += len(missing)
             act_stat["elapsed_sec"] = round(act_stat["elapsed_sec"] + elapsed, 2)
             act_stat["peak_ws_mb"] = round(max(act_stat["peak_ws_mb"], peak_ws), 1)
@@ -582,14 +601,26 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
 
             done_total = count_completed_frames(manifest)
             rem_total = expected_total - done_total
-            avg_spf = session_render_sec / max(1, session_rendered)
-            eta_min = (rem_total * avg_spf) / 60.0
+            wall_s = max(0.5, time.time() - overall_t0)
+            eff_fps = session_state["rendered"] / wall_s
+            eta_min = (rem_total / max(0.01, eff_fps)) / 60.0
             log(
-                f"[{act_name}] Chunk {ci}/{len(slots)} DONE in {elapsed:.1f}s "
+                f"[{act_name}] Chunk {ci}/{n_slots} DONE in {elapsed:.1f}s "
                 f"({elapsed/max(1,len(missing)):.2f}s/f) | PeakRAM={peak_ws:.1f} MB | "
                 f"Progress={done_total}/{expected_total} ({done_total*100.0/expected_total:.1f}%) | "
-                f"ETA={eta_min:.1f}m"
+                f"Throughput={eff_fps:.2f} f/s | ETA={eta_min:.1f}m"
             )
+
+    if pending_jobs:
+        if workers == 1:
+            for ji, job in enumerate(pending_jobs):
+                _exec_job(ji, job)
+        else:
+            log(f"=== PARALLEL DISPATCH: {len(pending_jobs)} pending chunk(s) across {workers} concurrent Blender workers ===")
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = [ex.submit(_exec_job, ji, job) for ji, job in enumerate(pending_jobs)]
+                for fut in concurrent.futures.as_completed(futs):
+                    fut.result()
 
     total_wall = time.time() - overall_t0
     log(f"=== ALL REQUESTED ACTS COMPLETE in {total_wall/60.0:.2f}m ===")
@@ -814,7 +845,7 @@ def main():
     global LOG_PATH, STATS_PATH
     parser = argparse.ArgumentParser(description="Cross-OS Chunked Full-Sequence Renderer & FFmpeg Masterer (Acts I-IV)")
     parser.add_argument("--quality", type=str, default="colab_final", choices=sorted(QUALITY_SPECS.keys()), help="Quality preset")
-    parser.add_argument("--fps", type=int, default=None, help="Override FPS (default 60 for colab presets, 24 for legacy)")
+    parser.add_argument("--fps", type=int, default=None, help="Override FPS (default 30 for colab_preview, 60 for colab_final, 24 for legacy)")
     parser.add_argument("--out-dir", type=str, default="", help="Override base sequence output directory")
     parser.add_argument("--final-dir", type=str, default="", help="Override final video directory")
     parser.add_argument("--blender-bin", type=str, default="", help="Explicit path to Blender executable")
@@ -822,6 +853,7 @@ def main():
     parser.add_argument("--skip-render", action="store_true", help="Skip Blender rendering; verify & master directly")
     parser.add_argument("--only-acts", type=str, default="", help="Comma-separated acts to render, e.g. Act1,Act2")
     parser.add_argument("--chunk-size", type=int, default=None, help="Max frames per Blender subprocess")
+    parser.add_argument("--workers", type=int, default=1, help="Parallel Blender workers (e.g. 3 or 4 on Colab Tesla T4)")
     args = parser.parse_args()
 
     qspec = QUALITY_SPECS[args.quality]
@@ -849,7 +881,10 @@ def main():
 
     stats = load_stats()
     if not args.skip_render:
-        stats = render_all_acts(blender_bin, acts, manifest, args.quality, fps, chunk_size=chunk_size, only_acts=only_acts)
+        stats = render_all_acts(
+            blender_bin, acts, manifest, args.quality, fps,
+            chunk_size=chunk_size, only_acts=only_acts, workers=args.workers,
+        )
 
     if only_acts is not None and not args.skip_render:
         log(f"Subset render complete for {sorted(only_acts)}. Run without --only-acts to assemble & master.")
