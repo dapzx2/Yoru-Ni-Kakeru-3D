@@ -1681,32 +1681,37 @@ def build_draped_linen_curtain(name, col, x_center, y_pos, z_center, width, heig
 # ---------------------------------------------------------------------------
 def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex_assets_dir=None):
     """
-    CINEMA MINIMALIST AESTHETIC STUDIO MONITOR / iMAC DESK OPENING (00:00 - 00:03):
-    - Replaces redundant MacBook laptop with a clean minimalist CNC anodized silver iMac / Studio Monitor.
-    - Exact 1:1 display aspect matching yt_base_hd.png (2714x1832 -> zero UV stretch!).
-    - Grounded contact shadows (real EEVEE Next soft shadows + contact AO pads) on alarm clock, plant,
-      wireless keyboard, mouse, monitor L-stand, notebook, and camera on oiled walnut desk.
-    - Minimalist aesthetic wall backdrop with understated Nina Ai indigo/coral/cyan ambient mood (NOT alay).
+    CINEMA 92K-VERTEX MACBOOK PRO DESK OPENING (00:00 - 03.60s, OPSI A BOOKEND PORTAL):
+    - Uses real 92k-vertex CC0 MacBook Pro (`macbook_pro/macbook-source.glb`) instead of procedural bmesh iMac/KB/mouse.
+    - Exact 1:1 display aspect matching yt_base_hd.png (2714x1832 -> 0.00% UV stretch, zero cropping!).
+    - Auto-grounded flush onto wool desk mat (0.000m float/sink) with soft contact shadow discs and real EEVEE Next soft shadows
+      under MacBook, desk lamp, alarm clock, plant, notebook, and camera.
+    - Soft downward screen bounce light gently illuminating the backlit Space Gray keyboard deck and oiled walnut desk.
     """
     mod_dir = os.path.join(cc0_dir, "models")
     tex_dir = os.path.join(cc0_dir, "textures")
 
+    # Exact native MacBook Pro GLB display recess dimensions & lid geometry (measured from Object_123 vertices)
+    mbp_glb = os.path.join(cc0_dir, "macbook_pro", "macbook-source.glb")
+    mbp_scale = float(yt_w) / 34.385
+    cav_w = float(yt_w) - 0.020
+    cav_h = 22.120 * mbp_scale - 0.020
     yt_img = os.path.join(tex_assets_dir, "yt_base_hd.png") if tex_assets_dir else None
     yt_ar = get_image_aspect_ratio(yt_img, fallback=2714.0 / 1832.0)
-    scr_w_real = float(yt_w)
-    scr_h_real = scr_w_real / yt_ar
 
-    # Ergonomic minimalist monitor geometry dimensions (screen center sits cleanly at origin (0,0,0))
-    tilt_deg = -6.5
-    bezel_side = 0.095
-    bezel_top = 0.105
-    chin_h = 0.36
-    body_w = scr_w_real + bezel_side * 2.0
-    body_h = scr_h_real + bezel_top + chin_h
-    body_d = 0.095
-    body_cz = (bezel_top - chin_h) * 0.5
-    stand_drop = 0.88
-    z_desk = body_cz - body_h * 0.5 - stand_drop
+    # Fit YouTube UI cleanly inside obsidian display bezel with exact 1:1 aspect ratio (0.00% stretch, 0% crop!)
+    scr_h_real = cav_h
+    scr_w_real = scr_h_real * yt_ar
+    if scr_w_real > cav_w:
+        scr_w_real = cav_w
+        scr_h_real = scr_w_real / yt_ar
+
+    scr_cy = 16.9330 * mbp_scale
+    scr_cz = 11.6865 * mbp_scale
+    z_mbp_bot = (-1.0662 * mbp_scale) - scr_cz
+    mat_h = 0.022
+    z_desk = z_mbp_bot - mat_h
+    z_mat_top = z_desk + mat_h
 
     def sbox(nm, loc, scl, mt, bev=0.0, rot=(0, 0, 0), prt=parent):
         bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
@@ -1738,24 +1743,29 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
         link_obj(o, col); o.parent = prt
         return o
 
-    def add_anodized_micrograin(nt, bsdf, scale=460.0, bump_str=0.010):
+    def add_anodized_micrograin(nt, bsdf, scale=420.0, bump_str=0.012):
         tc_g = nt.nodes.new("ShaderNodeTexCoord")
         ns_g = nt.nodes.new("ShaderNodeTexNoise")
         ns_g.inputs["Scale"].default_value = scale
         ns_g.inputs["Detail"].default_value = 8.0
-        ns_g.inputs["Roughness"].default_value = 0.62
+        ns_g.inputs["Roughness"].default_value = 0.65
         bp_g = nt.nodes.new("ShaderNodeBump")
         bp_g.inputs["Strength"].default_value = bump_str
         bp_g.inputs["Distance"].default_value = 0.002
         nt.links.new(tc_g.outputs["Object"], ns_g.inputs["Vector"])
         nt.links.new(ns_g.outputs["Fac"], bp_g.inputs["Height"])
-        nt.links.new(bp_g.outputs["Normal"], bsdf.inputs["Normal"])
+        n_in = bsdf.inputs["Normal"]
+        if n_in.is_linked:
+            old_n = n_in.links[0].from_socket
+            nt.links.remove(n_in.links[0])
+            nt.links.new(old_n, bp_g.inputs["Normal"])
+        nt.links.new(bp_g.outputs["Normal"], n_in)
 
     # 1. Satin Oiled Walnut Desk (real 2K PBR + T4 Raytraced Reflections + Reflection Plane fallback)
     mat_desk = make_cc0_pbr_mat(
         "YTStudioDesk", os.path.join(tex_dir, "plank_flooring_02"),
-        scale=(0.36, 0.36, 0.36), tint=(0.18, 0.115, 0.072, 1.0), tint_fac=0.62,
-        rough_mult=0.72, rough_add=0.14, normal_str=0.75, coat=0.28, coat_rough=0.22
+        scale=(0.36, 0.36, 0.36), tint=(0.175, 0.112, 0.070, 1.0), tint_fac=0.64,
+        rough_mult=0.76, rough_add=0.16, normal_str=0.75, coat=0.22, coat_rough=0.26
     )
     bm_dk = bmesh.new(); bmesh.ops.create_grid(bm_dk, x_segments=1, y_segments=1, size=1.0)
     m_dk = bpy.data.meshes.new("YTDeskM"); bm_dk.to_mesh(m_dk); bm_dk.free()
@@ -1766,7 +1776,7 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
     link_obj(o_dk, col); o_dk.parent = parent
     add_reflection_plane("YTDeskReflPlane", col, (0.0, -0.6, z_desk), 18.0, 11.0, parent=parent, influence_dist=2.2)
 
-    # Ultra-Matte Charcoal Merino Wool Desk Mat
+    # Sleek Charcoal Merino Wool Desk Mat sized cleanly for MacBook Pro (keeps all side props cleanly outside on walnut desk!)
     mat_deskmat = bpy.data.materials.new("YTDeskMatWool")
     mat_deskmat.use_nodes = True
     dm_nt = mat_deskmat.node_tree
@@ -1781,8 +1791,8 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
     dm_nt.links.new(dm_tc.outputs["Object"], dm_ns.inputs["Vector"])
     dm_nt.links.new(dm_ns.outputs["Fac"], dm_bp.inputs["Height"])
     dm_nt.links.new(dm_bp.outputs["Normal"], dm_bsdf.inputs["Normal"])
-    rounded_slab("YTDeskMat", (0.15, -1.95, z_desk + 0.011), 9.60, 4.90, 0.022, 0.22, mat_deskmat, prt=parent)
-    add_contact_shadow_disc("YTDeskMatAO", col, (0.15, -1.95, z_desk), 9.85, 5.15, strength=0.45, parent=parent, z_offset=0.002)
+    rounded_slab("YTDeskMat", (0.0, -1.78, z_desk + mat_h * 0.5), 6.90, 4.45, mat_h, 0.22, mat_deskmat, prt=parent)
+    add_contact_shadow_disc("YTDeskMatAO", col, (0.0, -1.78, z_desk), 7.15, 4.70, strength=0.46, parent=parent, z_offset=0.002)
 
     # 2. Refined Minimalist Backdrop Wall (Deep Midnight Indigo Plaster + Walnut Slats + Subtle Floating Shelf)
     mat_bgwall = make_cc0_pbr_mat(
@@ -1807,116 +1817,187 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
     import_cc0_model("YTShelfVaseR", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=parent,
                      location=( 4.35, 4.08, 2.615), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.00)
 
-    # 3. BESPOKE MINIMALIST AESTHETIC iMAC / STUDIO DISPLAY (ZERO REDUNDANT LAPTOP!)
-    monitor_root = bpy.data.objects.new("YTiMac_Root", None)
-    link_obj(monitor_root, col)
-    monitor_root.parent = parent
-    monitor_root.location = (0.0, 0.0, 0.0)
-    monitor_root.rotation_euler = (0.0, 0.0, math.radians(-3.5))
+    # 3. REAL 92K-VERTEX MACBOOK PRO 3D MODEL (CC0 GLB, SCREEN CENTER AT ORIGIN, ZERO PROCEDURAL iMAC/KB/MOUSE!)
+    laptop_root = bpy.data.objects.new("YTLaptop_Root", None)
+    link_obj(laptop_root, col)
+    laptop_root.parent = parent
+    laptop_root.location = (0.0, 0.0, 0.0)
+    laptop_root.rotation_euler = (0.0, 0.0, math.radians(-4.0))
 
-    # CNC Bead-Blasted Silver Anodized Aluminum (sleek Apple industrial minimalism)
-    mat_imac_alum = make_pbr_mat(
-        "iMacSilverAlum", (0.64, 0.67, 0.72, 1.0),
-        metallic=0.88, roughness=0.24, coat=0.22, coat_rough=0.12, spec=0.58
-    )
-    add_anodized_micrograin(mat_imac_alum.node_tree, mat_imac_alum.node_tree.nodes["Principled BSDF"], scale=480.0, bump_str=0.008)
+    mbp_holder = bpy.data.objects.new("RealMacBookPro_Holder", None)
+    link_obj(mbp_holder, col)
+    mbp_holder.parent = laptop_root
+    mbp_holder.location = (0.0, -scr_cy, -scr_cz)
+    mbp_holder.scale = (mbp_scale, mbp_scale, mbp_scale)
 
-    mat_imac_chin = make_pbr_mat(
-        "iMacSoftSilverChin", (0.52, 0.56, 0.64, 1.0),
-        metallic=0.82, roughness=0.28, coat=0.32, coat_rough=0.10, spec=0.55
-    )
-    add_anodized_micrograin(mat_imac_chin.node_tree, mat_imac_chin.node_tree.nodes["Principled BSDF"], scale=520.0, bump_str=0.006)
+    before_objs = set(bpy.data.objects)
+    before_mats = set(bpy.data.materials)
+    if os.path.exists(mbp_glb):
+        bpy.ops.import_scene.gltf(filepath=mbp_glb)
+    else:
+        raise FileNotFoundError(f"Missing required CC0 MacBook Pro model: {mbp_glb}")
+    new_mbp_objs = [o for o in bpy.data.objects if o not in before_objs]
+    new_mbp_mats = [m for m in bpy.data.materials if m not in before_mats]
 
-    mat_imac_glass_frame = make_pbr_mat(
-        "iMacBlackGlassBezel", (0.008, 0.010, 0.014, 1.0),
-        metallic=0.04, roughness=0.06, coat=1.0, coat_rough=0.03, spec=0.65
+    # Deep obsidian display recess backing matching YouTube Dark Mode (#0F0F0F) seamlessly around 1:1 display quad
+    mat_scr_back = make_pbr_mat(
+        "MBPScreenObsidianBack", (0.004, 0.004, 0.006, 1.0),
+        metallic=0.02, roughness=0.14, coat=0.85, coat_rough=0.05, spec=0.40
     )
-    mat_imac_dark_trim = make_pbr_mat(
-        "iMacDarkTrim", (0.045, 0.050, 0.062, 1.0),
-        metallic=0.35, roughness=0.42, coat=0.08, spec=0.36
+    mat_kb_legend = make_pbr_mat(
+        "MBPKeyLegendBacklit", (0.94, 0.96, 1.0, 1.0),
+        metallic=0.0, roughness=0.38, coat=0.0,
+        emission=(0.94, 0.97, 1.0, 1.0), emission_str=0.46
     )
 
-    # Display head pivot anchored cleanly at screen center (0,0,0) with ergonomic -6.5 deg tilt
-    screen_anchor = bpy.data.objects.new("iMacScreen_Anchor", None)
+    for o in new_mbp_objs:
+        link_obj(o, col)
+        if o.parent is None or o.parent not in new_mbp_objs:
+            o.parent = mbp_holder
+        if o.name.startswith("Object_123") and o.type == 'MESH':
+            o.data.materials.clear()
+            o.data.materials.append(mat_scr_back)
+
+    # Auto-snap MacBook Pro rubber feet mathematically flush onto wool desk mat (0.000m float/sink!)
+    bpy.context.view_layer.update()
+    mbp_z_vals = []
+    for o in new_mbp_objs:
+        if o.type == 'MESH' and o.data and o.data.vertices:
+            mw_o = o.matrix_world
+            for corner in o.bound_box:
+                mbp_z_vals.append((mw_o @ Vector(corner)).z)
+    if mbp_z_vals:
+        actual_mbp_z_min = min(mbp_z_vals)
+        dz_snap = z_mat_top - actual_mbp_z_min
+        if abs(dz_snap) > 1e-4:
+            mbp_holder.location.z += dz_snap
+            bpy.context.view_layer.update()
+
+    # Assign subtle backlit glow EXCLUSIVELY to sculpted 3D QWERTY legend faces on Object_10 (ZERO nuclear key gaps!)
+    for o in new_mbp_objs:
+        if o.name.startswith("Object_10") and o.type == 'MESH':
+            o.data.materials.append(mat_kb_legend)
+            leg_slot = len(o.data.materials) - 1
+            mw_rel = mbp_holder.matrix_world.inverted() @ o.matrix_world
+            for poly in o.data.polygons:
+                c_loc = mw_rel @ poly.center
+                if -13.7 <= c_loc.x <= 13.7 and -1.3 <= c_loc.y <= 9.7 and 0.335 <= c_loc.z <= 0.375:
+                    poly.material_index = leg_slot
+
+    # Refine aluminum, trackpad glass, matte keycaps & speaker grilles for T4 RT=ON (ZERO candle wax, crisp anodized grain!)
+    preserve_mats = {"WnHKXHhScfUbJQi", "eJObPwhgFzvfaoZ", "JvMFZolVCdpPqjj", "sfCQkHOWyrsLmor", "fNHiBfcxHUJCahl", "iyDJFXmHelnMTbD"}
+    for m in new_mbp_mats:
+        if not m.use_nodes:
+            continue
+        nt = m.node_tree
+        bsdf = nt.nodes.get("Principled BSDF")
+        if not bsdf:
+            continue
+        base_mname = m.name.split(".")[0]
+        if base_mname == "WnHKXHhScfUbJQi":
+            bsdf.inputs["Base Color"].default_value = (0.012, 0.013, 0.016, 1.0)
+            if bsdf.inputs["Metallic"].is_linked: nt.links.remove(bsdf.inputs["Metallic"].links[0])
+            bsdf.inputs["Metallic"].default_value = 0.0
+            if bsdf.inputs["Roughness"].is_linked: nt.links.remove(bsdf.inputs["Roughness"].links[0])
+            bsdf.inputs["Roughness"].default_value = 0.50
+            bsdf.inputs["Specular IOR Level"].default_value = 0.30
+            if "Coat Weight" in bsdf.inputs: bsdf.inputs["Coat Weight"].default_value = 0.0
+            continue
+        if base_mname == "fNHiBfcxHUJCahl":
+            bsdf.inputs["Emission Strength"].default_value = 0.0
+            bsdf.inputs["Metallic"].default_value = 0.0
+            bsdf.inputs["Roughness"].default_value = 0.85
+            continue
+        if base_mname == "iyDJFXmHelnMTbD":
+            if bsdf.inputs["Metallic"].is_linked: nt.links.remove(bsdf.inputs["Metallic"].links[0])
+            if bsdf.inputs["Roughness"].is_linked: nt.links.remove(bsdf.inputs["Roughness"].links[0])
+            bsdf.inputs["Base Color"].default_value = (0.14, 0.15, 0.19, 1.0)
+            bsdf.inputs["Metallic"].default_value = 0.18
+            bsdf.inputs["Roughness"].default_value = 0.32
+            bsdf.inputs["Specular IOR Level"].default_value = 0.34
+            if "Coat Weight" in bsdf.inputs:
+                bsdf.inputs["Coat Weight"].default_value = 0.12
+            continue
+        if base_mname in preserve_mats:
+            continue
+        bc_in = bsdf.inputs["Base Color"]
+        if bc_in.is_linked:
+            src_sock = bc_in.links[0].from_socket
+            nt.links.remove(bc_in.links[0])
+            mx_sg = nt.nodes.new("ShaderNodeMix")
+            mx_sg.data_type = 'RGBA'
+            mx_sg.blend_type = 'MULTIPLY'
+            mx_sg.inputs[0].default_value = 1.0
+            mx_sg.inputs[7].default_value = (0.54, 0.57, 0.64, 1.0)
+            nt.links.new(src_sock, mx_sg.inputs[6])
+            nt.links.new(mx_sg.outputs[2], bc_in)
+        else:
+            c = bc_in.default_value
+            bc_in.default_value = (max(0.22, c[0] * 0.58), max(0.23, c[1] * 0.60), max(0.26, c[2] * 0.66), 1.0)
+        m_in = bsdf.inputs["Metallic"]
+        if not m_in.is_linked:
+            m_in.default_value = 0.78
+        else:
+            src_m = m_in.links[0].from_socket
+            nt.links.remove(m_in.links[0])
+            mr_m = nt.nodes.new("ShaderNodeMapRange"); mr_m.clamp = True
+            mr_m.inputs["From Min"].default_value = 0.0; mr_m.inputs["From Max"].default_value = 1.0
+            mr_m.inputs["To Min"].default_value = 0.24; mr_m.inputs["To Max"].default_value = 0.78
+            nt.links.new(src_m, mr_m.inputs["Value"])
+            nt.links.new(mr_m.outputs["Result"], m_in)
+        r_in = bsdf.inputs["Roughness"]
+        if not r_in.is_linked:
+            r_in.default_value = max(0.30, min(0.42, r_in.default_value))
+        else:
+            src_r = r_in.links[0].from_socket
+            nt.links.remove(r_in.links[0])
+            mr_r = nt.nodes.new("ShaderNodeMapRange"); mr_r.clamp = True
+            mr_r.inputs["From Min"].default_value = 0.0; mr_r.inputs["From Max"].default_value = 1.0
+            mr_r.inputs["To Min"].default_value = 0.30; mr_r.inputs["To Max"].default_value = 0.42
+            nt.links.new(src_r, mr_r.inputs["Value"])
+            nt.links.new(mr_r.outputs["Result"], r_in)
+        if "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = 0.08
+        bsdf.inputs["Specular IOR Level"].default_value = 0.34
+        add_anodized_micrograin(nt, bsdf, scale=420.0, bump_str=0.012)
+
+    # Grounded Contact Shadow directly beneath MacBook Pro aluminum base on top of wool desk mat
+    add_contact_shadow_disc("YTMacBookAO", col, (0.0, -1.78, z_mat_top), 6.20, 4.30, strength=0.78, parent=laptop_root, z_offset=0.002)
+
+    # Exact screen plane anchor aligned to real MacBook Pro tilted lid (-19.98 deg)
+    screen_anchor = bpy.data.objects.new("MBPScreen_Anchor", None)
     link_obj(screen_anchor, col)
-    screen_anchor.parent = monitor_root
+    screen_anchor.parent = laptop_root
     screen_anchor.location = (0.0, 0.0, 0.0)
-    screen_anchor.rotation_euler = (math.radians(tilt_deg), 0.0, 0.0)
+    screen_anchor.rotation_euler = (math.radians(-19.98), 0.0, 0.0)
 
-    # Rear aluminum unibody shell + slim front optical black glass bezel + iconic minimalist silver chin
-    sbox("iMacRearAlumShell", (0.0, body_d * 0.5 + 0.010, body_cz), (body_w, body_d, body_h), mat_imac_alum, bev=0.022, prt=screen_anchor)
-    # Full flush black glass bezel around active display area (sits directly behind yt_win OLED plane)
-    glass_h = scr_h_real + bezel_top + 0.02
-    glass_cz = (bezel_top - 0.02) * 0.5
-    sbox("iMacFrontBlackBezel", (0.0, 0.006, glass_cz), (body_w - 0.016, 0.016, glass_h), mat_imac_glass_frame, bev=0.008, prt=screen_anchor)
-    # Clean minimalist anodized aluminum lower chin (sits flush beneath glass bezel)
-    chin_cz = -scr_h_real * 0.5 - chin_h * 0.5 - 0.01
-    sbox("iMacFrontChin", (0.0, 0.002, chin_cz), (body_w - 0.016, 0.020, chin_h), mat_imac_chin, bev=0.008, prt=screen_anchor)
-    # Subtle micro webcam dot centered in top bezel + tiny machined status indicator dot
-    sbox("iMacWebcamLens", (0.0, -0.004, scr_h_real * 0.5 + bezel_top * 0.48), (0.042, 0.006, 0.042), mat_imac_dark_trim, bev=0.012, prt=screen_anchor)
+    # Soft downward screen glow illuminating MacBook Pro backlit keyboard deck & oiled walnut desk!
+    ld_sbnc = bpy.data.lights.new("YTMbpScreenBounceL", type='AREA')
+    ld_sbnc.shape = 'RECTANGLE'; ld_sbnc.size = scr_w_real * 0.90; ld_sbnc.size_y = scr_h_real * 0.72
+    ld_sbnc.energy = 110.0; ld_sbnc.color = (0.78, 0.86, 1.0)
+    ld_sbnc.use_shadow = False
+    lo_sbnc = bpy.data.objects.new("YTMbpScreenBounceL", ld_sbnc)
+    lo_sbnc.location = (0.0, -0.35, -0.22)
+    lo_sbnc.rotation_euler = (math.radians(-68.0), 0.0, 0.0)
+    lo_sbnc.visible_camera = False; lo_sbnc.visible_glossy = True
+    link_obj(lo_sbnc, col); lo_sbnc.parent = screen_anchor
 
-    # Minimalist Cantilevered CNC Aluminum L-Stand (hinge neck -> vertical tapered spine -> flat chamfered foot!)
-    stand_z_top = body_cz + 0.12
-    stand_h = stand_z_top - (z_desk + 0.055)
-    stand_y = 0.24
-    # Hinge bar connecting rear shell to stand spine
-    sbox("iMacStandHinge", (0.0, 0.14, body_cz - 0.06), (0.64, 0.22, 0.14), mat_imac_dark_trim, bev=0.012, prt=monitor_root)
-    # Slim vertical CNC aluminum stand leg (slight 7-deg backward ergonomic cant)
-    sbox("iMacStandSpine", (0.0, stand_y + 0.12, z_desk + 0.045 + stand_h * 0.5),
-         (0.84, 0.065, stand_h), mat_imac_alum, bev=0.010, rot=(math.radians(7.0), 0.0, 0.0), prt=monitor_root)
-    # Flat precision aluminum base plate resting flush on desk mat
-    rounded_slab("iMacStandFoot", (0.0, stand_y - 0.14, z_desk + 0.042), 1.38, 1.18, 0.042, 0.09, mat_imac_alum, prt=monitor_root, segs=8)
-    add_contact_shadow_disc("iMacStandFootAO", col, (0.0, stand_y - 0.14, z_desk + 0.022), 1.66, 1.44, strength=0.76, parent=monitor_root, z_offset=0.002)
+    # Sleek thin glass rim strip beside lid for subtle physical Retina glass specular without modal glare
+    ld_grim = bpy.data.lights.new("YTMbpGlassRimL", type='AREA')
+    ld_grim.shape = 'RECTANGLE'; ld_grim.size = 0.28; ld_grim.size_y = scr_h_real * 1.08
+    ld_grim.energy = 18.0; ld_grim.color = (0.86, 0.92, 1.0)
+    ld_grim.use_shadow = False
+    lo_grim = bpy.data.objects.new("YTMbpGlassRimL", ld_grim)
+    lo_grim.location = (scr_w_real * 0.72, -1.85, 0.24)
+    lo_grim.rotation_euler = (math.radians(-78.0), 0.0, math.radians(-42.0))
+    lo_grim.visible_camera = False; lo_grim.visible_glossy = True; lo_grim.visible_diffuse = False
+    link_obj(lo_grim, col); lo_grim.parent = screen_anchor
 
-    # Minimalist Low-Profile Wireless Aluminum Keyboard (slim wedge + discrete matte slate keycaps, ZERO overblown glow!)
-    kb_root = bpy.data.objects.new("MinimalWirelessKB", None)
-    link_obj(kb_root, col); kb_root.parent = parent
-    kb_root.location = (-0.20, -2.55, z_desk + 0.024)
-    kb_root.rotation_euler = (0.0, 0.0, math.radians(-2.5))
-    rounded_slab("KBChassis", (0.0, 0.0, 0.022), 2.58, 0.88, 0.042, 0.06, mat_imac_alum, prt=kb_root, segs=6)
-    mat_kb_cap = make_pbr_mat("MinimalKeycap", (0.048, 0.054, 0.072, 1.0), metallic=0.04, roughness=0.46, coat=0.08, spec=0.34)
-    bm_kc = bmesh.new()
-    rows_k = [(-0.28, 14, 0.148), (-0.12, 14, 0.148), (0.04, 13, 0.156), (0.20, 12, 0.162)]
-    for ry_k, n_k, kw_k in rows_k:
-        span_x = (n_k - 1) * (kw_k + 0.022)
-        for ki in range(n_k):
-            kx = -span_x * 0.5 + ki * (kw_k + 0.022)
-            r_k = bmesh.ops.create_cube(bm_kc, size=1.0)
-            for v in r_k["verts"]:
-                v.co.x = v.co.x * kw_k + kx
-                v.co.y = v.co.y * 0.125 + ry_k
-                v.co.z = v.co.z * 0.018 + 0.050
-    # Spacebar row
-    r_sb = bmesh.ops.create_cube(bm_kc, size=1.0)
-    for v in r_sb["verts"]:
-        v.co.x = v.co.x * 0.88
-        v.co.y = v.co.y * 0.125 + 0.34
-        v.co.z = v.co.z * 0.018 + 0.050
-    m_kc = bpy.data.meshes.new("MinimalKeycapsM"); bm_kc.to_mesh(m_kc); bm_kc.free()
-    o_kc = bpy.data.objects.new("MinimalKeycaps", m_kc); o_kc.data.materials.append(mat_kb_cap)
-    link_obj(o_kc, col); o_kc.parent = kb_root
-    add_contact_shadow_disc("MinimalKBAO", col, (0.0, 0.0, 0.0), 2.74, 1.04, strength=0.68, parent=kb_root, z_offset=0.002)
-
-    # Sleek Minimalist Wireless Mouse (satin dark-glass dome + anodized silver base + grounded contact AO)
-    bm_ms = bmesh.new()
-    bmesh.ops.create_uvsphere(bm_ms, u_segments=36, v_segments=20, radius=1.0)
-    for v in bm_ms.verts:
-        v.co.x *= 0.27; v.co.y *= 0.54; v.co.z = max(0.0, v.co.z) * 0.130
-    m_ms = bpy.data.meshes.new("MinimalMouseTopM"); bm_ms.to_mesh(m_ms); bm_ms.free(); set_smooth(m_ms)
-    o_ms = bpy.data.objects.new("MinimalMouse", m_ms)
-    o_ms.location = (2.18, -2.58, z_desk + 0.036)
-    o_ms.rotation_euler = (0.0, 0.0, math.radians(-8.0))
-    o_ms.data.materials.append(make_pbr_mat("MinimalMouseGlass", (0.042, 0.048, 0.064, 1.0), metallic=0.08, roughness=0.22, coat=0.65, coat_rough=0.06, spec=0.42))
-    ss_ms = o_ms.modifiers.new("SmoothSub", 'SUBSURF'); ss_ms.levels = 2; ss_ms.render_levels = 2
-    link_obj(o_ms, col); o_ms.parent = parent
-    rounded_slab("MinimalMouseBase", (2.18, -2.58, z_desk + 0.029), 0.48, 0.98, 0.016, 0.22, mat_imac_alum, prt=parent, segs=6)
-    add_contact_shadow_disc("MinimalMouseAO", col, (2.18, -2.58, z_desk + 0.022), 0.72, 1.24, strength=0.70, parent=parent, z_offset=0.002)
-
-    # 4. CURATED TOKYO DESK PROPS WITH REAL CONTACT SHADOWS (Lamp, Alarm Clock, Potted Plant, Notebook, Camera!)
+    # 4. CURATED TOKYO DESK PROPS GROUNDED CLEANLY OUTSIDE DESK MAT ON WALNUT DESK (Lamp, Clock, Plant, Notebook, Camera!)
     lamp_o = import_cc0_model("YTDeskLamp", os.path.join(mod_dir, "desk_lamp_arm_01"), col, parent=parent,
-                              location=(-4.65, -0.95, z_desk), rotation=(0.0, 0.0, math.radians(-135.0)), scale=4.15)
-    add_contact_shadow_disc("YTDeskLampAO", col, (-4.65, -0.95, z_desk), 1.35, 1.35, strength=0.74, parent=parent, z_offset=0.003)
-    b_cw = Vector((-4.09, -1.58, z_desk + 3.24))
+                              location=(-4.75, -1.05, z_desk), rotation=(0.0, 0.0, math.radians(-135.0)), scale=4.15, ground_z=True)
+    add_contact_shadow_disc("YTDeskLampAO", col, (-4.75, -1.05, z_desk), 1.38, 1.38, strength=0.76, parent=parent, z_offset=0.003)
+    b_cw = Vector((-4.19, -1.68, z_desk + 3.24))
     open_dir = Vector((0.51, -0.21, -0.83)).normalized()
     if lamp_o:
         mat_lamp_doff = make_pbr_mat("YTLampDoffSteel", (0.055, 0.060, 0.074, 1.0), metallic=0.62, roughness=0.42, coat=0.10)
@@ -1983,22 +2064,22 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
                 if esc_dirs:
                     open_dir = sum(esc_dirs, Vector((0.0, 0.0, 0.0))).normalized()
 
-    import_cc0_model("YTDeskNotebook", os.path.join(mod_dir, "binder_notebook"), col, parent=parent,
-                     location=(-4.60, -3.20, z_desk), rotation=(0.0, 0.0, math.radians(18.0)), scale=3.40)
-    add_contact_shadow_disc("YTDeskNotebookAO", col, (-4.60, -3.20, z_desk), 1.65, 1.95, strength=0.66, parent=parent, z_offset=0.003)
+    o_yt_nb = import_cc0_model("YTDeskNotebook", os.path.join(mod_dir, "binder_notebook"), col, parent=parent,
+                               location=(-4.65, -3.25, z_desk), rotation=(0.0, 0.0, math.radians(18.0)), scale=3.40, ground_z=True)
+    add_contact_shadow_disc("YTDeskNotebookAO", col, (-4.65, -3.25, z_desk), 1.65, 1.95, strength=0.68, parent=parent, z_offset=0.003)
 
-    import_cc0_model("YTDeskPlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=parent,
-                     location=(5.05, -0.55, z_desk), rotation=(0.0, 0.0, math.radians(-22.0)), scale=4.70)
-    add_contact_shadow_disc("YTDeskPlantAO", col, (5.05, -0.55, z_desk), 1.55, 1.55, strength=0.78, parent=parent, z_offset=0.003)
+    o_yt_pl = import_cc0_model("YTDeskPlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=parent,
+                               location=(5.30, -0.55, z_desk), rotation=(0.0, 0.0, math.radians(-22.0)), scale=4.70, ground_z=True)
+    add_contact_shadow_disc("YTDeskPlantAO", col, (5.30, -0.55, z_desk), 1.55, 1.55, strength=0.78, parent=parent, z_offset=0.003)
 
     o_yt_clk = import_cc0_model("YTDeskClock", os.path.join(mod_dir, "alarm_clock_01"), col, parent=parent,
-                                location=(3.85, -0.95, z_desk), rotation=(0.0, 0.0, math.radians(-24.0)), scale=4.20)
+                                location=(4.15, -0.95, z_desk), rotation=(0.0, 0.0, math.radians(-24.0)), scale=4.20, ground_z=True)
     fix_alarm_clock_glass(o_yt_clk)
-    add_contact_shadow_disc("YTDeskClockAO", col, (3.85, -0.95, z_desk), 1.05, 0.95, strength=0.80, parent=parent, z_offset=0.003)
+    add_contact_shadow_disc("YTDeskClockAO", col, (4.15, -0.95, z_desk), 1.05, 0.95, strength=0.80, parent=parent, z_offset=0.003)
 
-    import_cc0_model("YTDeskCam", os.path.join(mod_dir, "Camera_01"), col, parent=parent,
-                     location=(4.65, -3.25, z_desk), rotation=(0.0, 0.0, math.radians(-30.0)), scale=3.80)
-    add_contact_shadow_disc("YTDeskCamAO", col, (4.65, -3.25, z_desk), 1.20, 1.05, strength=0.74, parent=parent, z_offset=0.003)
+    o_yt_cam = import_cc0_model("YTDeskCam", os.path.join(mod_dir, "Camera_01"), col, parent=parent,
+                                location=(4.75, -3.25, z_desk), rotation=(0.0, 0.0, math.radians(-30.0)), scale=3.80, ground_z=True)
+    add_contact_shadow_disc("YTDeskCamAO", col, (4.75, -3.25, z_desk), 1.20, 1.05, strength=0.76, parent=parent, z_offset=0.003)
 
     # 5. CINEMA SOFT STUDIO DESK LIGHTING (real high-res soft shadows on lamp & key light -> crisp grounded contact!)
     def add_yt_light(nm, loc, rot, sx, sy, energy, rgb, cast_shadow=False, vis_glossy=False):
@@ -2012,7 +2093,7 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
         link_obj(lo, col); lo.parent = parent
         return lo
 
-    # Warm soft desk lamp pool casting genuine soft shadows across clock, keyboard & walnut desk
+    # Warm soft desk lamp pool casting genuine soft shadows across MacBook, clock & walnut desk
     ld_spot = bpy.data.lights.new("YTDeskLampSpot", type='SPOT')
     ld_spot.energy = 460.0; ld_spot.shadow_soft_size = 0.72; ld_spot.color = (1.0, 0.84, 0.68)
     ld_spot.spot_size = math.radians(98.0); ld_spot.spot_blend = 0.88
@@ -2031,19 +2112,24 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex
     lo_bpt.visible_glossy = False
     link_obj(lo_bpt, col); lo_bpt.parent = parent
 
-    # Balanced editorial studio key + Nina Ai cyan-mint & rose-blush rim/wall washes (clean reflections on aluminum!)
-    add_yt_light("YTDeskKeyL",   (-5.0, -5.60, 2.75), (math.radians(48.0), math.radians(-24.0), math.radians(-22.0)), 4.6, 3.2, 210.0, (1.00, 0.92, 0.86), cast_shadow=True,  vis_glossy=False)
-    add_yt_light("YTDeskFillR",  ( 5.2, -5.00, 2.45), (math.radians(44.0), math.radians( 22.0), math.radians( 26.0)), 4.2, 2.8, 155.0, (0.68, 0.88, 0.96), cast_shadow=True,  vis_glossy=False)
-    add_yt_light("YTiMacRimTop", ( 0.0, -2.80, 4.45), (math.radians(24.0), 0.0, 0.0),                                 7.2, 1.4, 145.0, (0.94, 0.96, 1.00), cast_shadow=False, vis_glossy=True)
-    add_yt_light("YTWallWashL",  (-3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians( 18.0)),                5.4, 3.4, 240.0, (0.96, 0.48, 0.60), cast_shadow=False, vis_glossy=False)
-    add_yt_light("YTWallWashR",  ( 3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians(-18.0)),                5.4, 3.4, 225.0, (0.38, 0.78, 0.84), cast_shadow=False, vis_glossy=False)
+    # Balanced editorial studio key + Nina Ai cyan-mint & rose-blush wall washes (vis_glossy=False prevents grey glare box on OLED!)
+    add_yt_light("YTDeskKeyL",    (-5.0, -5.60, 2.75), (math.radians(48.0), math.radians(-24.0), math.radians(-22.0)), 4.8, 3.2, 195.0, (1.00, 0.92, 0.86), cast_shadow=True,  vis_glossy=False)
+    add_yt_light("YTDeskFillR",   ( 5.2, -5.00, 2.45), (math.radians(44.0), math.radians( 22.0), math.radians( 26.0)), 4.4, 2.8, 145.0, (0.68, 0.88, 0.96), cast_shadow=True,  vis_glossy=False)
+    add_yt_light("YTMbpRimTop",   ( 0.0, -3.20, 4.35), (math.radians(28.0), 0.0, 0.0),                                 7.2, 1.4, 130.0, (0.94, 0.96, 1.00), cast_shadow=False, vis_glossy=False)
+    add_yt_light("YTWallWashL",   (-3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians( 18.0)),                5.4, 3.4, 240.0, (0.96, 0.48, 0.60), cast_shadow=False, vis_glossy=False)
+    add_yt_light("YTWallWashR",   ( 3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians(-18.0)),                5.4, 3.4, 225.0, (0.38, 0.78, 0.84), cast_shadow=False, vis_glossy=False)
 
     return {
-        "monitor_root": monitor_root,
-        "laptop_root": monitor_root,
+        "laptop_root": laptop_root,
+        "monitor_root": laptop_root,
+        "mbp_holder": mbp_holder,
         "screen_anchor": screen_anchor,
         "screen_w": scr_w_real,
         "screen_h": scr_h_real,
+        "z_desk": z_desk,
+        "z_mat_top": z_mat_top,
+        "screen_bounce_light": ld_sbnc,
+        "desk_props": [p for p in (lamp_o, o_yt_nb, o_yt_pl, o_yt_clk, o_yt_cam) if p is not None],
     }
 
 def build_wind_sheer_curtain(name, col, x_center, y_pos, z_bot, width, height, side_sign, mat, parent):

@@ -33,9 +33,9 @@
 
 ## 3. Master Bug & Overhaul Tracker (VLC Review 00:00 - 01:28)
 
-### Act I (00:00 - 00:22) - Overhaul Batch 1
-- `[00:00 - 00:03] Opening Studio`: Ganti setup laptop yang redundan dengan **Monitor PC / iMac estetik minimalis** (proporsi bersih, tidak alay). Pastikan contact shadow realistis terlihat jelas di bawah jam weker, pot tanaman, stand monitor, dan permukaan meja.
-- `[00:04 - 00:08] Kamar Act I`: Tingkatkan desain kamar dengan pencahayaan & material PBR realistis (palet indigo/coral-pink/cyan-mint yang hangat namun konsisten). Ubah jalur kamera menjadi **wide cinematic sweep** yang menangkap seluruh ruang kamar secara lega dan mengalir (tidak sempit, tidak kaku), serta hapus redundansi laptop yang bertabrakan dengan opening.
+### Act I (00:00 - 00:22) - Overhaul Batch 1 (Opsi A Bookend Portal)
+- `[00:00 - 00:03] Opening Studio`: Menggunakan **MacBook Pro 92k vertex CC0 asli** (`blender/assets/cc0/macbook_pro/macbook-source.glb`) dengan UV layar YouTube 1:1 proporsional (`0.00%` stretch), pancaran cahaya layar lembut ke keyboard & meja walnut, contact shadow menempel rapat (`0.000m` float), dan kamera Asymmetric Speed Graph.
+- `[00:04 - 00:08] Kamar Act I`: Desain kamar 1K Jepang dengan pencahayaan & material PBR realistis (palet indigo/coral-pink/cyan-mint), wide cinematic sweep mengalir, dan **`include_laptop=False`** agar tidak ada duplikasi laptop dengan opening (MacBook 92k yang sama muncul kembali sebagai Portal 2 Apple Music di Act III).
 - `[00:09 - 00:16] Kota Malam`: Hidupkan kembali **layar visualisasi menyala pada fasad gedung-gedung kota** (UV 1:1 proporsional), tambahkan neon bloom & volumetric atmosfer malam sesuai palet resmi MV (coral-pink `#F06277`, cyan-mint `#5EC2C6`, deep midnight indigo `#141638`). Perbaiki mesh/spacing/keterbacaan huruf `"Kimi ni"` (`00:11`) yang sebelumnya pecah, dan terapkan light sweep berjalan + koreografi 3D variatif.
 - `[00:17 - 00:22] Atap Senja`: Kunci palet senja **rose-pink / magenta / twilight violet** resmi MV (hapus oranye kusam), serta pastikan posisi, arah pandang, dan eksposur akhir `22.20s` menyambung mulus ke Act II tanpa transisi patah.
 

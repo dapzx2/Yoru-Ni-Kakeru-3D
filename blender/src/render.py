@@ -304,17 +304,18 @@ FONT_SF_HEAVY    = FONT_SANS
 # ---------------------------------------------------------------------------
 # BUILD ALL 4 HYPER-REALISTIC ZONES
 # ---------------------------------------------------------------------------
-# ZONE 0 (Y = 0): MINIMALIST AESTHETIC STUDIO MONITOR / iMAC DESK (ZERO REDUNDANT LAPTOP!)
+# ZONE 0 (Y = 0): REAL 92K-VERTEX MACBOOK PRO (CC0 GLB, OPSI A BOOKEND PORTAL, ZERO PROCEDURAL iMAC!)
 yt_stage = bpy.data.objects.new("Zone0_YTStage_Root", None)
 link_obj(yt_stage, col)
 studio_info = build_youtube_intro_studio(col, CC0_DIR, yt_stage, yt_w=5.38, tex_assets_dir=TEX_DIR)
-monitor_root = studio_info["monitor_root"]
+laptop_root = studio_info["laptop_root"]
+monitor_root = laptop_root
 screen_anchor = studio_info["screen_anchor"]
 YT_W = studio_info["screen_w"]
 YT_H = studio_info["screen_h"]
 
 yt_img_path = os.path.join(TEX_DIR, "yt_base_hd.png")
-verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="iMac_YTIntro_Display")
+verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="MacBookPro_YTIntro_Display")
 
 yt_win = build_oled_frame(
     "YTIntro", col, w=YT_W, h=YT_H, depth=0.012, radius=0.025, bezel_pad=0.0,
@@ -700,14 +701,14 @@ p_L03b_2 = build_sculpted_3d_phrase(
 # - Beat-rhythmic wide room sweep (130 BPM accents) -> physical sliding balcony doors -> smooth canyon -> continuous crane climb onto rooftop (ZERO 17.28s hard-cut!).
 # ---------------------------------------------------------------------------
 CAM_POS_KEYS = [
-    # 0. Minimalist iMac Opening Glide (00:00 - 00:03.60)
-    ( 0.00, ( 2.45, -10.85,  1.85), 'arrive'),
-    ( 1.00, ( 1.15,  -9.15,  1.38), 'glide'),
-    ( 1.88, ( _btn_world.x - 0.14, -5.25, _btn_world.z + 0.58), 'flow'),
-    ( 2.22, ( _btn_world.x - 0.12, -5.08, _btn_world.z + 0.55), 'arrive'),
-    ( 2.72, ( _scr_world.x - 0.28, -6.92, _scr_world.z + 0.78), 'flow'),
-    ( 3.24, ( _scr_world.x - 0.22, -6.68, _scr_world.z + 0.72), 'whip_out'),
-    ( 3.60, ( _scr_world.x - 0.08, -2.15, _scr_world.z + 0.22), 'cut'),
+    # 0. Real 92k MacBook Pro Opening Asymmetric Speed-Graph Push-In (00:00 - 00:03.60, aligned to -19.98 deg lid!)
+    ( 0.00, ( 2.35, -12.80,  3.38), 'glide'),
+    ( 0.92, ( 1.35, -11.05,  2.88), 'whip_in'),
+    ( 1.90, ( _btn_world.x - 0.16, -5.18, _btn_world.z + 1.72), 'flow'),
+    ( 2.22, ( _btn_world.x - 0.14, -5.04, _btn_world.z + 1.68), 'arrive'),
+    ( 2.72, ( _scr_world.x - 0.36, -7.25, _scr_world.z + 2.40), 'flow'),
+    ( 3.22, ( _scr_world.x - 0.30, -6.95, _scr_world.z + 2.30), 'whip_out'),
+    ( 3.60, ( _scr_world.x - 0.12, -2.10, _scr_world.z + 0.70), 'cut'),
     # 1. BEAT-RHYTHMIC WIDE FLOWING ROOM SWEEP (03.64s - 10.98s, C1 continuous momentum, sliding balcony doors glide open 8.40..10.35s!)
     ( 3.64, (-2.25,  18.25,  0.38), 'whip_in'),
     ( 4.56, (-1.65,  19.35,  0.16), 'flow'),
@@ -747,12 +748,12 @@ CAM_POS_KEYS = [
 ]
 
 CAM_LOOK_KEYS = [
-    ( 0.00, ( 0.15, -0.45, -0.55), 'arrive'),
-    ( 1.00, ( 0.05, -0.30, -0.35), 'glide'),
-    ( 1.88, ( _btn_world.x, _btn_world.y, _btn_world.z), 'flow'),
+    ( 0.00, ( 0.00, -1.35, -0.58), 'glide'),
+    ( 0.92, ( 0.00, -1.10, -0.44), 'whip_in'),
+    ( 1.90, ( _btn_world.x, _btn_world.y, _btn_world.z), 'flow'),
     ( 2.22, ( _btn_world.x, _btn_world.y, _btn_world.z), 'arrive'),
-    ( 2.72, ( _scr_world.x, _scr_world.y, _scr_world.z), 'flow'),
-    ( 3.24, ( _scr_world.x, _scr_world.y, _scr_world.z), 'whip_out'),
+    ( 2.72, ( _scr_world.x, _scr_world.y, _scr_world.z - 0.06), 'flow'),
+    ( 3.22, ( _scr_world.x, _scr_world.y, _scr_world.z - 0.04), 'whip_out'),
     ( 3.60, ( _scr_world.x, _scr_world.y, _scr_world.z), 'cut'),
     # Wide beat-rhythmic room sightline (sofa/bed/phone -> study desk/bookshelves -> open sliding balcony -> glowing city!)
     ( 3.64, ( 0.85, 22.80, -0.42), 'whip_in'),
@@ -811,12 +812,12 @@ CAM_ROLL_KEYS = [
 ]
 
 CAM_LENS_KEYS = [
-    ( 0.00, 35.0, 'arrive'),
-    ( 1.00, 37.5, 'glide'),
-    ( 1.88, 54.0, 'flow'),
-    ( 2.22, 54.0, 'arrive'),
-    ( 2.72, 39.0, 'flow'),
-    ( 3.24, 39.5, 'whip_out'),
+    ( 0.00, 32.5, 'glide'),
+    ( 0.92, 35.0, 'whip_in'),
+    ( 1.90, 52.0, 'flow'),
+    ( 2.22, 53.0, 'arrive'),
+    ( 2.72, 38.0, 'flow'),
+    ( 3.22, 38.8, 'whip_out'),
     ( 3.60, 52.0, 'cut'),
     # Wide architectural room sweep lens (20.5mm -> 27.5mm gliding out balcony!)
     ( 3.64, 20.5, 'whip_in'),
@@ -1319,20 +1320,51 @@ elif MODE == "probe":
                 mesh_ok = False
     print(f"[GLYPH_AUDIT] 12 Act I sculpted phrases mesh integrity: {'PASS' if mesh_ok else 'WARN'}", flush=True)
 
-    # 3. Audit 1:1 UV proportion on iMac opening display + all 6 glowing city facade screens + 2 rooftop screens!
+    # 3. Audit 1:1 UV proportion on 92k MacBook Pro opening display + all 6 glowing city facade screens + 2 rooftop screens!
     uv_ok = True
-    _ok_imac, _, _ = verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="iMac_Display")
-    uv_ok = uv_ok and _ok_imac
+    _ok_mbp, _dst_ar, _src_ar = verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="MacBookPro_Display", tol=0.01)
+    uv_ok = uv_ok and _ok_mbp
     for _idx_v, (_bb_v, _, _, _bimg_v) in enumerate(canyon_vis_screens):
         _ok_v, _, _ = verify_uv_aspect_1to1(5.60, 3.15, _bimg_v, label=f"CityVis_{_idx_v}")
         uv_ok = uv_ok and _ok_v
     _ok_rl, _, _ = verify_uv_aspect_1to1(6.40, 3.60, os.path.join(MV_CLIPS_DIR, "roof_2", "f_0001.jpg"), label="RoofBB_L")
     _ok_rr, _, _ = verify_uv_aspect_1to1(6.40, 3.60, os.path.join(MV_CLIPS_DIR, "roof_4", "f_0001.jpg"), label="RoofBB_R")
     uv_ok = uv_ok and _ok_rl and _ok_rr
-    print(f"[UV_AUDIT] All Act I screens 1:1 UV aspect: {'PASS' if uv_ok else 'WARN'}", flush=True)
+    print(f"[UV_AUDIT] All Act I screens 1:1 UV aspect (MBP={_dst_ar:.4f}/{_src_ar:.4f}): {'PASS' if uv_ok else 'WARN'}", flush=True)
 
-    # 4. HARD BOUNDING-BOX COLLISION AUDIT (Room props + Sliding Doors + City Signs/Poles/Wires/Lamps/AC vs 6 LEDs!)
+    # 4. HARD BOUNDING-BOX COLLISION & OPENING MACBOOK DESK-GROUNDING AUDIT!
     collision_errors = []
+    eval_dynamic_props(int(round(0.45 * FPS)))
+    bpy.context.view_layer.update()
+    _z_desk = studio_info["z_desk"]
+    _z_mat_top = studio_info["z_mat_top"]
+    _mbp_bb = _world_bb(studio_info["mbp_holder"])
+    _mbp_gap = (_mbp_bb[4] - _z_mat_top) if _mbp_bb else 99.0
+    if abs(_mbp_gap) > 0.015:
+        collision_errors.append(f"MBP_GROUND_ERR:z_min={_mbp_bb[4]:.4f} vs mat_top={_z_mat_top:.4f} (gap={_mbp_gap:+.4f}m)")
+    _desk_ground_errs = []
+    for _dp in studio_info.get("desk_props", []):
+        _dp_bb = _world_bb(_dp)
+        if _dp_bb is None:
+            continue
+        _dg = _dp_bb[4] - _z_desk
+        if abs(_dg) > 0.015:
+            _desk_ground_errs.append(f"{_dp.name}(gap={_dg:+.4f}m)")
+        if _mbp_bb and _bbox_overlaps(_mbp_bb, _dp_bb, tol=0.01):
+            collision_errors.append(f"OPENING_COLLISION:MacBookPro<->{_dp.name}")
+    if _desk_ground_errs:
+        collision_errors.append(f"DESK_PROP_GROUND_ERR:{_desk_ground_errs}")
+    # Verify NO duplicate laptop exists inside Act I bedroom (include_laptop=False)
+    _apt_mbps = [o.name for o in apt_root.children_recursive if "MBP" in o.name or "MacBook" in o.name]
+    if _apt_mbps:
+        collision_errors.append(f"DUP_BEDROOM_LAPTOP:{_apt_mbps[:4]}")
+    print(
+        f"[OPENING_MBP_AUDIT] MacBook92k z_gap={_mbp_gap:+.4f}m vs mat_top={_z_mat_top:.3f}m | "
+        f"desk_props={len(studio_info.get('desk_props', []))} grounded | bedroom_dup_laptop={len(_apt_mbps)} -> "
+        f"{'PASS' if (abs(_mbp_gap) <= 0.015 and not _desk_ground_errs and not _apt_mbps) else 'FAIL'}",
+        flush=True
+    )
+
     eval_dynamic_props(int(round(4.10 * FPS)))
     bpy.context.view_layer.update()
 
@@ -1417,7 +1449,9 @@ elif MODE == "probe":
     print(f"[COLLISION_AUDIT] Room/Door/Sign/Pole/Wire/LED collisions={len(collision_errors)} ({collision_errors}) -> {'PASS' if coll_ok else 'FAIL'}", flush=True)
 
     probe_targets = [
-        ( 0.45, "01 iMacOpen",  None,     monitor_root),
+        ( 0.45, "01 MBP_Open",  None,     studio_info["mbp_holder"]),
+        ( 2.08, "02 YT_Click",  None,     yt_btn["root"]),
+        ( 2.95, "02b YT_Spin",  None,     yt_win["root"]),
         ( 4.10, "03 WideRoomA", None,     apt_info["phone_root"]),
         ( 6.85, "04 WideRoomB", None,     apt_info["macbook"]["laptop_root"]),
         (11.45, "05 L01a",      p_L01a,   None),
