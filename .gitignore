@@ -32,7 +32,14 @@ blender/assets/textures/am_sing_lyrics/
 blender/assets/textures/mv_clips/
 blender/assets/cc0/
 
-# Keep ONLY the 2 official project fonts in Git (exclude unused system/extra fonts)
+# Heavy zip bundles for Colab upload (never commit to Git)
+assets_colab.zip
+*.zip
+
+# Keep ALL 5 official project editorial fonts in Git for Linux Colab Cycles Act I-IV
 blender/assets/fonts/*
 !blender/assets/fonts/ShipporiMincho-ExtraBold.ttf
+!blender/assets/fonts/ZenKakuGothicNew-Black.ttf
 !blender/assets/fonts/PlusJakartaSans-ExtraBold.ttf
+!blender/assets/fonts/CormorantGaramond-Bold.ttf
+!blender/assets/fonts/SF-Pro-Display-Heavy.otf

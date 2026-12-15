@@ -17,7 +17,6 @@ from world import (
     make_pbr_mat,
     make_cc0_pbr_mat,
     make_oled_glass_mat,
-    add_reflection_plane,
 )
 
 
@@ -37,7 +36,7 @@ def _add_uv_panel(bm, uv_l, corners, u_range=(0.0, 1.0), v_range=(0.0, 1.0)):
         lp[uv_l].uv = uv
 
 
-def clamp_billboard_struts_radial(bb_entry, cx, cy, r_limit=28.72):
+def clamp_billboard_struts_radial(bb_entry, cx, cy, r_limit=21.72):
     """
     Trims rear wall-bracket vertices on circular rotunda billboards in-place so struts
     terminate flush against the circular rotunda wall plane without piercing through it.
@@ -61,28 +60,30 @@ def clamp_billboard_struts_radial(bb_entry, cx, cy, r_limit=28.72):
             me.update()
 
 
-def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=165.0, radius=29.0):
+def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius=22.0):
     """
-    ACT II ZONE 4 (Centered at (0, 165, 0), Radius 29.0m = 58m Diameter -> North Portal flush at Y=194m!):
-    Widened 360-degree Circular Calendar Rotunda pushing outer LED billboards onto distant perimeter walls
-    so foreground 3D lyrics stay tack-sharp while distant LED screens melt softly into shallow-DoF bokeh!
+    ACT II V3 ZONE 4 (Centered at (0, 170, 0), Radius 22.0m = 44m Diameter):
+    Monumental 360-degree Circular Surreal Calendar Rotunda designed specifically for
+    continuous non-linear 3D orbital cinematography, spiral corkscrews, Hitchcock dolly-zooms,
+    and 55-degree bird's-eye overhead crane orbits (ZERO narrow straight corridor rail!).
+    - 16 architectural bays wrapping full 360 deg (Bay 0 at North +Y opens cleanly into Kanji Vault)
+    - 3 louvered recessed MV gallery media bays positioned at distinct compass azimuths:
+      Bay 12 (-90 deg West), Bay 3 (+67.5 deg ENE), Bay 14 (-45 deg NW)
+    - Radial brushed-titanium compass/clock floor inlays for dramatic bird's-eye depth
+    - Suspended steel-and-glass upper mezzanine catwalk ring + radial skylight oculus ribs
     """
     root = bpy.data.objects.new("Zone4_CalendarRotunda_Root", None)
     link_obj(root, col)
     tex_dir = os.path.join(cc0_dir, "textures")
 
-    # 1. Expansive Sleek Mirror-Satin Cold Blue-Violet Obsidian Floor across ENTIRE Act II (X=-120..+120, Y=130..390)
+    # 1. Expansive Satin Dark Obsidian-Cobalt Floor across ENTIRE Act II (X=-120..+120, Y=130..390)
     mat_floor = make_cc0_pbr_mat(
         "Act2ObsidianFloor", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.24, 0.24, 0.24), tint=(0.022, 0.032, 0.115, 1.0), tint_fac=0.90,
-        rough_mult=0.14, rough_add=0.035, normal_str=0.10, coat=0.92, coat_rough=0.06,
-        val_boost=1.68
+        scale=(0.24, 0.24, 0.24), tint=(0.014, 0.030, 0.082, 1.0), tint_fac=0.92,
+        rough_mult=0.46, rough_add=0.14, normal_str=0.72, coat=0.18, coat_rough=0.24,
+        val_boost=1.35
     )
-    _af_bs = mat_floor.node_tree.nodes["Principled BSDF"]
-    _af_bs.inputs["Metallic"].default_value = 0.28
-    _af_bs.inputs["Specular IOR Level"].default_value = 0.72
-    _af_bs.inputs["Emission Color"].default_value = (0.012, 0.022, 0.088, 1.0)
-    _af_bs.inputs["Emission Strength"].default_value = 0.08  # Subtle midnight stone base so Frame 20 center floor never crushes to pitch-black void!
+    mat_floor.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.28
     bm_fl = bmesh.new()
     bmesh.ops.create_grid(bm_fl, x_segments=1, y_segments=1, size=0.5)
     m_fl = bpy.data.meshes.new("Act2FloorM"); bm_fl.to_mesh(m_fl); bm_fl.free()
@@ -91,21 +92,25 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=165.0, radius
     o_fl.scale = (240.0, 260.0, 1.0)
     o_fl.data.materials.append(mat_floor)
     link_obj(o_fl, col); o_fl.parent = root
-    add_reflection_plane("RotundaFloorReflPlane", col, (0.0, cy_center, -2.20), 62.0, 62.0, parent=root, influence_dist=4.5)
 
-    # Architectural Radial Compass/Clock Floor Inlay Seams inside Widened Rotunda (clean open center -> ZERO spokes/rings touching "ikutsu mo atte" on Frame 20!)
-    mat_seam = make_pbr_mat("Act2FloorInlaySeam", (0.08, 0.11, 0.26, 1.0), metallic=0.68, roughness=0.38, coat=0.12)
-    mat_floor_glow_b = make_pbr_mat("RotFloorGlowBlue", (0.34, 0.42, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.30, 0.38, 0.96, 1.0), emission_str=0.65)
-    mat_floor_glow_r = make_pbr_mat("RotFloorGlowRose", (0.82, 0.18, 0.56, 1.0), 0.0, 0.2, 0.0, emission=(0.76, 0.14, 0.52, 1.0), emission_str=0.65)
+    # Architectural Radial Compass/Clock Floor Inlay Seams inside Rotunda (looks incredible from Bird's-Eye Orbit!)
+    mat_seam = make_pbr_mat("Act2FloorInlaySeam", (0.09, 0.16, 0.30, 1.0), metallic=0.74, roughness=0.34, coat=0.14)
+    mat_floor_glow_b = make_pbr_mat("RotFloorGlowBlue", (0.24, 0.50, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.20, 0.44, 0.96, 1.0), emission_str=1.65)
+    mat_floor_glow_r = make_pbr_mat("RotFloorGlowRose", (0.94, 0.14, 0.46, 1.0), 0.0, 0.2, 0.0, emission=(0.88, 0.12, 0.42, 1.0), emission_str=1.65)
 
     bm_fs, bm_fgb, bm_fgr = bmesh.new(), bmesh.new(), bmesh.new()
+    # Concentric titanium inlay rings + glowing radial compass rings/ticks (looks epic from 48-deg Bird's-Eye Crane!)
     for r_ring, w_ring, bmx_t in (
-        (19.6, 0.150, bm_fs),
-        (25.5, 0.165, bm_fs),
-        (19.80, 0.115, bm_fgb),
-        (24.20, 0.105, bm_fgr),
+        (4.5,  0.085, bm_fs),
+        (9.5,  0.095, bm_fs),
+        (14.8, 0.110, bm_fs),
+        (19.8, 0.120, bm_fs),
+        (4.64, 0.048, bm_fgr),
+        (9.66, 0.045, bm_fgb),
+        (14.96, 0.052, bm_fgb),
+        (18.60, 0.042, bm_fgr),
     ):
-        n_seg = 72
+        n_seg = 64
         for si in range(n_seg):
             a0 = (si / n_seg) * 2.0 * math.pi
             a1 = ((si + 1) / n_seg) * 2.0 * math.pi
@@ -113,33 +118,38 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=165.0, radius
             seg_l = 2.0 * r_ring * math.sin(math.pi / n_seg) + 0.02
             _add_box(bmx_t, r_ring * math.sin(am), cy_center + r_ring * math.cos(am), -2.194,
                      seg_l, w_ring, 0.012, rot_z=-am)
-    # Keep subtle structural floor seams STRICTLY on outer perimeter (R = 20..27m) -> ZERO radial spokes behind "ikutsu mo atte" on Frame 20!
+    # 16 Radial spokes + glowing compass tick dashes fanning outward from R=4.5m to R=21.2m
     for si in range(16):
-        ang = ((si + 0.5) / 16.0) * 2.0 * math.pi
-        rm = 23.4
+        ang = (si / 16.0) * 2.0 * math.pi
+        rm = 12.85
         _add_box(bm_fs, rm * math.sin(ang), cy_center + rm * math.cos(ang), -2.194,
-                 0.105, 6.8, 0.012, rot_z=-ang)
+                 0.075, 16.70, 0.012, rot_z=-ang)
+        bm_tk = bm_fgr if (si % 4 == 0) else bm_fgb
+        _add_box(bm_tk, 12.2 * math.sin(ang), cy_center + 12.2 * math.cos(ang), -2.192,
+                 0.052, 2.20, 0.012, rot_z=-ang)
+        _add_box(bm_tk, 7.1 * math.sin(ang), cy_center + 7.1 * math.cos(ang), -2.192,
+                 0.042, 1.35, 0.012, rot_z=-ang)
     # Linear Kanji Vault floor inlay lines (Y = 194..256)
     for sx in (-10.5, -5.25, 0.0, 5.25, 10.5):
         _add_box(bm_fs, sx, 224.0, -2.194, 0.055, 62.0, 0.010)
     for y_ln in range(198, 256, 7):
         _add_box(bm_fs, 0.0, float(y_ln), -2.194, 27.0, 0.055, 0.010)
 
-    # 2. Rotunda Architectural Materials (Cold Blue-Violet Night; dimmed distant glass monoliths = 0.22!)
+    # 2. Rotunda Architectural Materials
     mat_wall = make_cc0_pbr_mat(
         "CalHallConcrete", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.28, 0.28, 0.28), tint=(0.026, 0.036, 0.135, 1.0), tint_fac=0.90,
-        rough_mult=0.72, rough_add=0.14, normal_str=0.85, coat=0.08, val_boost=1.58
+        scale=(0.28, 0.28, 0.28), tint=(0.022, 0.048, 0.132, 1.0), tint_fac=0.90,
+        rough_mult=0.72, rough_add=0.14, normal_str=0.85, coat=0.08, val_boost=1.65
     )
-    mat_rib = make_pbr_mat("CalHallDarkRib", (0.018, 0.022, 0.058, 1.0), metallic=0.78, roughness=0.34, coat=0.14)
-    mat_niche_glow = make_pbr_mat("CalNicheCobaltTrim", (0.20, 0.28, 0.78, 1.0), 0.0, 0.3, 0.0, emission=(0.18, 0.26, 0.74, 1.0), emission_str=0.85)
-    mat_cove_b = make_pbr_mat("CalCoveBlue", (0.34, 0.44, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.30, 0.40, 0.96, 1.0), emission_str=1.9)
-    mat_cove_r = make_pbr_mat("CalCoveRose", (0.82, 0.18, 0.56, 1.0), 0.0, 0.2, 0.0, emission=(0.78, 0.16, 0.52, 1.0), emission_str=1.8)
+    mat_rib = make_pbr_mat("CalHallDarkRib", (0.016, 0.024, 0.056, 1.0), metallic=0.78, roughness=0.34, coat=0.14)
+    mat_niche_glow = make_pbr_mat("CalNicheCobaltTrim", (0.12, 0.28, 0.72, 1.0), 0.0, 0.3, 0.0, emission=(0.10, 0.26, 0.68, 1.0), emission_str=0.95)
+    mat_cove_b = make_pbr_mat("CalCoveBlue", (0.28, 0.52, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.24, 0.46, 0.96, 1.0), emission_str=2.1)
+    mat_cove_r = make_pbr_mat("CalCoveRose", (0.94, 0.16, 0.48, 1.0), 0.0, 0.2, 0.0, emission=(0.90, 0.14, 0.44, 1.0), emission_str=2.0)
 
     cal_tex_p = os.path.join(tex_assets_dir, "mv_calendar_hall_4k.png")
     mat_cal_panel, _, _, _ = make_oled_glass_mat(
-        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.22,
-        glass_rough=0.18, coat_wt=0.32, spec_lvl=0.24, vignette=0.18
+        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.84,
+        glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.14
     )
 
     bm_wall, bm_rib, bm_niche, bm_cb, bm_cr = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
@@ -275,114 +285,60 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=165.0, radius
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = root
 
-    # 4. Calibrated Architectural Downward Accent Spots (visible_glossy=True so sleek obsidian floor catches lush specular pools with RT=OFF!)
+    # 4. Calibrated Architectural Downward Accent Spots distributed around 360 deg of Rotunda
     for idx_s in range(6):
         ang = math.radians(idx_s * 60.0 + 20.0)
         ld = bpy.data.lights.new(f"RotundaSpot_{idx_s}", type='SPOT')
-        ld.energy = 380.0 if (idx_s % 2 == 0) else 320.0
+        ld.energy = 320.0 if (idx_s % 2 == 0) else 260.0
         ld.spot_size = math.radians(88.0)
         ld.spot_blend = 0.70
-        ld.use_shadow = False
-        ld.color = (0.42, 0.52, 1.0) if (idx_s % 2 == 0) else (0.86, 0.24, 0.88)
+        ld.color = (0.46, 0.70, 1.0) if (idx_s % 2 == 0) else (0.96, 0.40, 0.68)
         lo = bpy.data.objects.new(f"RotundaSpot_{idx_s}", ld)
-        lo.location = (14.5 * math.sin(ang), cy_center + 14.5 * math.cos(ang), 12.2)
+        lo.location = (11.5 * math.sin(ang), cy_center + 11.5 * math.cos(ang), 12.2)
         lo.rotation_euler = (math.radians(6.0), 0.0, -ang)
-        lo.visible_camera = False; lo.visible_glossy = True
+        lo.visible_camera = False; lo.visible_glossy = False
         link_obj(lo, col); lo.parent = root
 
-    # Dedicated Architectural Perimeter Cove Glossy Strip Lights (gives crisp pink/cobalt specular bands across Rotunda & Corridor floor with RT=OFF and ZERO center blob on Frame 20!)
-    rot_gloss_specs = [
-        ("RotArchGlossPinkL", (-7.6, 192.0, 4.2), (math.radians(78.0), 0.0, 0.0), 1.4, 9.5, 420.0, (1.00, 0.16, 0.54)),
-        ("RotArchGlossPinkR", ( 7.6, 192.0, 4.2), (math.radians(78.0), 0.0, 0.0), 1.4, 9.5, 420.0, (1.00, 0.16, 0.54)),
-        ("RotArchGlossTop",   ( 0.0, 192.5, 11.4),(math.radians(28.0), 0.0, 0.0), 16.0, 1.6, 360.0, (0.96, 0.20, 0.58)),
-    ]
-    for gi in range(8):
-        ang_g = math.radians(gi * 45.0 + 22.5)
-        gx = 20.5 * math.sin(ang_g)
-        gy = cy_center + 20.5 * math.cos(ang_g)
-        gcol = (0.96, 0.18, 0.56) if (gi % 2 == 1) else (0.32, 0.48, 1.00)
-        rot_gloss_specs.append((f"RotCoveGloss_{gi}", (gx, gy, 3.6), (math.radians(56.0), 0.0, -ang_g), 9.0, 2.2, 340.0, gcol))
-    for r_nm, r_loc, r_rot, r_sx, r_sy, r_en, r_col in rot_gloss_specs:
-        l_rg = bpy.data.lights.new(r_nm, type='AREA')
-        l_rg.shape = 'RECTANGLE'; l_rg.size = r_sx; l_rg.size_y = r_sy
-        l_rg.energy = r_en; l_rg.color = r_col; l_rg.use_shadow = False
-        o_rg = bpy.data.objects.new(r_nm, l_rg)
-        o_rg.location = r_loc; o_rg.rotation_euler = r_rot
-        o_rg.visible_camera = False; o_rg.visible_diffuse = False; o_rg.visible_glossy = True
-        link_obj(o_rg, col); o_rg.parent = root
-
-    # Warm crimson guide light washing the NW Rotunda corridor & pillars directly (visible_glossy=False -> ZERO giant blurry hot-pink rectangular blob on Frame 20 floor!)
-    ld_pguide = bpy.data.lights.new("RotundaCrimsonCorridorGuideL", type='AREA')
-    ld_pguide.shape = 'RECTANGLE'; ld_pguide.size = 8.5; ld_pguide.size_y = 6.0
-    ld_pguide.energy = 420.0; ld_pguide.color = (1.00, 0.16, 0.42)
-    ld_pguide.use_shadow = False
-    lo_pguide = bpy.data.objects.new("RotundaCrimsonCorridorGuideL", ld_pguide)
-    lo_pguide.location = (-2.4, cy_center + 14.5, 6.2)
-    lo_pguide.rotation_euler = (math.radians(42.0), 0.0, math.radians(-26.0))
-    lo_pguide.visible_camera = False; lo_pguide.visible_glossy = False
-    link_obj(lo_pguide, col); lo_pguide.parent = root
-
-    emissive_mats = [
-        (mat_floor_glow_b, 2.2), (mat_floor_glow_r, 2.0),
-        (mat_cove_b, 1.9), (mat_cove_r, 1.8), (mat_niche_glow, 0.85),
-    ]
-    return {
-        "root": root, "bay_centers": bay_centers, "cy": cy_center, "radius": radius,
-        "emissive_mats": emissive_mats, "crimson_guide_light": ld_pguide,
-        "crimson_shift_mats": [mat_floor_glow_b, mat_cove_b, mat_niche_glow],
-    }
+    return {"root": root, "bay_centers": bay_centers, "cy": cy_center, "radius": radius}
 
 
 def _make_real_ruby_liquid_mat(name="RealRubyLiquidMat"):
     """
-    EEVEE-Next Clean Liquid Ruby Fresnel Glass Shader (ZERO DITHERED sandpaper static!):
-    Uses BLENDED Fresnel transparency + high-gloss liquid specular coat + luminous inner sakura-ruby
-    rim highlight so droplets, splash crown & Worthington jet sparkle cleanly at 14-20 samples!
+    Physically authentic Cycles refractive liquid material (IOR 1.333 water/ruby-ink!) using
+    Beer-Lambert Volume Absorption - crystal clear glossy Fresnel highlights + jewel ruby interior,
+    calibrated density so thin splash sheets gleam translucent crimson instead of dark grey facets!
     """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = 'BLENDED'
     nt = mat.node_tree
     nt.nodes.clear()
-    out   = nt.nodes.new("ShaderNodeOutputMaterial")
-    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
-    bsdf  = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = (0.48, 0.018, 0.11, 1.0)
-    bsdf.inputs["Metallic"].default_value = 0.08
-    bsdf.inputs["Roughness"].default_value = 0.018
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = (1.00, 0.94, 0.96, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Roughness"].default_value = 0.008
     bsdf.inputs["IOR"].default_value = 1.333
-    bsdf.inputs["Transmission Weight"].default_value = 0.0
+    bsdf.inputs["Transmission Weight"].default_value = 0.98
     bsdf.inputs["Coat Weight"].default_value = 1.0
-    bsdf.inputs["Coat Roughness"].default_value = 0.010
-    bsdf.inputs["Specular IOR Level"].default_value = 0.78
+    bsdf.inputs["Coat Roughness"].default_value = 0.006
+    bsdf.inputs["Specular IOR Level"].default_value = 0.56
+    bsdf.inputs["Emission Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 0.0
 
-    lw = nt.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.34
-    # Deep crimson heart transitioning to vibrant luminous sakura-magenta rim at grazing angles!
-    rmp_c = nt.nodes.new("ShaderNodeValToRGB"); rmp_c.color_ramp.interpolation = 'EASE'
-    rmp_c.color_ramp.elements[0].position = 0.00; rmp_c.color_ramp.elements[0].color = (0.36, 0.012, 0.09, 1.0)
-    re1 = rmp_c.color_ramp.elements.new(0.45);    re1.color = (0.94, 0.06, 0.28, 1.0)
-    rmp_c.color_ramp.elements[-1].position = 0.92; rmp_c.color_ramp.elements[-1].color = (1.00, 0.56, 0.76, 1.0)
-    nt.links.new(lw.outputs["Facing"], rmp_c.inputs["Fac"])
-    nt.links.new(rmp_c.outputs["Color"], bsdf.inputs["Emission Color"])
+    # Physical Volume Absorption + Subtle Translucent Ruby Volume Scatter -> rich jewel liquid glow!
+    v_abs = nt.nodes.new("ShaderNodeVolumeAbsorption")
+    v_abs.inputs["Color"].default_value = (0.94, 0.032, 0.16, 1.0)
+    v_abs.inputs["Density"].default_value = 2.45
+    v_sct = nt.nodes.new("ShaderNodeVolumeScatter")
+    v_sct.inputs["Color"].default_value = (1.00, 0.14, 0.34, 1.0)
+    v_sct.inputs["Density"].default_value = 0.30
+    v_sct.inputs["Anisotropy"].default_value = 0.62
+    v_add = nt.nodes.new("ShaderNodeAddShader")
 
-    em_mr = nt.nodes.new("ShaderNodeMapRange"); em_mr.clamp = True
-    em_mr.inputs["From Min"].default_value = 0.0; em_mr.inputs["From Max"].default_value = 1.0
-    em_mr.inputs["To Min"].default_value   = 0.32; em_mr.inputs["To Max"].default_value  = 1.45
-    nt.links.new(lw.outputs["Facing"], em_mr.inputs["Value"])
-    nt.links.new(em_mr.outputs["Result"], bsdf.inputs["Emission Strength"])
-
-    # Smooth Fresnel opacity (translucent ruby glass center 0.68 -> solid mirror rim 0.98!)
-    op_mr = nt.nodes.new("ShaderNodeMapRange"); op_mr.clamp = True
-    op_mr.inputs["From Min"].default_value = 0.0; op_mr.inputs["From Max"].default_value = 1.0
-    op_mr.inputs["To Min"].default_value   = 0.68; op_mr.inputs["To Max"].default_value  = 0.98
-    nt.links.new(lw.outputs["Facing"], op_mr.inputs["Value"])
-
-    mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(op_mr.outputs["Result"], mx.inputs["Fac"])
-    nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
-    nt.links.new(bsdf.outputs["BSDF"], mx.inputs[2])
-    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    nt.links.new(v_abs.outputs["Volume"], v_add.inputs[0])
+    nt.links.new(v_sct.outputs["Volume"], v_add.inputs[1])
+    nt.links.new(v_add.outputs["Shader"], out.inputs["Volume"])
     return mat
 
 
@@ -492,18 +448,18 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
 
     mat_conc = make_cc0_pbr_mat(
         "VaultConcreteDark", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.26, 0.26, 0.26), tint=(0.022, 0.026, 0.092, 1.0), tint_fac=0.90,
+        scale=(0.26, 0.26, 0.26), tint=(0.018, 0.032, 0.088, 1.0), tint_fac=0.90,
         rough_mult=0.70, rough_add=0.14, normal_str=0.88, coat=0.10, val_boost=1.60
     )
-    mat_steel = make_pbr_mat("VaultSteel", (0.018, 0.022, 0.058, 1.0), metallic=0.76, roughness=0.34, coat=0.12, coat_rough=0.24)
-    mat_pillar_gl = make_pbr_mat("VaultPillarGlass", (0.018, 0.024, 0.088, 1.0), metallic=0.42, roughness=0.26, coat=0.18, coat_rough=0.22, spec=0.38)
-    mat_crim_cove = make_pbr_mat("VaultCrimsonCove", (0.86, 0.14, 0.54, 1.0), 0.0, 0.2, 0.0, emission=(0.82, 0.12, 0.50, 1.0), emission_str=1.85)
-    mat_ice_trim  = make_pbr_mat("SancIceTrim", (0.42, 0.58, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.36, 0.50, 0.96, 1.0), emission_str=1.45)
+    mat_steel = make_pbr_mat("VaultSteel", (0.016, 0.024, 0.056, 1.0), metallic=0.76, roughness=0.34, coat=0.12, coat_rough=0.24)
+    mat_pillar_gl = make_pbr_mat("VaultPillarGlass", (0.014, 0.028, 0.082, 1.0), metallic=0.42, roughness=0.26, coat=0.18, coat_rough=0.22, spec=0.38)
+    mat_crim_cove = make_pbr_mat("VaultCrimsonCove", (0.98, 0.12, 0.42, 1.0), 0.0, 0.2, 0.0, emission=(0.94, 0.10, 0.38, 1.0), emission_str=1.9)
+    mat_ice_trim  = make_pbr_mat("SancIceTrim", (0.42, 0.72, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.34, 0.62, 0.96, 1.0), emission_str=1.45)
 
     kj_tex_p = os.path.join(tex_assets_dir, "mv_kanji_crest_4k.png")
     mat_kj_panel, _, _, _ = make_oled_glass_mat(
-        "VaultKanjiWallGlass", image_path=kj_tex_p, emission_strength=0.42,
-        glass_rough=0.16, coat_wt=0.34, spec_lvl=0.26, vignette=0.16
+        "VaultKanjiWallGlass", image_path=kj_tex_p, emission_strength=0.90,
+        glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.14
     )
 
     bm_vc, bm_vs, bm_vcr, bm_kj = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
@@ -562,122 +518,13 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
 
     for idx_v, vy in enumerate((205.0, 220.0, 236.0)):
         ld = bpy.data.lights.new(f"VaultCrimsonSpot_{idx_v}", type='SPOT')
-        ld.energy = 420.0; ld.spot_size = math.radians(96.0); ld.spot_blend = 0.74
-        ld.use_shadow = False
+        ld.energy = 320.0; ld.spot_size = math.radians(92.0); ld.spot_blend = 0.72
         ld.color = (0.98, 0.18, 0.48) if (idx_v % 2 == 0) else (0.36, 0.60, 1.0)
         lo = bpy.data.objects.new(f"VaultCrimsonSpot_{idx_v}", ld)
         lo.location = ((-3.8 if idx_v % 2 == 0 else 3.8), vy, 11.4)
         lo.rotation_euler = (math.radians(6.0), 0.0, 0.0)
-        lo.visible_camera = False; lo.visible_glossy = True
+        lo.visible_camera = False; lo.visible_glossy = False
         link_obj(lo, col); lo.parent = root
-
-    add_reflection_plane("VaultCorridorReflPlane", col, (0.0, 222.0, -2.20), 28.0, 56.0, parent=root, influence_dist=4.5)
-    add_reflection_plane("SancPoolReflPlane", col, (0.0, cy_sanc, -2.14), 38.0, 38.0, parent=root, influence_dist=4.5)
-
-    # 2B. SLEEK DARK REFLECTIVE GLASS BRIDGE COLONNADE (Y = 223..251m, |X| = 6.2m & 9.4m -> 52mm Telephoto Bridge to Sanctuary for Frame 22!)
-    # Strictly keeps center |X| < 5.4m wide open for camera & L09b/L09c glide, while filling 52mm telephoto flanks with reflective dark glass fins & cyan/magenta strips!
-    mat_br_glass = make_pbr_mat("VaultBridgeGlass", (0.010, 0.016, 0.056, 1.0), metallic=0.38, roughness=0.14, coat=0.92, coat_rough=0.06, spec=0.68)
-    mat_br_cyan  = make_pbr_mat("VaultBridgeCyan",  (0.14, 0.88, 1.00, 1.0), 0.0, 0.18, 0.0, emission=(0.14, 0.88, 1.00, 1.0), emission_str=2.85)
-    mat_br_mag   = make_pbr_mat("VaultBridgeMag",   (1.00, 0.16, 0.56, 1.0), 0.0, 0.18, 0.0, emission=(1.00, 0.16, 0.56, 1.0), emission_str=2.65)
-    bm_bg, bm_bc, bm_bm = bmesh.new(), bmesh.new(), bmesh.new()
-    for bi_g, py_g in enumerate((224.0, 230.0, 236.0, 242.0, 248.0)):
-        is_c = (bi_g % 2 == 0)
-        bm_e = bm_bc if is_c else bm_bm
-        bm_e2 = bm_bm if is_c else bm_bc
-        for side in (-1.0, 1.0):
-            # Inner sleek dark smoked-glass architectural fin (|X| = 6.70m -> generous framing breathing room around "Soredemo kitto"!)
-            _add_box(bm_bg, side * 6.70, py_g, 4.40, 0.62, 1.45, 13.40)
-            _add_box(bm_e,  side * 6.36, py_g - 0.68, 4.20, 0.075, 0.075, 12.60)
-            # Recessed secondary dark glass monolith pillar (|X| = 9.75m, deeper parallax layer!)
-            _add_box(bm_bg, side * 9.75, py_g + 2.8, 5.20, 0.92, 1.85, 15.20)
-            _add_box(bm_e2, side * 9.25, py_g + 2.1, 4.80, 0.09, 0.09, 13.80)
-        # Overhead minimalist slim dark-glass arch rib + faint cyan/magenta under-glow
-        _add_box(bm_bg, 0.0, py_g, 11.20, 14.30, 0.36, 0.42)
-        _add_box(bm_e,  0.0, py_g - 0.18, 10.98, 12.70, 0.06, 0.06)
-    # Recessed luminous floor guide ribbons reflecting along the dark corridor floor (X = +/-4.4m, Z = -2.17m)
-    for side in (-1.0, 1.0):
-        _add_box(bm_bc if side < 0 else bm_bm, side * 4.45, 236.0, -2.17, 0.085, 28.0, 0.025)
-    for nm_b, bmx_b, mt_b in (
-        ("VaultBridgeGlassM", bm_bg, mat_br_glass),
-        ("VaultBridgeCyanM",  bm_bc, mat_br_cyan),
-        ("VaultBridgeMagM",   bm_bm, mat_br_mag),
-    ):
-        bmesh.ops.recalc_face_normals(bmx_b, faces=bmx_b.faces)
-        m_b = bpy.data.meshes.new(nm_b); bmx_b.to_mesh(m_b); bmx_b.free()
-        o_b = bpy.data.objects.new(nm_b, m_b); o_b.data.materials.append(mt_b)
-        o_b.visible_shadow = False
-        link_obj(o_b, col); o_b.parent = root
-
-    # Soft Cyan-Magenta Sanctuary Horizon Backlight Veil (Y = 256.5m, BLENDED, faded smoothly across 32.85..34.18s for Frame 22!)
-    mat_bhor = bpy.data.materials.new("VaultBridgeHorizonMat")
-    mat_bhor.use_nodes = True
-    if hasattr(mat_bhor, "surface_render_method"):
-        mat_bhor.surface_render_method = 'BLENDED'
-    hnt = mat_bhor.node_tree; hnt.nodes.clear()
-    h_out = hnt.nodes.new("ShaderNodeOutputMaterial")
-    h_tr  = hnt.nodes.new("ShaderNodeBsdfTransparent")
-    h_em  = hnt.nodes.new("ShaderNodeEmission"); h_em.inputs["Strength"].default_value = 1.28
-    h_tc  = hnt.nodes.new("ShaderNodeTexCoord")
-    h_sep = hnt.nodes.new("ShaderNodeSeparateXYZ")
-    hnt.links.new(h_tc.outputs["UV"], h_sep.inputs["Vector"])
-    # Horizontal cyan (left) -> royal indigo (center) -> neon magenta (right) sanctuary aura
-    h_cr = hnt.nodes.new("ShaderNodeValToRGB"); h_cr.color_ramp.interpolation = 'EASE'
-    h_cr.color_ramp.elements[0].position = 0.08; h_cr.color_ramp.elements[0].color = (0.08, 0.72, 0.96, 1.0)
-    he1 = h_cr.color_ramp.elements.new(0.50);    he1.color = (0.16, 0.24, 0.78, 1.0)
-    h_cr.color_ramp.elements[-1].position = 0.92; h_cr.color_ramp.elements[-1].color = (0.98, 0.14, 0.56, 1.0)
-    hnt.links.new(h_sep.outputs["X"], h_cr.inputs["Fac"])
-    hnt.links.new(h_cr.outputs["Color"], h_em.inputs["Color"])
-    # Smooth elliptical horizon falloff (brightest near center-low horizon v~0.35, feathering cleanly to 0 at edges!)
-    h_dx = hnt.nodes.new("ShaderNodeMath"); h_dx.operation = 'SUBTRACT'; h_dx.inputs[1].default_value = 0.50
-    h_dy = hnt.nodes.new("ShaderNodeMath"); h_dy.operation = 'SUBTRACT'; h_dy.inputs[1].default_value = 0.36
-    h_sx = hnt.nodes.new("ShaderNodeMath"); h_sx.operation = 'MULTIPLY'; h_sx.inputs[1].default_value = 2.10
-    h_sy = hnt.nodes.new("ShaderNodeMath"); h_sy.operation = 'MULTIPLY'; h_sy.inputs[1].default_value = 2.40
-    h_px = hnt.nodes.new("ShaderNodeMath"); h_px.operation = 'POWER';    h_px.inputs[1].default_value = 2.0
-    h_py = hnt.nodes.new("ShaderNodeMath"); h_py.operation = 'POWER';    h_py.inputs[1].default_value = 2.0
-    h_d2 = hnt.nodes.new("ShaderNodeMath"); h_d2.operation = 'ADD'
-    hnt.links.new(h_sep.outputs["X"], h_dx.inputs[0]); hnt.links.new(h_dx.outputs["Value"], h_sx.inputs[0]); hnt.links.new(h_sx.outputs["Value"], h_px.inputs[0])
-    hnt.links.new(h_sep.outputs["Y"], h_dy.inputs[0]); hnt.links.new(h_dy.outputs["Value"], h_sy.inputs[0]); hnt.links.new(h_sy.outputs["Value"], h_py.inputs[0])
-    hnt.links.new(h_px.outputs["Value"], h_d2.inputs[0]); hnt.links.new(h_py.outputs["Value"], h_d2.inputs[1])
-    h_mr = hnt.nodes.new("ShaderNodeMapRange"); h_mr.clamp = True; h_mr.interpolation_type = 'SMOOTHSTEP'
-    h_mr.inputs["From Min"].default_value = 0.0; h_mr.inputs["From Max"].default_value = 1.0
-    h_mr.inputs["To Min"].default_value = 0.50;  h_mr.inputs["To Max"].default_value = 0.0
-    hnt.links.new(h_d2.outputs["Value"], h_mr.inputs["Value"])
-    bhor_al = hnt.nodes.new("ShaderNodeValue"); bhor_al.outputs[0].default_value = 0.0
-    h_mul = hnt.nodes.new("ShaderNodeMath"); h_mul.operation = 'MULTIPLY'; h_mul.use_clamp = True
-    hnt.links.new(h_mr.outputs["Result"], h_mul.inputs[0]); hnt.links.new(bhor_al.outputs[0], h_mul.inputs[1])
-    h_mx = hnt.nodes.new("ShaderNodeMixShader")
-    hnt.links.new(h_mul.outputs["Value"], h_mx.inputs["Fac"])
-    hnt.links.new(h_tr.outputs["BSDF"], h_mx.inputs[1]); hnt.links.new(h_em.outputs["Emission"], h_mx.inputs[2])
-    hnt.links.new(h_mx.outputs["Shader"], h_out.inputs["Surface"])
-
-    bm_bh = bmesh.new(); uv_bh = bm_bh.loops.layers.uv.new("UVMap")
-    _add_uv_panel(bm_bh, uv_bh, [(-15.0, 256.5, -2.2), (15.0, 256.5, -2.2), (15.0, 256.5, 13.8), (-15.0, 256.5, 13.8)])
-    m_bh = bpy.data.meshes.new("VaultBridgeHorizonGlowM"); bm_bh.to_mesh(m_bh); bm_bh.free()
-    o_bhor = bpy.data.objects.new("VaultBridgeHorizonGlow", m_bh); o_bhor.data.materials.append(mat_bhor)
-    o_bhor.visible_shadow = False; o_bhor.hide_render = True
-    link_obj(o_bhor, col); o_bhor.parent = root
-
-    # Soft Glossy Cyan-Magenta Corridor Floor Reflection Shimmer Strips (zero-shadow specular ribbons on dark floor!)
-    for gl_nm, gl_loc, gl_col in (
-        ("VaultBridgeGlossL", (-5.2, 238.0, 2.4), (0.14, 0.86, 1.00)),
-        ("VaultBridgeGlossR", ( 5.2, 238.0, 2.4), (1.00, 0.16, 0.58)),
-    ):
-        ld_gl = bpy.data.lights.new(gl_nm, type='AREA')
-        ld_gl.shape = 'RECTANGLE'; ld_gl.size = 2.4; ld_gl.size_y = 26.0
-        ld_gl.energy = 260.0; ld_gl.color = gl_col; ld_gl.use_shadow = False
-        o_gl = bpy.data.objects.new(gl_nm, ld_gl)
-        o_gl.location = gl_loc
-        o_gl.visible_camera = False; o_gl.visible_diffuse = False; o_gl.visible_glossy = True
-        link_obj(o_gl, col); o_gl.parent = root
-
-    # Subtle Architectural Rim Wash for Inner Kanji Vault Columns (prevents pitch-black crushed corridor walls on Frames 15/18!)
-    ld_vrim = bpy.data.lights.new("VaultColumnRimFill", type='AREA')
-    ld_vrim.shape = 'RECTANGLE'; ld_vrim.size = 16.0; ld_vrim.size_y = 44.0
-    ld_vrim.energy = 460.0; ld_vrim.color = (0.36, 0.42, 0.96); ld_vrim.use_shadow = False
-    lo_vrim = bpy.data.objects.new("VaultColumnRimFill", ld_vrim)
-    lo_vrim.location = (0.0, 220.0, 12.5)
-    lo_vrim.visible_camera = False; lo_vrim.visible_glossy = True
-    link_obj(lo_vrim, col); lo_vrim.parent = root
 
     # 3. FULL 360-DEGREE Cobalt Bokeh Sanctuary Colonnade (Center (0, 274, 0), Radius 17.5m, 14 monolith pillars!)
     # Open South entry gap around 180 deg (-Y toward Kanji Vault) so camera glides seamlessly in,
@@ -708,19 +555,8 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         in_off = rot_p @ Vector((-math.copysign(0.60, th_deg), -0.68, 0.0))
         r_t = bmesh.ops.create_cube(bm_trim, size=1.0)
         for v in r_t["verts"]:
-            # Thickened 1.7x (0.095m) neon pillar edge strips -> ZERO 720p dotted aliasing on Frame 23!
-            v.co = Vector((v.co.x * 0.095 + in_off.x, v.co.y * 0.095 + in_off.y, v.co.z * (h_p - 0.6) + cz_p))
-        # Subtle glossy floor reflection bounce point light near pillar base so obsidian Sanctuary floor catches neon streaks with RT=OFF!
-        if i_p % 2 == 0:
-            lp_g = bpy.data.lights.new(f"SancPillarFloorGloss_{i_p}", type='POINT')
-            lp_g.energy = 140.0; lp_g.shadow_soft_size = 1.6; lp_g.use_shadow = False
-            lp_g.color = (0.96, 0.14, 0.56) if (i_p % 3 == 0) else (0.36, 0.58, 1.00)
-            op_g = bpy.data.objects.new(f"SancPillarFloorGloss_{i_p}", lp_g)
-            op_g.location = (in_off.x * 0.92, cy_a + (in_off.y - cy_a) * 0.92, -1.05)
-            op_g.visible_camera = False; op_g.visible_diffuse = False; op_g.visible_glossy = True
-            link_obj(op_g, col); op_g.parent = root
+            v.co = Vector((v.co.x * 0.055 + in_off.x, v.co.y * 0.055 + in_off.y, v.co.z * (h_p - 0.6) + cz_p))
 
-    sanc_pillars_objs = []
     for nm, bmx, mt in [
         ("SancColonnadeGlass", bm_sc_gl, mat_pillar_gl),
         ("SancColonnadeSteel", bm_sc_st, mat_steel),
@@ -731,22 +567,21 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free()
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = root
-        sanc_pillars_objs.append(o)
 
     # Full 360-deg Atmospheric Bokeh Motes strictly outside R = 19..34m (zero clutter behind lyrics!)
     mat_bk_blue = make_pbr_mat("SancBokehBlue", (0.29, 0.42, 0.88, 1.0), 0.0, 0.2, 0.0, emission=(0.29, 0.42, 0.88, 1.0), emission_str=5.0)
     mat_bk_mag  = make_pbr_mat("SancBokehMag",  (0.96, 0.10, 0.60, 1.0), 0.0, 0.2, 0.0, emission=(0.96, 0.10, 0.60, 1.0), emission_str=5.4)
     bm_bb, bm_bm = bmesh.new(), bmesh.new()
-    for mi in range(64):
+    for mi in range(72):
         ang = rng.uniform(-math.pi, math.pi)
-        # Keep Vault corridor entrance & far-left silhouette edge clean
-        if abs(ang) > 2.55:
-            ang *= 0.60
-        dist = rng.uniform(21.0, 34.0)
+        # Keep Vault corridor entrance clean
+        if abs(ang) > 2.65:
+            ang *= 0.65
+        dist = rng.uniform(19.0, 34.0)
         mx = math.sin(ang) * dist
         my = cy_sanc + math.cos(ang) * dist
-        mz = rng.uniform(0.6, 11.5)
-        rad = rng.uniform(0.07, 0.15)
+        mz = rng.uniform(-0.6, 13.0)
+        rad = rng.uniform(0.06, 0.16)
         bmx = bm_bm if (mi % 3 == 0) else bm_bb
         bmesh.ops.create_icosphere(bmx, subdivisions=2, radius=rad, matrix=Matrix.Translation((mx, my, mz)))
     for nm, bmx, mt in (("SancBokehMotBlue", bm_bb, mat_bk_blue), ("SancBokehMotMag", bm_bm, mat_bk_mag)):
@@ -812,86 +647,30 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
             lp[uv_bd].uv = ((lp.vert.co.x / 7.50) * 0.5 + 0.5, (lp.vert.co.y / 7.50) * 0.5 + 0.5)
     m_bd = bpy.data.meshes.new("SancWaterBedM"); bm_bd.to_mesh(m_bd); bm_bd.free()
     o_bd = bpy.data.objects.new("SancWaterBed", m_bd)
-    o_bd.location = (0.0, cy_sanc, -2.28)
+    o_bd.location = (0.0, cy_sanc, -2.196)
     o_bd.data.materials.append(mat_bed)
-    o_bd.hide_render = True  # Keep hidden beneath opaque mirror water -> ZERO submerged purple polygon clipping on Frame 25!
     link_obj(o_bd, col); o_bd.parent = root
 
-    # Physically-Shaded Dimensional Liquid Ripple Shader (Normal-slope meniscus gradient + directional liquid gloss + Selective RT reflections -> ZERO flat matte salmon rings on Frame 26!)
+    # REAL Physical Cycles Refractive Liquid Water Surface (IOR 1.333, animated 3D concentric wave vertices!)
     mat_water = bpy.data.materials.new("SancRealLiquidWater")
     mat_water.use_nodes = True
     wnt = mat_water.node_tree; wnt.nodes.clear()
     w_out  = wnt.nodes.new("ShaderNodeOutputMaterial")
     w_bsdf = wnt.nodes.new("ShaderNodeBsdfPrincipled")
-    w_bsdf.inputs["Base Color"].default_value = (0.006, 0.018, 0.075, 1.0)
-    w_bsdf.inputs["Metallic"].default_value = 0.22
-    w_bsdf.inputs["Roughness"].default_value = 0.032
+    w_bsdf.inputs["Base Color"].default_value = (0.04, 0.14, 0.38, 1.0)
+    w_bsdf.inputs["Metallic"].default_value = 0.0
+    w_bsdf.inputs["Roughness"].default_value = 0.014
     w_bsdf.inputs["IOR"].default_value = 1.333
-    w_bsdf.inputs["Transmission Weight"].default_value = 0.0
-    w_bsdf.inputs["Coat Weight"].default_value = 1.0
-    w_bsdf.inputs["Coat Roughness"].default_value = 0.015
-    w_bsdf.inputs["Specular IOR Level"].default_value = 0.85
-
-    # Drive dimensional wave-crest magenta-rose meniscus + asymmetric directional liquid sheen from true 3D wave surface Normal!
-    w_geo  = wnt.nodes.new("ShaderNodeNewGeometry")
-    w_nsep = wnt.nodes.new("ShaderNodeSeparateXYZ")
-    wnt.links.new(w_geo.outputs["Normal"], w_nsep.inputs["Vector"])
-    # Wave slope magnitude (1.0 - Normal.Z): 0 on flat water troughs, rises smoothly on curved wave crests!
-    w_slp  = wnt.nodes.new("ShaderNodeMath"); w_slp.operation = 'SUBTRACT'; w_slp.inputs[0].default_value = 1.0
-    wnt.links.new(w_nsep.outputs["Z"], w_slp.inputs[1])
-    w_slpr = wnt.nodes.new("ShaderNodeMapRange"); w_slpr.clamp = True; w_slpr.interpolation_type = 'SMOOTHSTEP'
-    w_slpr.inputs["From Min"].default_value = 0.002; w_slpr.inputs["From Max"].default_value = 0.055
-    w_slpr.inputs["To Min"].default_value   = 0.00;  w_slpr.inputs["To Max"].default_value   = 1.00
-    wnt.links.new(w_slp.outputs["Value"], w_slpr.inputs["Value"])
-
-    # Directional rim shimmer along (-0.55, +0.83) so every ripple ring has a bright backlit crest & deep indigo shadow side (TRUE 3D liquid volume, ZERO flat 2D circles!)
-    w_dot = wnt.nodes.new("ShaderNodeVectorMath"); w_dot.operation = 'DOT_PRODUCT'
-    w_dot.inputs[1].default_value = (-0.55, 0.83, 0.0)
-    wnt.links.new(w_geo.outputs["Normal"], w_dot.inputs[0])
-    w_dir = wnt.nodes.new("ShaderNodeMapRange"); w_dir.clamp = True; w_dir.interpolation_type = 'SMOOTHSTEP'
-    w_dir.inputs["From Min"].default_value = -0.26; w_dir.inputs["From Max"].default_value = 0.26
-    w_dir.inputs["To Min"].default_value   = 0.14;  w_dir.inputs["To Max"].default_value   = 1.00
-    wnt.links.new(w_dot.outputs["Value"], w_dir.inputs["Value"])
-
-    # Radial envelope fading smoothly outward across pool basin
-    w_tc  = wnt.nodes.new("ShaderNodeTexCoord")
-    w_len = wnt.nodes.new("ShaderNodeVectorMath"); w_len.operation = 'LENGTH'
-    w_rf  = wnt.nodes.new("ShaderNodeMapRange"); w_rf.clamp = True; w_rf.interpolation_type = 'SMOOTHSTEP'
-    w_rf.inputs["From Min"].default_value = 0.15; w_rf.inputs["From Max"].default_value = 5.4
-    w_rf.inputs["To Min"].default_value   = 1.00; w_rf.inputs["To Max"].default_value   = 0.08
-    wnt.links.new(w_tc.outputs["Object"], w_len.inputs[0])
-    wnt.links.new(w_len.outputs["Value"], w_rf.inputs["Value"])
-
-    w_m1 = wnt.nodes.new("ShaderNodeMath"); w_m1.operation = 'MULTIPLY'
-    w_m2 = wnt.nodes.new("ShaderNodeMath"); w_m2.operation = 'MULTIPLY'
-    wnt.links.new(w_slpr.outputs["Result"], w_m1.inputs[0])
-    wnt.links.new(w_dir.outputs["Result"],  w_m1.inputs[1])
-    wnt.links.new(w_m1.outputs["Value"],    w_m2.inputs[0])
-    wnt.links.new(w_rf.outputs["Result"],   w_m2.inputs[1])
-
-    # Rich 4-stop glossy liquid color ramp: deep midnight trough -> velvet violet-rose slope -> luminous sakura-magenta crest -> crisp pearl glint!
-    w_rmp = wnt.nodes.new("ShaderNodeValToRGB"); w_rmp.color_ramp.interpolation = 'EASE'
-    w_rmp.color_ramp.elements[0].position = 0.00; w_rmp.color_ramp.elements[0].color = (0.008, 0.022, 0.095, 1.0)
-    we1 = w_rmp.color_ramp.elements.new(0.24);    we1.color = (0.28, 0.04, 0.24, 1.0)
-    we2 = w_rmp.color_ramp.elements.new(0.58);    we2.color = (0.94, 0.12, 0.46, 1.0)
-    w_rmp.color_ramp.elements[-1].position = 0.94; w_rmp.color_ramp.elements[-1].color = (1.00, 0.66, 0.86, 1.0)
-    wnt.links.new(w_m2.outputs["Value"], w_rmp.inputs["Fac"])
-    wnt.links.new(w_rmp.outputs["Color"], w_bsdf.inputs["Emission Color"])
-
-    w_es = wnt.nodes.new("ShaderNodeMapRange"); w_es.clamp = True
-    w_es.inputs["From Min"].default_value = 0.0;  w_es.inputs["From Max"].default_value = 1.0
-    w_es.inputs["To Min"].default_value   = 0.14; w_es.inputs["To Max"].default_value   = 1.25
-    wnt.links.new(w_m2.outputs["Value"], w_es.inputs["Value"])
-    wnt.links.new(w_es.outputs["Result"], w_bsdf.inputs["Emission Strength"])
+    w_bsdf.inputs["Transmission Weight"].default_value = 0.86
+    w_bsdf.inputs["Coat Weight"].default_value = 0.92
+    w_bsdf.inputs["Coat Roughness"].default_value = 0.010
+    w_bsdf.inputs["Specular IOR Level"].default_value = 0.58
     wnt.links.new(w_bsdf.outputs["BSDF"], w_out.inputs["Surface"])
 
     m_wt, wt_polar = _build_polar_water_mesh("SancRealWaterM", radius=7.50, n_ang=96, n_rad=56)
     o_wt = bpy.data.objects.new("SancWaterBasin", m_wt)
     o_wt.location = (0.0, cy_sanc, -2.14)  # elevated 6cm above obsidian curb base so 3D waves sit inside basin!
     o_wt.data.materials.append(mat_water)
-    # Subdivision Surface level 2 -> silky smooth circular Worthington ripples (ZERO faceted straight segments on Frame 26!)
-    sub_wt = o_wt.modifiers.new("SmoothWaterRipples", 'SUBSURF')
-    sub_wt.levels = 2; sub_wt.render_levels = 2
     link_obj(o_wt, col); o_wt.parent = root
 
     # Beveled obsidian stone basin curb ring (R=7.44..7.90m, Z=-2.20..-2.01m -> cradles the water pool cleanly!)
@@ -1053,26 +832,8 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         og.visible_glossy = True; og.visible_camera = False; og.visible_transmission = False
         link_obj(og, col); og.parent = fluid_root
 
-    # 5. Circle Match-Cut Overhead Pink-Magenta Soft Point Accent (visible_glossy=False -> ZERO giant flat pink sphere slabs at 10-11 o'clock on Frame 26!)
-    ld_mring = bpy.data.lights.new("FluidMagentaHaloRingL", type='POINT')
-    ld_mring.shadow_soft_size = 0.65
-    ld_mring.energy = 0.0; ld_mring.color = (1.00, 0.14, 0.46)
-    ld_mring.use_shadow = False
-    lo_mring = bpy.data.objects.new("FluidMagentaHaloRingL", ld_mring)
-    lo_mring.location = (-1.4, 2.2, 4.8)
-    lo_mring.visible_glossy = False; lo_mring.visible_camera = False; lo_mring.visible_transmission = True
-    link_obj(lo_mring, col); lo_mring.parent = fluid_root
-
-    sanc_emissive_mats = [
-        (mat_crim_cove, 1.85), (mat_ice_trim, 1.45),
-        (mat_br_cyan, 2.85), (mat_br_mag, 2.65),
-        (mat_bk_blue, 5.0), (mat_bk_mag, 5.4),
-    ]
-
     return {
         "root": root,
-        "bridge_horizon_obj": o_bhor,
-        "bridge_horizon_al": bhor_al,
         "fluid_root": fluid_root,
         "water_obj": o_wt,
         "water_polar": wt_polar,
@@ -1092,9 +853,6 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         "caustic_obj": lo_caust,
         "spec_light": ld_spec,
         "rim2_light": ld_rim2,
-        "magenta_ring_light": ld_mring,
-        "sanc_pillars_objs": sanc_pillars_objs,
-        "emissive_mats": sanc_emissive_mats,
     }
 
 
@@ -1155,16 +913,16 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
             # Physical damped concentric gravity-capillary wave train
             front_win = 1.0 - smootherstep((r - r_front) / 0.65)
             back_win = smootherstep((r - 0.18) / 0.42)
-            # Pure symmetric concentric circular ripples for Circle Match-Cut at dt>=0.48 -> ZERO eccentric split rings or dark crescent slits on Frame 26!
-            jit_fade = 1.0 - smootherstep((dt - 0.30) / 0.18)
-            phase_jit = jit_fade * (0.024 * math.sin(5.0 * ang + 0.8) + 0.014 * math.cos(8.0 * ang - 1.1))
+            # Organic slight azimuthal variation so waves feel genuinely fluid, not sterile CAD rings!
+            phase_jit = 0.20 * math.sin(5.0 * ang + 0.8) + 0.12 * math.cos(8.0 * ang - 1.1)
             k_wave = (
-                0.088 * math.sin(5.6 * r - 16.0 * dt + phase_jit)
-                + 0.018 * jit_fade * math.sin(10.8 * r - 25.0 * dt)
+                0.155 * math.sin(6.4 * r - 17.5 * dt + phase_jit)
+                + 0.052 * math.sin(11.8 * r - 27.0 * dt - 0.6 * phase_jit)
+                + 0.022 * math.cos(17.5 * r - 35.0 * dt)
             )
-            z_rip = wave_env * front_win * back_win * math.exp(-0.32 * r) * k_wave
-            # Ambient micro-shimmer outside wavefront (smooth symmetric fade during nadir lock)
-            z_amb = jit_fade * 0.006 * math.sin(2.2 * r - 2.6 * t + ang)
+            z_rip = wave_env * front_win * back_win * math.exp(-0.34 * r) * k_wave
+            # Ambient micro-shimmer outside wavefront
+            z_amb = 0.007 * math.sin(2.2 * r - 2.6 * t + ang)
             verts_wt[idx].co.z = edge_fade * (z_cav + z_rip + z_amb)
     me_wt.update()
 
@@ -1271,10 +1029,10 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
                     thk = half_thk_wall * (1.0 + 0.35 * ((1.0 - u) ** 2))
                     r_p = max(0.12, r_mid - thk)
                 else:
-                    # Smooth bottom submerged U-seal tucked safely beneath opaque water surface (ZERO clipping sub-polygons!)
+                    # Smooth bottom submerged U-seal connecting inner base to outer base
                     u_b = (ip - 29) / 3.0
-                    r_p = lerp(max(0.12, r_base - half_thk_wall * 1.15), r_base + 0.14 + half_thk_wall * 1.25, u_b)
-                    z_p = -0.05
+                    r_p = lerp(max(0.12, r_base - half_thk_wall * 1.35), r_base + 0.24 + half_thk_wall * 1.55, u_b)
+                    z_p = -0.10
                 v_c[ip * cr_nang + ia].co = Vector((r_p * ca, r_p * sa, z_p))
         me_c.update()
 

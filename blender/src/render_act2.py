@@ -14,15 +14,11 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from world import (
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
-    clamp_roll_rad, eval_keyed_spline, orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat,
+    eval_keyed_spline, orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat,
     build_architectural_billboard, build_hyperreal_dawn_rooftop,
     build_sculpted_3d_phrase, animate_sculpted_phrase,
     build_mv_butterflies, animate_mv_butterflies,
-    bake_audio_bass_driver, get_phrase_world_bbox, compute_dynamic_fstop,
-    setup_cinema_camera_fcurves, attach_focus_anchor, build_subtitle_2d_compositor,
-    build_popart_2d_beat_card,
-    configure_render_engine, swap_image_node_file, purge_unused_images, enforce_eevee_no_dither,
-    is_valid_png_file,
+    configure_cycles_colab, apply_glare_safe, is_valid_png_file, swap_image_node_file, purge_unused_images,
 )
 from act2_world import (
     clamp_billboard_struts_radial,
@@ -32,30 +28,24 @@ from act2_world import (
 )
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-MODE = "stills"   # stills | seq | probe | qa
-ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT) | cycles
-PRESET = "final"  # draft | preview | final
+MODE = "stills"   # probe | stills | hero | seq
+ENGINE = "cycles"
 QUALITY = "colab_final"  # colab_preview | colab_final | draft | preview | final
 FPS = None
 RES_OVERRIDE = None
 SAMPLES_OVERRIDE = None
 SEQ_FPS = None
 FRAME_START = None
-FRAME_END   = None
+FRAME_END = None
 OUT_DIR_OVERRIDE = None
 SKIP_EXISTING = True
 ONLY_SET = None
-QA_TIMES = []
-QA_OUT   = ""
 
 for i, a in enumerate(argv):
     if a == "--mode" and i + 1 < len(argv): MODE = argv[i + 1]
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
-    elif a == "--preset" and i + 1 < len(argv):
-        PRESET = argv[i + 1]
-        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
-            QUALITY = PRESET
     elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
+    elif a == "--preset" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
     elif a == "--seq-fps" and i + 1 < len(argv): SEQ_FPS = int(argv[i + 1])
     elif a == "--res" and i + 1 < len(argv):
@@ -68,31 +58,23 @@ for i, a in enumerate(argv):
     elif a in ("--overwrite", "--no-skip-existing"): SKIP_EXISTING = False
     elif a == "--only" and i + 1 < len(argv):
         ONLY_SET = set(x.strip() for x in argv[i + 1].split(",") if x.strip())
-    elif a == "--qa-times" and i + 1 < len(argv):
-        QA_TIMES = [float(x.strip()) for x in argv[i + 1].split(",") if x.strip()]
-    elif a == "--qa-out" and i + 1 < len(argv):
-        QA_OUT = argv[i + 1]
+
 if FPS is None:
     FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY == "colab_preview" else 24)
 if SEQ_FPS is None:
-    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 8
+    SEQ_FPS = FPS
 
 BLENDER_DIR  = SCRIPT_DIR.parent
 PROJ         = BLENDER_DIR.parent
 ASSETS_D     = str(BLENDER_DIR / "assets")
 TEX_DIR      = str(BLENDER_DIR / "assets" / "textures")
-SUB_DIR      = str(BLENDER_DIR / "assets" / "textures" / "subtitles_2d")
 CC0_DIR      = str(BLENDER_DIR / "assets" / "cc0")
 FONT_DIR     = str(BLENDER_DIR / "assets" / "fonts")
 MV_CLIPS_DIR = str(BLENDER_DIR / "assets" / "textures" / "mv_clips")
-WAV_PATH     = str(PROJ / "audio" / "audio_v3.wav")
-RENDERS_DIR  = str(PROJ / "renders")
-HERO_DIR     = str(PROJ / "renders" / "act2" / "hero")
-SEQ_DIR      = str(PROJ / "renders" / "act2" / "sequence")
-COMBINED_DIR = str(PROJ / "renders" / "combined")
-FINAL_DIR    = str(PROJ / "renders" / "final")
-for _d in (HERO_DIR, SEQ_DIR, COMBINED_DIR, FINAL_DIR):
-    os.makedirs(_d, exist_ok=True)
+HERO_DIR     = str(Path(OUT_DIR_OVERRIDE).resolve()) if (OUT_DIR_OVERRIDE and MODE in ("stills", "hero")) else str(PROJ / "renders" / "act2" / "hero")
+SEQ_DIR      = str(Path(OUT_DIR_OVERRIDE).resolve()) if (OUT_DIR_OVERRIDE and MODE == "seq") else str(PROJ / "renders" / "act2" / "sequence")
+os.makedirs(HERO_DIR, exist_ok=True)
+os.makedirs(SEQ_DIR, exist_ok=True)
 
 CLIP_COUNTS = {
     nm: len([x for x in os.listdir(os.path.join(MV_CLIPS_DIR, nm)) if x.endswith(".jpg")])
@@ -102,34 +84,37 @@ CLIP_COUNTS = {
 
 ACT2_START = 22.20
 ACT2_END   = 40.20
-TOTAL_FRAMES = int(round((ACT2_END - ACT2_START) * FPS))  # 432 frames at 24fps
+TOTAL_FRAMES = int(round((ACT2_END - ACT2_START) * FPS))  # 432@24fps | 540@30fps | 1080@60fps
 
 # ---------------------------------------------------------------------------
-# HARDWARE-TUNED RENDER ENGINE (BLENDER_EEVEE_NEXT default on Intel Iris Xe | RAM-safe Cycles CPU)
+# HYPER-REALISTIC CYCLES PATH TRACING (COLAB T4 GPU + FULL FLUID REFRACTION BOUNCES!)
 # ---------------------------------------------------------------------------
 scene = bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
-RCFG = configure_render_engine(
-    scene, engine=ENGINE, preset=PRESET, quality=QUALITY,
-    res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE, fps=FPS
+RCFG = configure_cycles_colab(
+    scene, quality=QUALITY, fps=FPS, res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE,
+    max_bounces=8, diffuse_bounces=2, glossy_bounces=4, transmission_bounces=8,
+    transparent_max_bounces=6, volume_bounces=2, sample_clamp_indirect=9.0, shutter_default=0.34,
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
 SAMPLES = RCFG["samples"]
-ALLOW_MOTION_BLUR = RCFG["allow_motion_blur"]
+ALLOW_MB = RCFG["allow_motion_blur"]
+
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = 0.15
 
-ACT2_SUB_KEYS = [
-    "L03b2", "L04a", "L04b", "L05a", "L05b", "L06a", "L06b",
-    "L07a", "L07b", "L08a", "L08b", "L09a", "L09b", "L09c", "L10a", "L10b",
-]
-comp = build_subtitle_2d_compositor(
-    scene, SUB_DIR, ACT2_SUB_KEYS,
-    glare_threshold=1.55, glare_size=7, glare_mix=-0.56, enable_light_wrap=False
-)
+scene.use_nodes = True
+cnt = scene.node_tree
+cnt.nodes.clear()
+c_rl = cnt.nodes.new("CompositorNodeRLayers")
+c_gl = cnt.nodes.new("CompositorNodeGlare")
+apply_glare_safe(c_gl, threshold=1.55, size=7, mix=-0.56)
+c_out = cnt.nodes.new("CompositorNodeComposite")
+cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
+cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
 
 col = scene.collection
 
@@ -269,15 +254,13 @@ L_WORLD_MOON.visible_glossy = False
 link_obj(L_WORLD_MOON, col)
 
 # ---------------------------------------------------------------------------
-# STANDARDIZED 2-FONT EDITORIAL SYSTEM (1 Bold Editorial Serif + 1 Bold Geometric Sans-Serif!)
+# EDITORIAL DISPLAY FONTS (100% MANIFOLD-CLEAN, PROVEN IN ACT I V14D)
 # ---------------------------------------------------------------------------
-FONT_SERIF = bpy.data.fonts.load(os.path.join(FONT_DIR, "ShipporiMincho-ExtraBold.ttf"))
-FONT_SANS  = bpy.data.fonts.load(os.path.join(FONT_DIR, "PlusJakartaSans-ExtraBold.ttf"))
-FONT_MINCHO_EB   = FONT_SERIF
-FONT_CORMORANT_B = FONT_SERIF
-FONT_GOTHIC_BK   = FONT_SANS
-FONT_JAKARTA_EB  = FONT_SANS
-FONT_SF_HEAVY    = FONT_SANS
+FONT_MINCHO_EB   = bpy.data.fonts.load(os.path.join(FONT_DIR, "ShipporiMincho-ExtraBold.ttf"))
+FONT_GOTHIC_BK   = bpy.data.fonts.load(os.path.join(FONT_DIR, "ZenKakuGothicNew-Black.ttf"))
+FONT_JAKARTA_EB  = bpy.data.fonts.load(os.path.join(FONT_DIR, "PlusJakartaSans-ExtraBold.ttf"))
+FONT_CORMORANT_B = bpy.data.fonts.load(os.path.join(FONT_DIR, "CormorantGaramond-Bold.ttf"))
+FONT_SF_HEAVY    = bpy.data.fonts.load(os.path.join(FONT_DIR, "SF-Pro-Display-Heavy.otf"))
 
 # ---------------------------------------------------------------------------
 # BUILD ALL ACT II V3 ENVIRONMENTS & PERMANENT ARCHITECTURAL MV BILLBOARDS
@@ -317,49 +300,51 @@ def _build_roof_tower(grp_name, bb_name, bldg_name, clip_dir, loc, bldg_loc, rot
 
 bb_roof_left = _build_roof_tower(
     "Act2RoofLeftGrp", "Act2RoofTowerL", "Act2RoofBldgL", "act2_1",
-    (-16.50, 138.0, 3.60), (-17.00, 139.6, -7.80), 20.0, (1.0, 0.56, 0.48)
+    (-10.80, 124.5, 2.75), (-11.15, 125.9, -8.35), 26.0, (1.0, 0.70, 0.78)
 )
 bb_roof_right = _build_roof_tower(
     "Act2RoofRightGrp", "Act2RoofTowerR", "Act2RoofBldgR", "act2_1",
-    (26.50, 136.5, 4.60), (27.30, 138.0, -7.40), -28.0, (1.0, 0.58, 0.52)
+    (21.50, 123.5, 3.85), (22.20, 124.7, -7.85), -34.0, (1.0, 0.74, 0.78)
 )
 
-# Cleaned Dawn Rooftop Butterflies (lowered top butterfly height + banked angles -> ZERO top-edge clip on Frame 14 & ZERO edge-on line!)
+# EXACT MATCH to Act I render.py 6 Dawn Rooftop Butterflies (t_ref=17.72 -> ZERO butterfly teleport at Act I->II seam!)
 roof_butterflies = build_mv_butterflies(col, sky_root, [
-    {"pos": (-5.2, 101.8, 2.8), "scale": 0.24, "yaw":  34, "pitch": 32, "phase": 0.4, "freq": 3.4, "drift": ( 0.14, 0.18, 0.14)},
-    {"pos": ( 4.8, 101.2, 2.3), "scale": 0.28, "yaw": -30, "pitch": 28, "phase": 1.7, "freq": 3.9, "drift": (-0.10, 0.16, 0.14)},
-    {"pos": (-6.4, 107.6, 4.4), "scale": 0.28, "yaw":  32, "pitch": 32, "phase": 2.9, "freq": 3.6, "drift": ( 0.12, 0.20, 0.14)},
-    {"pos": ( 7.2, 107.6, 4.1), "scale": 0.34, "yaw": -26, "pitch": 30, "phase": 4.0, "freq": 4.1, "drift": (-0.08, 0.15, 0.14)},
-    {"pos": ( 0.4, 111.5, 4.7), "scale": 0.34, "yaw":  28, "pitch": 32, "phase": 5.2, "freq": 3.5, "drift": ( 0.10, 0.18, 0.14)},
-    {"pos": ( 6.4, 112.8, 5.1), "scale": 0.34, "yaw": -26, "pitch": 30, "phase": 0.9, "freq": 3.8, "drift": (-0.08, 0.16, 0.14)},
+    {"pos": (-5.2, 101.8, 2.9), "scale": 0.20, "yaw":  24, "pitch": 22, "phase": 0.4, "freq": 3.4, "drift": ( 0.14, 0.18, 0.22)},
+    {"pos": ( 4.8, 101.2, 2.4), "scale": 0.26, "yaw": -28, "pitch": 20, "phase": 1.7, "freq": 3.9, "drift": (-0.10, 0.16, 0.20)},
+    {"pos": (-6.4, 107.6, 5.4), "scale": 0.25, "yaw":  18, "pitch": 25, "phase": 2.9, "freq": 3.6, "drift": ( 0.12, 0.20, 0.24)},
+    {"pos": ( 7.2, 107.6, 4.5), "scale": 0.34, "yaw": -20, "pitch": 22, "phase": 4.0, "freq": 4.1, "drift": (-0.08, 0.15, 0.24)},
+    {"pos": ( 0.4, 111.5, 6.2), "scale": 0.38, "yaw":  22, "pitch": 26, "phase": 5.2, "freq": 3.5, "drift": ( 0.10, 0.22, 0.28)},
+    {"pos": ( 6.4, 112.8, 7.6), "scale": 0.36, "yaw": -16, "pitch": 24, "phase": 0.9, "freq": 3.8, "drift": (-0.08, 0.20, 0.26)},
 ], prefix="MVBflyRoof")
 
-# B. Zone 4 Widened 58m-Diameter Calendar Rotunda (Center (0, 165), Radius 29.0m -> flush with Kanji Portal at Y=194m!)
-# Outer perimeter LED billboards sit far back in shallow-DoF bokeh behind sharp foreground 3D lyrics!
-ROT_CY = 165.0
-ROT_R  = 29.0
+# B. Zone 4 Expansive 44m-Diameter Calendar Rotunda (Center (0, 170), Radius 22.0m) + 3 Compass-Mounted MV Bays
+ROT_CY = 170.0
+ROT_R  = 22.0
 rot_info = build_calendar_rotunda(col, CC0_DIR, TEX_DIR, cy_center=ROT_CY, radius=ROT_R)
 cal_root = rot_info["root"]
 bay_centers = rot_info["bay_centers"]
 
-def _mount_rotunda_billboard(name, bay_idx, clip_dir, spill_col, z_h=2.75):
+def _mount_rotunda_billboard(name, bay_idx, clip_dir, spill_col, z_h=2.55):
     am, rad_v, _, _ = bay_centers[bay_idx]
+    # Position billboard cleanly 1.35m inward from circular wall facing inward toward rotunda center!
+    # Default architectural billboard face normal points along -Y (when rot_z = 0).
+    # For face normal to point INWARD (-rad_v = (-sin(am), -cos(am))), we need rot_z = -am!
     pos_b = Vector((0.0, ROT_CY, z_h)) + rad_v * (ROT_R - 1.38)
     bb = build_architectural_billboard(
-        name, col, w=6.40, h=3.60,
+        name, col, w=5.80, h=3.26,
         image_path=os.path.join(MV_CLIPS_DIR, clip_dir, "f_0001.jpg"),
-        truss_style='facade_bracket', emission_strength=0.88,
-        spill_color=spill_col, spill_energy=155.0, parent=cal_root
+        truss_style='facade_bracket', emission_strength=0.94,
+        spill_color=spill_col, spill_energy=175.0, parent=cal_root
     )
     bb["root"].location = pos_b
     bb["root"].rotation_euler = (0.0, 0.0, -am)
     clamp_billboard_struts_radial(bb, 0.0, ROT_CY, r_limit=ROT_R - 0.18)
     return bb
 
-# Bay 11 (-101.25 deg West-SW), Bay 3 (+78.75 deg East-NE), Bay 14 (-33.75 deg North-NW) on distant R=29m perimeter!
-bb_rot_W  = _mount_rotunda_billboard("BBRotWest", 11, "act2_2", (0.34, 0.46, 1.0), z_h=2.75)
-bb_rot_E  = _mount_rotunda_billboard("BBRotEast",  3, "act2_3", (0.76, 0.24, 0.72), z_h=2.75)
-bb_rot_NW = _mount_rotunda_billboard("BBRotNW",   14, "act2_4", (0.78, 0.22, 0.64), z_h=2.85)
+# Bay 11 (-101.25 deg West-SW), Bay 3 (+78.75 deg East-NE), Bay 14 (-33.75 deg North-NW -> 67.5 deg clear of Bay 11!)
+bb_rot_W  = _mount_rotunda_billboard("BBRotWest", 11, "act2_2", (0.30, 0.62, 1.0), z_h=2.55)
+bb_rot_E  = _mount_rotunda_billboard("BBRotEast",  3, "act2_3", (0.94, 0.26, 0.56), z_h=2.55)
+bb_rot_NW = _mount_rotunda_billboard("BBRotNW",   14, "act2_4", (0.96, 0.20, 0.48), z_h=2.65)
 
 # C. Zone 5 Widened Crimson Kanji Cathedral (Y=194..248) + Cobalt Sanctuary & REAL 3D Fluid Engine (Center 0, 274)
 SANC_CY = 274.0
@@ -369,26 +354,28 @@ vault_root = vault_info["root"]
 bb_sanc_grp = bpy.data.objects.new("BBSancGroup", None)
 link_obj(bb_sanc_grp, col); bb_sanc_grp.parent = vault_root
 bb_sanc_R = build_architectural_billboard(
-    "BBAct2SancR", col, w=6.20, h=3.48,
+    "BBAct2SancR", col, w=5.80, h=3.26,
     image_path=os.path.join(MV_CLIPS_DIR, "act2_5", "f_0001.jpg"),
-    truss_style='rooftop_tower', leg_height=2.6, emission_strength=0.88,
-    spill_color=(0.45, 0.56, 1.0), spill_energy=135.0, parent=bb_sanc_grp
+    truss_style='rooftop_tower', leg_height=2.4, emission_strength=0.92,
+    spill_color=(0.45, 0.68, 1.0), spill_energy=155.0, parent=bb_sanc_grp
 )
-bb_sanc_R["root"].location = (15.20, 276.5, 3.85)
-bb_sanc_R["root"].rotation_euler = (0.0, 0.0, math.radians(-54.0))
+bb_sanc_R["root"].location = (11.80, 267.5, 3.15)
+bb_sanc_R["root"].rotation_euler = (0.0, 0.0, math.radians(-58.0))
 bm_sp = bmesh.new(); bmesh.ops.create_cube(bm_sp, size=1.0)
-for v in bm_sp.verts: v.co.x *= 6.2; v.co.y *= 2.5; v.co.z *= 1.30
+for v in bm_sp.verts: v.co.x *= 5.8; v.co.y *= 2.4; v.co.z *= 1.24
 m_sp = bpy.data.meshes.new("BBSancPodiumM"); bm_sp.to_mesh(m_sp); bm_sp.free()
 o_sp = bpy.data.objects.new("BBSancPodium", m_sp)
-o_sp.location = (15.70, 276.9, -1.55)
-o_sp.rotation_euler = (0.0, 0.0, math.radians(-54.0))
-o_sp.data.materials.append(make_pbr_mat("BBSancPodiumMat", (0.018, 0.024, 0.088, 1.0), metallic=0.35, roughness=0.42, coat=0.45))
+o_sp.location = (12.25, 267.8, -1.58)
+o_sp.rotation_euler = (0.0, 0.0, math.radians(-58.0))
+o_sp.data.materials.append(make_pbr_mat("BBSancPodiumMat", (0.016, 0.032, 0.088, 1.0), metallic=0.35, roughness=0.42, coat=0.45))
 link_obj(o_sp, col); o_sp.parent = bb_sanc_grp
 
-# Cleanly scaled Sanctuary butterflies in open upper sky ONLY (removed distant speck butterflies causing stray cyan dots on Frames 23-24!)
 sanc_butterflies = build_mv_butterflies(col, vault_root, [
-    {"pos": (-4.8, 260.5, 4.9), "scale": 0.42, "yaw":  28, "pitch": 28, "phase": 0.3, "freq": 3.5, "drift": ( 0.06, 0.10, 0.08)},
-    {"pos": ( 5.8, 262.8, 5.4), "scale": 0.40, "yaw": -28, "pitch": 26, "phase": 1.6, "freq": 3.9, "drift": (-0.05, 0.10, 0.08)},
+    {"pos": (-5.8, 259.8, 2.7), "scale": 0.34, "yaw":  24, "pitch": 20, "phase": 0.3, "freq": 3.5, "drift": ( 0.08, 0.14, 0.16)},
+    {"pos": ( 5.8, 261.2, 3.4), "scale": 0.30, "yaw": -28, "pitch": 18, "phase": 1.6, "freq": 3.9, "drift": (-0.06, 0.12, 0.15)},
+    {"pos": (-6.6, 268.2, 3.8), "scale": 0.36, "yaw":  18, "pitch": 22, "phase": 2.8, "freq": 3.4, "drift": ( 0.09, 0.16, 0.18)},
+    {"pos": ( 4.6, 272.6, 3.5), "scale": 0.32, "yaw": -22, "pitch": 24, "phase": 4.1, "freq": 4.0, "drift": (-0.08, 0.14, 0.16)},
+    {"pos": (-4.8, 278.0, 2.8), "scale": 0.38, "yaw":  26, "pitch": 20, "phase": 5.0, "freq": 3.6, "drift": ( 0.08, 0.12, 0.18)},
 ], prefix="Act2BflySanc")
 
 # ---------------------------------------------------------------------------
@@ -436,8 +423,6 @@ veil_quad.location = (0.0, 0.0, -0.35)
 link_obj(veil_quad, col); veil_quad.parent = cam_obj
 mat_veil = bpy.data.materials.new("Act2CamVeilMat")
 mat_veil.use_nodes = True
-if hasattr(mat_veil, "surface_render_method"):
-    mat_veil.surface_render_method = 'BLENDED'
 vnt = mat_veil.node_tree; vnt.nodes.clear()
 v_out = vnt.nodes.new("ShaderNodeOutputMaterial")
 v_em  = vnt.nodes.new("ShaderNodeEmission")
@@ -478,21 +463,21 @@ veil_quad.data.materials.append(mat_veil)
 OFF = -106.10
 def ts(ft): return round(ft + OFF, 2)
 
-# Seam-Bridge Carryover Phrase from Act I (exact p_L03b_2 "you na" in unified Serif Italic!)
+# Seam-Bridge Carryover Phrase from Act I (exact p_L03b_2 "you na" / "jatuh cinta" smoothly finishing its exit dissolve across 22.125..22.44s!)
 p_L03b_2_seam = build_sculpted_3d_phrase(
     "L03b2", typo_col,
     words_data=[{"text": "you na", "start": ts(127.34), "end": ts(128.12)}],
-    font_obj=FONT_SERIF, id_text="jatuh cinta", font_id=FONT_SANS,
-    size=1.08, id_size=0.700, extrude=0.145, bevel=0.0,
+    font_obj=FONT_CORMORANT_B, id_text="jatuh cinta", font_id=FONT_SF_HEAVY,
+    size=1.18, id_size=0.700, extrude=0.145, bevel=0.0,
     front_lit=(0.008, 0.068, 0.190, 1.0), front_dim=(0.018, 0.052, 0.138, 1.0),
     side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.10, side_metallic=0.95,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18
+    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.20
 )
 p_L03b_2_seam["root"].location = (3.55, 109.20, 7.12)
 orient_phrase_to_cam_lock(
     p_L03b_2_seam["root"],
-    Vector((2.75, 100.70, 2.77)), Vector((3.60, 109.20, 7.31)), 0.0,
-    extra_yaw_deg=-5.0, extra_pitch_deg=-2.0
+    Vector((2.75, 100.70, 2.77)), Vector((3.60, 109.20, 7.31)), -360.0,
+    extra_yaw_deg=-6.0, extra_pitch_deg=-2.0
 )
 
 p_L04a = build_sculpted_3d_phrase(
@@ -502,8 +487,8 @@ p_L04a = build_sculpted_3d_phrase(
         {"text": "kao",   "start": ts(128.86), "end": ts(129.36)},
         {"text": "ga",    "start": ts(129.36), "end": ts(129.64)},
     ],
-    font_obj=FONT_SERIF, id_text="Wajah yang", font_id=FONT_SANS,
-    size=0.84, id_size=0.490, extrude=0.132, bevel=0.0,
+    font_obj=FONT_MINCHO_EB, id_text="Wajah yang", font_id=FONT_SF_HEAVY,
+    size=0.86, id_size=0.490, extrude=0.132, bevel=0.0,
     front_lit=(0.012, 0.056, 0.175, 1.0), front_dim=(0.018, 0.044, 0.125, 1.0),
     side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.22, side_metallic=0.88,
     tracking=1.05, id_dark=True, lit_emit_cap=0.03
@@ -513,24 +498,20 @@ for _ce4 in p_L04a["chars"]:
 if "SideMetal_L04a" in bpy.data.materials:
     bpy.data.materials["SideMetal_L04a"].node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.24
 
-# Evenly illuminated Coral-Rose #FF6B8B hue so "da" matches "kirai" brightness identically over purple dusk sky!
 p_L04b = build_sculpted_3d_phrase(
     "L04b", typo_col,
     words_data=[
         {"text": "kirai", "start": ts(129.64), "end": ts(130.38)},
         {"text": "da",    "start": ts(130.38), "end": ts(130.68)},
     ],
-    font_obj=FONT_SERIF, id_text="kubenci seperti itu", font_id=FONT_SANS,
-    size=1.00, id_size=0.560, extrude=0.132, bevel=0.0,
-    front_lit=(1.00, 0.26, 0.40, 1.0), front_dim=(1.00, 0.26, 0.40, 1.0),
-    side_metal_col=(0.24, 0.035, 0.080, 1.0), side_rough=0.24, side_metallic=0.84,
-    tracking=1.08, word_space=1.22, id_dark=False, lit_emit_cap=1.42, italic_shear=0.18
+    font_obj=FONT_CORMORANT_B, id_text="kubenci seperti itu", font_id=FONT_SF_HEAVY,
+    size=1.06, id_size=0.560, extrude=0.138, bevel=0.0,
+    front_lit=(0.86, 0.006, 0.024, 1.0), front_dim=(0.48, 0.004, 0.018, 1.0),
+    side_metal_col=(0.34, 0.040, 0.085, 1.0), side_rough=0.22, side_metallic=0.84,
+    tracking=1.06, id_dark=False, lit_emit_cap=0.45, italic_shear=0.20
 )
-for _ce4b in p_L04b["chars"]:
-    _ce4b["bsdf"].inputs["Coat Roughness"].default_value = 0.42
-    _ce4b["bsdf"].inputs["Roughness"].default_value = 0.50
 if "SideMetal_L04b" in bpy.data.materials:
-    bpy.data.materials["SideMetal_L04b"].node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.28
+    bpy.data.materials["SideMetal_L04b"].node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.22
 
 p_L05a = build_sculpted_3d_phrase(
     "L05a", typo_col,
@@ -539,11 +520,11 @@ p_L05a = build_sculpted_3d_phrase(
         {"text": "itai",     "start": ts(132.42), "end": ts(132.60)},
         {"text": "kedo",     "start": ts(132.60), "end": ts(132.86)},
     ],
-    font_obj=FONT_SERIF, id_text="Ingin kupercaya", font_id=FONT_SANS,
-    size=0.70, id_size=0.500, extrude=0.128, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.94, 0.96, 1.0, 1.0),
+    font_obj=FONT_MINCHO_EB, id_text="Ingin kupercaya", font_id=FONT_SF_HEAVY,
+    size=0.76, id_size=0.500, extrude=0.128, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.86, 0.90, 0.98, 1.0),
     side_metal_col=(0.045, 0.125, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.04, word_space=1.20, lit_emit_cap=1.75
+    tracking=1.02, word_space=0.64, lit_emit_cap=1.35
 )
 
 p_L05b = build_sculpted_3d_phrase(
@@ -552,49 +533,39 @@ p_L05b = build_sculpted_3d_phrase(
         {"text": "shinjirenai", "start": ts(132.86), "end": ts(133.44)},
         {"text": "koto",        "start": ts(133.44), "end": ts(133.72)},
     ],
-    font_obj=FONT_SANS, id_text="namun tak bisa", font_id=FONT_SANS,
-    size=0.62, id_size=0.550, extrude=0.092, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.94, 0.96, 1.0, 1.0),
-    side_metal_col=(0.06, 0.10, 0.30, 1.0), side_rough=0.16, side_metallic=0.90,
-    chrome_front=False, tracking=1.13, word_space=2.10, lit_emit_cap=1.78
+    font_obj=FONT_GOTHIC_BK, id_text="namun tak bisa", font_id=FONT_SF_HEAVY,
+    size=0.76, id_size=0.550, extrude=0.130, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.92, 0.99, 1.0),
+    side_metal_col=(0.055, 0.130, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
+    chrome_front=True, tracking=1.02, word_space=0.64
 )
 
-# Crisp Graphic Unlit Midnight-Indigo Ink Face + pure-white 3D rim over Vivid Sakura-Coral & Cyan Pop-Art card (ZERO welded "tt" or specular wash!)
 p_L06a = build_sculpted_3d_phrase(
     "L06a", typo_col,
     words_data=[
         {"text": "Sonna no",     "start": ts(133.72), "end": ts(134.26)},
         {"text": "dou shitatte", "start": ts(134.26), "end": ts(134.94)},
     ],
-    font_obj=FONT_SANS, id_text="Hal semacam itu", font_id=FONT_SANS,
-    size=0.56, id_size=0.500, extrude=0.088, bevel=0.0,
-    front_lit=(0.008, 0.012, 0.055, 1.0), front_dim=(0.010, 0.014, 0.068, 1.0),
-    side_metal_col=(1.00, 0.99, 1.00, 1.0), side_rough=0.22, side_metallic=0.35,
-    tracking=1.20, word_space=2.10, lit_emit_cap=0.0
+    font_obj=FONT_JAKARTA_EB, id_text="Hal semacam itu", font_id=FONT_SF_HEAVY,
+    size=0.76, id_size=0.500, extrude=0.124, bevel=0.0,
+    front_lit=(1.0, 0.98, 0.99, 1.0), front_dim=(0.88, 0.88, 0.96, 1.0),
+    side_metal_col=(0.24, 0.045, 0.165, 1.0), side_rough=0.15, side_metallic=0.90,
+    tracking=1.01, word_space=0.60, lit_emit_cap=1.35
 )
-for _ce6a in p_L06a["chars"]:
-    _nt6 = _ce6a["bsdf"].id_data
-    _o6 = next(n for n in _nt6.nodes if n.type == 'OUTPUT_MATERIAL')
-    _e6 = _nt6.nodes.new("ShaderNodeEmission"); _e6.inputs["Color"].default_value = (0.006, 0.010, 0.052, 1.0); _e6.inputs["Strength"].default_value = 1.0
-    _nt6.links.new(_e6.outputs["Emission"], _o6.inputs["Surface"])
-if "SideMetal_L06a" in bpy.data.materials:
-    _sm6a = bpy.data.materials["SideMetal_L06a"].node_tree.nodes["Principled BSDF"]
-    _sm6a.inputs["Emission Color"].default_value = (1.0, 0.99, 1.0, 1.0)
-    _sm6a.inputs["Emission Strength"].default_value = 0.55
 
 p_L06b = build_sculpted_3d_phrase(
     "L06b", typo_col,
     words_data=[{"text": "kitto", "start": ts(134.94), "end": ts(135.36)}],
-    font_obj=FONT_SERIF, id_text="pastilah...", font_id=FONT_SANS,
-    size=1.00, id_size=0.520, extrude=0.138, bevel=0.0,
-    front_lit=(1.00, 0.22, 0.36, 1.0), front_dim=(0.92, 0.18, 0.30, 1.0),
-    side_metal_col=(0.30, 0.040, 0.095, 1.0), side_rough=0.22, side_metallic=0.86,
-    tracking=1.06, lit_emit_cap=1.18, italic_shear=0.18
+    font_obj=FONT_CORMORANT_B, id_text="pastilah...", font_id=FONT_SF_HEAVY,
+    size=1.06, id_size=0.520, extrude=0.138, bevel=0.0,
+    front_lit=(0.94, 0.018, 0.055, 1.0), front_dim=(0.56, 0.010, 0.032, 1.0),
+    side_metal_col=(0.44, 0.050, 0.115, 1.0), side_rough=0.24, side_metallic=0.86,
+    tracking=1.07, lit_emit_cap=0.92, italic_shear=0.18
 )
 for _ce6b in p_L06b["chars"]:
-    _ce6b["bsdf"].inputs["Coat Roughness"].default_value = 0.24
+    _ce6b["bsdf"].inputs["Coat Roughness"].default_value = 0.26
 if "SideMetal_L06b" in bpy.data.materials:
-    bpy.data.materials["SideMetal_L06b"].node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.24
+    bpy.data.materials["SideMetal_L06b"].node_tree.nodes["Principled BSDF"].inputs["Coat Roughness"].default_value = 0.26
 
 p_L07a = build_sculpted_3d_phrase(
     "L07a", typo_col,
@@ -602,11 +573,11 @@ p_L07a = build_sculpted_3d_phrase(
         {"text": "Korekara", "start": ts(135.36), "end": ts(136.08)},
         {"text": "datte",    "start": ts(136.08), "end": ts(136.48)},
     ],
-    font_obj=FONT_SANS, id_text="Ke depannya pun", font_id=FONT_SANS,
-    size=0.60, id_size=0.530, extrude=0.094, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.94, 0.96, 1.0, 1.0),
-    side_metal_col=(0.048, 0.130, 0.340, 1.0), side_rough=0.16, side_metallic=0.90,
-    tracking=1.13, word_space=2.05, lit_emit_cap=1.78
+    font_obj=FONT_GOTHIC_BK, id_text="Ke depannya pun", font_id=FONT_SF_HEAVY,
+    size=0.78, id_size=0.530, extrude=0.128, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.86, 0.91, 0.99, 1.0),
+    side_metal_col=(0.048, 0.130, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
+    tracking=1.02, word_space=0.64, lit_emit_cap=1.35
 )
 
 p_L07b = build_sculpted_3d_phrase(
@@ -615,28 +586,27 @@ p_L07b = build_sculpted_3d_phrase(
         {"text": "ikutsu mo", "start": ts(136.48), "end": ts(136.94)},
         {"text": "atte",      "start": ts(136.94), "end": ts(137.24)},
     ],
-    font_obj=FONT_SERIF, id_text="akan ada begitu banyak", font_id=FONT_SANS,
-    size=0.74, id_size=0.520, extrude=0.128, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.94, 0.96, 1.0, 1.0),
-    side_metal_col=(0.24, 0.065, 0.28, 1.0), side_rough=0.14, side_metallic=0.92,
-    chrome_front=False, tracking=1.04, word_space=1.18, lit_emit_cap=1.78
+    font_obj=FONT_MINCHO_EB, id_text="akan ada begitu banyak", font_id=FONT_SF_HEAVY,
+    size=0.80, id_size=0.520, extrude=0.128, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.90, 0.98, 1.0),
+    side_metal_col=(0.22, 0.055, 0.24, 1.0), side_rough=0.14, side_metallic=0.92,
+    chrome_front=True, tracking=1.02, word_space=0.64
 )
 
-# Corrected Indonesian subtitle "Setiap kali itu, kau marah" + Brightened #FF6B8B / warm rose-white high-contrast hue!
 p_L08a = build_sculpted_3d_phrase(
     "L08a", typo_col,
     words_data=[
         {"text": "Sono tanbi", "start": ts(137.24), "end": ts(137.84)},
         {"text": "okotte",     "start": ts(137.84), "end": ts(138.30)},
     ],
-    font_obj=FONT_SANS, id_text="Setiap kali itu, kau marah", font_id=FONT_SANS,
-    size=0.68, id_size=0.500, extrude=0.126, bevel=0.0,
-    front_lit=(1.00, 0.26, 0.40, 1.0), front_dim=(0.98, 0.68, 0.76, 1.0),
-    side_metal_col=(0.28, 0.035, 0.090, 1.0), side_rough=0.20, side_metallic=0.88,
-    tracking=1.04, word_space=1.40, lit_emit_cap=1.22
+    font_obj=FONT_JAKARTA_EB, id_text="Setiap kali itu marah", font_id=FONT_SF_HEAVY,
+    size=0.76, id_size=0.500, extrude=0.126, bevel=0.0,
+    front_lit=(0.94, 0.018, 0.055, 1.0), front_dim=(0.54, 0.010, 0.032, 1.0),
+    side_metal_col=(0.44, 0.050, 0.115, 1.0), side_rough=0.22, side_metallic=0.86,
+    tracking=1.01, word_space=0.62, lit_emit_cap=0.92
 )
 for _ce8a in p_L08a["chars"]:
-    _ce8a["bsdf"].inputs["Coat Roughness"].default_value = 0.22
+    _ce8a["bsdf"].inputs["Coat Roughness"].default_value = 0.24
 
 p_L08b = build_sculpted_3d_phrase(
     "L08b", typo_col,
@@ -644,25 +614,24 @@ p_L08b = build_sculpted_3d_phrase(
         {"text": "naite",  "start": ts(138.30), "end": ts(138.64)},
         {"text": "iku no", "start": ts(138.64), "end": ts(139.08)},
     ],
-    font_obj=FONT_SERIF, id_text="lalu menangis", font_id=FONT_SANS,
-    size=0.76, id_size=0.540, extrude=0.132, bevel=0.0,
-    front_lit=(0.98, 0.99, 1.0, 1.0), front_dim=(0.90, 0.94, 1.0, 1.0),
+    font_obj=FONT_CORMORANT_B, id_text="lalu menangis", font_id=FONT_SF_HEAVY,
+    size=0.88, id_size=0.540, extrude=0.132, bevel=0.0,
+    front_lit=(0.96, 0.98, 1.0, 1.0), front_dim=(0.82, 0.88, 0.98, 1.0),
     side_metal_col=(0.045, 0.120, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
-    tracking=1.04, word_space=1.18, lit_emit_cap=1.62, italic_shear=0.18
+    tracking=1.04, word_space=0.68, lit_emit_cap=1.35, italic_shear=0.18
 )
 
-# Radiant Luminous Pure-Ivory 3D Serif + Deep Metallic Cyan-Indigo Bevels over 52mm Reflective Dark-Glass Bridge Corridor (Frame 22 -> ZERO polka-dot redundancy!)
 p_L09a = build_sculpted_3d_phrase(
     "L09a", typo_col,
     words_data=[
         {"text": "Soredemo", "start": ts(139.22), "end": ts(139.68)},
         {"text": "kitto",    "start": ts(139.68), "end": ts(140.14)},
     ],
-    font_obj=FONT_SERIF, id_text="Meski begitu pasti", font_id=FONT_SANS,
-    size=0.53, id_size=0.500, extrude=0.090, bevel=0.0,
-    front_lit=(1.00, 0.995, 1.00, 1.0), front_dim=(0.92, 0.96, 1.00, 1.0),
-    side_metal_col=(0.06, 0.28, 0.58, 1.0), side_rough=0.16, side_metallic=0.88,
-    tracking=1.04, word_space=1.24, lit_emit_cap=1.95
+    font_obj=FONT_MINCHO_EB, id_text="Meski begitu pasti", font_id=FONT_SF_HEAVY,
+    size=0.82, id_size=0.500, extrude=0.132, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.88, 0.96, 1.0),
+    side_metal_col=(0.30, 0.045, 0.145, 1.0), side_rough=0.14, side_metallic=0.92,
+    tracking=1.03, word_space=0.68, lit_emit_cap=1.35
 )
 
 p_L09b = build_sculpted_3d_phrase(
@@ -671,11 +640,11 @@ p_L09b = build_sculpted_3d_phrase(
         {"text": "itsuka wa", "start": ts(140.14), "end": ts(140.62)},
         {"text": "kitto,",    "start": ts(140.62), "end": ts(141.06)},
     ],
-    font_obj=FONT_SANS, id_text="suatu hari nanti", font_id=FONT_SANS,
-    size=0.72, id_size=0.560, extrude=0.132, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.92, 0.94, 1.0, 1.0),
+    font_obj=FONT_GOTHIC_BK, id_text="suatu hari nanti", font_id=FONT_SF_HEAVY,
+    size=0.82, id_size=0.560, extrude=0.134, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.92, 0.99, 1.0),
     side_metal_col=(0.36, 0.050, 0.165, 1.0), side_rough=0.13, side_metallic=0.92,
-    chrome_front=False, tracking=1.04, word_space=1.40, lit_emit_cap=1.65
+    chrome_front=True, tracking=1.02, word_space=0.68
 )
 
 p_L09c = build_sculpted_3d_phrase(
@@ -684,11 +653,11 @@ p_L09c = build_sculpted_3d_phrase(
         {"text": "bokura wa", "start": ts(141.06), "end": ts(141.56)},
         {"text": "kitto",     "start": ts(141.56), "end": ts(142.06)},
     ],
-    font_obj=FONT_SANS, id_text="kita berdua pasti", font_id=FONT_SANS,
-    size=0.68, id_size=0.520, extrude=0.128, bevel=0.0,
-    front_lit=(1.0, 0.98, 1.0, 1.0), front_dim=(0.92, 0.94, 1.0, 1.0),
+    font_obj=FONT_JAKARTA_EB, id_text="kita berdua pasti", font_id=FONT_SF_HEAVY,
+    size=0.82, id_size=0.520, extrude=0.130, bevel=0.0,
+    front_lit=(1.0, 0.98, 1.0, 1.0), front_dim=(0.86, 0.90, 0.98, 1.0),
     side_metal_col=(0.14, 0.10, 0.36, 1.0), side_rough=0.14, side_metallic=0.92,
-    tracking=1.04, word_space=1.40, lit_emit_cap=1.65
+    tracking=1.02, word_space=0.68, lit_emit_cap=1.35
 )
 
 p_L10a = build_sculpted_3d_phrase(
@@ -697,11 +666,11 @@ p_L10a = build_sculpted_3d_phrase(
         {"text": "Wakariaeru", "start": ts(142.06), "end": ts(143.38)},
         {"text": "sa,",        "start": ts(143.38), "end": ts(143.66)},
     ],
-    font_obj=FONT_SERIF, id_text="Akan saling mengerti,", font_id=FONT_SANS,
-    size=0.70, id_size=0.510, extrude=0.130, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.94, 0.96, 1.0, 1.0),
-    side_metal_col=(0.10, 0.22, 0.48, 1.0), side_rough=0.12, side_metallic=0.94,
-    tracking=1.04, word_space=1.22, lit_emit_cap=1.78, add_soft_scrim=True, scrim_alpha=0.50
+    font_obj=FONT_MINCHO_EB, id_text="Akan saling mengerti,", font_id=FONT_SF_HEAVY,
+    size=0.76, id_size=0.510, extrude=0.132, bevel=0.0,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.92, 0.99, 1.0),
+    side_metal_col=(0.12, 0.24, 0.48, 1.0), side_rough=0.12, side_metallic=0.94,
+    tracking=1.02, word_space=0.66, lit_emit_cap=1.35
 )
 
 p_L10b = build_sculpted_3d_phrase(
@@ -710,12 +679,11 @@ p_L10b = build_sculpted_3d_phrase(
         {"text": "shinjiteru", "start": ts(143.66), "end": ts(145.12)},
         {"text": "yo",         "start": ts(145.12), "end": ts(146.04)},
     ],
-    font_obj=FONT_SERIF, id_text="aku percaya itu", font_id=FONT_SANS,
-    size=0.64, id_size=0.450, extrude=0.120, bevel=0.0,
-    front_lit=(1.0, 0.98, 0.99, 1.0), front_dim=(0.94, 0.92, 0.98, 1.0),
+    font_obj=FONT_CORMORANT_B, id_text="aku percaya itu", font_id=FONT_SF_HEAVY,
+    size=0.72, id_size=0.450, extrude=0.132, bevel=0.0,
+    front_lit=(1.0, 0.98, 0.99, 1.0), front_dim=(0.90, 0.88, 0.96, 1.0),
     side_metal_col=(0.48, 0.14, 0.30, 1.0), side_rough=0.12, side_metallic=0.94,
-    tracking=1.05, word_space=1.28, lit_emit_cap=1.78, italic_shear=0.18,
-    add_soft_scrim=True, scrim_alpha=0.54, scrim_pad=(0.72, 0.48)
+    tracking=1.04, word_space=0.68, lit_emit_cap=1.30, italic_shear=0.18
 )
 
 # ---------------------------------------------------------------------------
@@ -766,110 +734,109 @@ CAM_POS_KEYS = [
     # 5. Diagonal Canted Dutch Track (L06a: silky controlled diagonal glide -> tack-sharp lyrics!)
     (27.84, (-4.40, 164.60,  1.45), 'smooth'),
     (28.58, (-2.60, 166.20,  2.45), 'smooth'),
-    # 6. Hitchcock Vertigo Dolly-Zoom on Crimson "kitto" (strict symmetric X=0.00 lock across 28.86..29.26 -> ZERO spline drift!)
-    (28.86, ( 0.00, 165.40,  2.05), 'lin'),
-    (29.08, ( 0.00, 163.45,  2.05), 'lin'),
-    (29.26, ( 0.00, 161.80,  2.05), 'whip'),   # Pure backward dolly while lens zooms 23->44mm!
-    # 7. Reverse Dolly-Out Reveal away from East MV Bay 3 (L07a: settles cleanly by 29.42s -> tack-sharp 29.57s!)
-    (29.42, ( 6.90, 172.20,  2.46), 'smooth'),
+    # 6. Hitchcock Vertigo Dolly-Zoom on Crimson "kitto" (L06b: camera pulls BACKWARD while zooming 23->44mm!)
+    (28.86, ( 0.20, 165.40,  2.05), 'smooth'),
+    (29.30, ( 0.20, 161.80,  2.05), 'whip'),   # Pure backward dolly while lens zooms 23->44mm!
+    # 7. Reverse Dolly-Out Reveal away from East MV Bay 3 (L07a: controlled silky pull-back -> tack-sharp text!)
+    (29.56, ( 7.20, 172.30,  2.45), 'smooth'),
     (30.28, ( 4.40, 171.60,  2.58), 'smooth'),
-    # 8. High 48-deg Bird's-Eye Overhead Crane -> Continuous Whip-Pan straight into Crimson Corridor (ZERO dark gap!)
+    # 8. High 48-deg Bird's-Eye Overhead Crane Drift (L07b: frames BOTH glowing compass floor AND curved blue Rotunda rim!)
     (30.56, (-1.80, 160.20,  9.20), 'smooth'),
-    (31.04, ( 0.60, 165.40,  7.40), 'smooth'), # Seamless continuous sweep downward-forward into red corridor!
-    (31.24, ( 1.32, 172.30,  2.52), 'smooth'), # Already settled cleanly inside vibrant crimson corridor before 31.32s!
-    # 9. Jib Swoop into Crimson NW MV Bay 14 -> Lateral Slide into Kanji Portal (L08b)
-    (31.46, ( 1.24, 172.65,  2.46), 'smooth'),
+    (31.12, ( 0.80, 162.40,  8.95), 'smooth'),
+    # 9. Smooth Mid-Air Jib Swoop Down onto North-NW MV Bay 14 (ZERO dark floor blank gap across 31.18..31.42s!)
+    (31.28, ( 1.15, 167.80,  5.40), 'smooth'),
+    (31.46, ( 1.40, 172.60,  2.45), 'smooth'),
     (32.10, ( 0.80, 173.40,  2.42), 'smooth'),
-    (32.42, ( 3.40, 181.20,  1.85), 'smooth'),
-    (32.98, (-0.20, 186.80,  1.65), 'smooth'),
-    # 10. 52mm Telephoto Compression Lateral Slider across Crimson Kanji Cathedral
+    (32.42, ( 4.40, 181.20,  1.85), 'smooth'), # Lateral slide past right portal frame -> revealing Kanji Vault!
+    (32.98, (-0.40, 186.80,  1.65), 'smooth'),
+    # 10. 52mm Telephoto Compression Lateral Slider across Crimson Kanji Cathedral (silky 3.6m lateral slide -> TACK SHARP!)
     (33.24, (-2.20, 207.20,  1.95), 'smooth'),
     (33.96, ( 1.40, 207.60,  1.95), 'smooth'),
-    (34.26, ( 2.20, 224.00, -1.25), 'smooth'),
+    (34.26, ( 2.20, 224.00, -1.25), 'smooth'), # Ultra-low floor grazing tilt-up for L09b
     (34.92, ( 0.60, 232.00, -1.15), 'smooth'),
     # 11. Wide Open Sanctuary Breathing Steadicam Glide (L09c -> L10a)
     (35.22, (-1.20, 248.50,  1.15), 'smooth'),
     (35.88, (-2.80, 254.00,  1.60), 'smooth'),
-    (36.22, (-4.40, 256.80,  1.75), 'smooth'),
+    (36.22, (-4.40, 256.80,  1.75), 'smooth'), # Frames FULL BB_SancR Right + L10a Left + butterflies
     (37.38, (-3.60, 259.60,  1.65), 'smooth'),
-    # 12. Hero Orbit around Falling Ruby Liquid Sphere -> Macro Splash -> Nadir Circle Match-Cut over Worthington Ripples (39.40..40.20s)!
-    (37.75, (-5.80, 265.20,  1.85), 'smooth'),
-    (38.30, (-8.10, 270.40,  1.65), 'smooth'),
-    (38.75, (-8.20, 275.40,  1.45), 'smooth'),
-    (39.12, (-6.20, 279.80,  0.70), 'smooth'),
-    (39.34, (-3.10, 280.40, -0.15), 'smooth'),
-    (39.54, ( 0.45, 280.20,  0.30), 'smooth'), # Macro Splash Crown rising smoothly toward overhead nadir!
-    (39.78, ( 0.25, 276.60,  2.45), 'smooth'), # Arcing smoothly directly overhead above Worthington center!
-    (40.00, ( 0.00, 273.96,  3.55), 'smooth'), # Pure Nadir Top-Down Lock centered dead-on (0.5, 0.5) Worthington Ripples!
-    (40.20, ( 0.00, 273.96,  3.15), 'smooth'), # Circle Match-Cut handoff with glowing #FF4D8D pink-magenta water rings!
+    # 12. THE ONE DEDICATED HERO ORBIT (115 deg around organic ruby liquid drop -> Macro Waterline Splash!)
+    # Center of orbit = water basin (0.0, 274.0)
+    (37.75, (-5.80, 265.20,  1.85), 'smooth'), # Azimuth ~ -33 deg, R=10.5m
+    (38.30, (-8.10, 270.40,  1.65), 'smooth'), # Azimuth ~ -66 deg, R=8.9m
+    (38.75, (-8.20, 275.40,  1.45), 'smooth'), # Azimuth ~ -99 deg, R=8.3m (HERO 12: L10b LEFT + wobbling ruby sphere RIGHT!)
+    (39.12, (-6.40, 280.60,  0.65), 'smooth'), # Swooping lower toward water surface as droplet plunges!
+    (39.32, (-3.40, 281.40, -0.35), 'smooth'), # Impact splash crown erupts! Smooth low waterline orbital glide!
+    (39.54, ( 0.55, 281.30, -0.58), 'smooth'), # HERO 13: Macro 38mm Coronet Splash Crown + ALL 16 ballistic droplets!
+    (39.80, ( 4.10, 280.00, -0.74), 'smooth'), # Continuing graceful macro glide as Worthington Jet rises!
+    (40.00, ( 6.10, 277.80, -0.82), 'smooth'), # HERO 14: Rising Worthington Jet + pinched pearls + wide 3D concentric waves!
+    (40.20, ( 6.95, 275.60, -0.88), 'smooth'), # Serene shimmering 3D water waves dissolve into Act III piano drop!
 ]
 
 CAM_LOOK_KEYS = [
-    # 0. Pre-seam Act I ghost tangent anchor + silky continuous pitch-down across 22.20..22.88s
+    # 0. Pre-seam Act I ghost tangent anchor + silky continuous pitch-down across 22.20..22.88s (ZERO snap!)
     (21.44, ( 3.60, 109.20,  7.08), 'smooth'),
     (22.20, ( 3.60, 109.20,  7.55), 'lin'),
     (22.55, ( 1.05, 111.50,  5.95), 'lin'),
     (22.88, (-1.60, 113.80,  4.45), 'smooth'),
     (23.50, (-1.20, 115.20,  4.25), 'smooth'),
     # 2. Twilight Eclipse + Vertical Boom-Dive
-    (24.15, ( 4.80, 117.50,  3.75), 'smooth'),
+    (24.15, ( 4.80, 117.50,  3.75), 'smooth'), # Clean Split L/R: crimson L04b left-center + FULL Right MV Tower!
     (24.72, ( 0.40, 118.50, -3.40), 'smooth'),
     (25.10, ( 0.00, 121.00, -10.50), 'cut'),
     # 3. Low Worm's-Eye Pedestal Rise in Calendar Rotunda (L05a)
     (25.14, (-1.00, 174.00,  3.80), 'smooth'),
     (26.05, (-0.80, 176.00,  3.20), 'smooth'),
     (26.68, (-1.50, 175.00,  2.80), 'whip'),
-    # 4. Anchored Whip-Pan Snap onto Distant West MV Bay 11
-    (26.94, (-26.50, 163.80, 2.75), 'smooth'),
-    (27.54, (-26.20, 164.30, 2.75), 'smooth'),
-    # 5. Subtle Canted Track (L06a)
-    (27.84, ( 9.50, 180.50,  4.00), 'smooth'),
-    (28.58, (11.00, 181.50,  3.95), 'smooth'),
-    # 6. Hitchcock Vertigo Dolly-Zoom on Crimson "kitto" (strict dead-center X=0.00 linear lock across 28.86..29.26!)
-    (28.86, ( 0.00, 184.00,  2.25), 'lin'),
-    (29.08, ( 0.00, 184.00,  2.25), 'lin'),
-    (29.26, ( 0.00, 184.00,  2.25), 'whip'),
-    # 7. Reverse Dolly-Out Reveal away from Distant East MV Bay 3 (settled cleanly by 29.42s!)
-    (29.42, ( 26.50, 175.80, 2.75), 'smooth'),
-    (30.28, ( 26.20, 176.20, 2.80), 'smooth'),
-    # 8. Bird's-Eye -> Seamless Continuous Whip-Pan straight into Crimson Corridor & NW MV Bay 14
-    (30.56, ( 0.00, 172.00, -0.40), 'smooth'),
-    (31.04, (-1.20, 180.50,  1.20), 'smooth'),
-    (31.24, (-6.20, 188.80,  2.80), 'smooth'),
-    (31.46, (-6.60, 189.00,  2.85), 'smooth'),
-    (32.10, (-6.40, 189.20,  2.85), 'smooth'),
+    # 4. Anchored Whip-Pan Snap onto West MV Bay 11 (wall at -21.6, 165.7 -> RotW u~0.12..0.40 LEFT, L05b u~0.49..0.90 RIGHT!)
+    (26.94, (-20.00, 171.60, 2.55), 'smooth'), # Frames FULL BBRotWest Left + L05b Right over pure upright calendar panels!
+    (27.54, (-19.80, 172.00, 2.55), 'smooth'),
+    # 5. Diagonal Canted Dutch Track (L06a looking NE across upright calendar walls)
+    (27.84, ( 9.50, 180.50,  4.20), 'smooth'),
+    (28.58, (11.00, 181.50,  4.10), 'smooth'),
+    # 6. Hitchcock Vertigo Dolly-Zoom on Crimson "kitto" (L06b locked dead-center!)
+    (28.86, ( 0.20, 184.00,  2.25), 'smooth'),
+    (29.30, ( 0.20, 184.00,  2.25), 'whip'),
+    # 7. Reverse Dolly-Out Reveal away from East MV Bay 3 (wall at +21.6, 174.3 -> RotE cleanly RIGHT!)
+    (29.56, ( 19.80, 178.40, 2.55), 'smooth'), # Frames L07a LEFT + FULL BBRotEast RIGHT!
+    (30.28, ( 19.60, 178.80, 2.60), 'smooth'),
+    # 8. High 48-deg Bird's-Eye Overhead Crane Drift (frames glowing radial compass floor + curving blue Rotunda rim!)
+    (30.56, ( 0.00, 174.50, -0.40), 'smooth'),
+    (31.12, ( 0.60, 175.80, -0.40), 'smooth'),
+    # 9. Smooth upward gaze tilt into illuminated Rotunda arches + North-NW MV Bay 14 (eliminates dark floor gap!)
+    (31.28, (-2.40, 182.50,  1.80), 'smooth'),
+    (31.46, (-4.80, 187.80, 2.65), 'smooth'), # Frames FULL BBRotNW Left + crimson L08a Right!
+    (32.10, (-4.40, 188.00, 2.65), 'smooth'),
     (32.42, ( 0.00, 206.00,  2.80), 'smooth'),
     (32.98, ( 0.00, 210.00,  2.80), 'smooth'),
-    # 10. 52mm Telephoto Compression Lateral Slider across Kanji Cathedral
+    # 10. 52mm Telephoto Compression Lateral Slider across Kanji Cathedral (L09a -> L09b)
     (33.24, ( 0.60, 232.00,  2.20), 'smooth'),
     (33.96, (-0.40, 233.00,  2.20), 'smooth'),
     (34.26, (-0.50, 246.00,  3.80), 'smooth'),
     (34.92, (-0.30, 250.00,  3.80), 'smooth'),
-    # 11. Wide Open Sanctuary Breathing Steadicam Glide
+    # 11. Wide Open Sanctuary Breathing Steadicam Glide (L09c -> L10a)
     (35.22, ( 0.80, 270.00,  2.80), 'smooth'),
     (35.88, ( 2.20, 271.00,  2.85), 'smooth'),
-    (36.22, ( 5.20, 269.50,  2.75), 'smooth'),
+    (36.22, ( 5.20, 269.50,  2.75), 'smooth'), # Frames L10a Left + FULL BB_SancR Right!
     (37.38, ( 4.80, 271.00,  2.65), 'smooth'),
-    # 12. Hero Orbit -> Macro Splash -> Dead-Center Nadir Lock on Worthington Ripples (0.5, 0.5)!
+    # 12. Hero Orbit around Falling Ruby Liquid Sphere -> Macro Liquid Splash Crown & Worthington Jet!
     (37.75, ( 0.00, 274.80,  1.35), 'smooth'),
     (38.30, ( 0.00, 275.80,  1.30), 'smooth'),
-    (38.75, ( 0.00, 276.80,  1.25), 'smooth'),
+    (38.75, ( 0.00, 276.80,  1.25), 'smooth'), # Offset look slightly North (+Y = LEFT!) so LiqDrop sits cleanly RIGHT (u~0.68)!
     (39.12, ( 0.00, 274.00, -0.80), 'smooth'),
-    (39.34, ( 0.00, 274.00, -1.55), 'smooth'),
-    (39.54, ( 0.00, 274.00, -1.50), 'smooth'),
-    (39.78, ( 0.00, 274.00, -1.65), 'smooth'),
-    (40.00, ( 0.00, 274.00, -1.70), 'smooth'),
-    (40.20, ( 0.00, 274.00, -1.70), 'smooth'),
+    (39.32, ( 0.00, 274.00, -1.55), 'smooth'),
+    (39.54, ( 0.00, 274.00, -1.48), 'smooth'), # Dead-centered on glistening 3D Splash Crown + all 16 droplets!
+    (39.80, ( 0.00, 274.00, -1.45), 'smooth'),
+    (40.00, ( 0.00, 274.00, -1.40), 'smooth'), # Dead-centered on rising Worthington Jet + pinched pearls + 3D waves!
+    (40.20, ( 0.00, 274.00, -1.65), 'smooth'),
 ]
 
-# STRICTLY CLAMPED DUTCH ROLL WITHIN [-12.0 deg, +12.0 deg] ([-0.2094, +0.2094] rad)!
 CAM_ROLL_KEYS = [
-    (22.20,  0.0, 'smooth'),
-    (27.55,  0.0, 'smooth'),
-    (27.84, -4.0, 'smooth'),  # Subtle -4 deg architectural cant
-    (28.58, -4.0, 'smooth'),
-    (28.86,  0.0, 'smooth'),  # Level 0 deg for Hitchcock Vertigo Dolly-Zoom & onward!
-    (40.20,  0.0, 'smooth'),
+    (22.20,   0.0, 'smooth'),  # Exact 0.0 deg match to Act I end seam!
+    (27.55,   0.0, 'smooth'),
+    (27.84, -11.0, 'smooth'),  # -11 deg Canted Dutch Diagonal Track (strictly within [-12, +12] anti-dizzy limit!)
+    (28.58, -11.0, 'smooth'),
+    (28.86,   0.0, 'smooth'),  # Crisp 0 deg level for Hitchcock Vertigo Dolly-Zoom (L06b)
+    (40.20,   0.0, 'smooth'),
 ]
 
 CAM_LENS_KEYS = [
@@ -879,40 +846,48 @@ CAM_LENS_KEYS = [
     (25.10, 24.0, 'cut'),
     (25.14, 23.0, 'smooth'),
     (26.68, 25.0, 'whip'),
-    (26.94, 27.5, 'smooth'),
+    (26.94, 27.5, 'smooth'),   # Tight 27.5mm frames ONLY BBRotWest + L05b over clean cobalt calendar panels!
     (27.54, 27.5, 'smooth'),
     (27.84, 24.0, 'smooth'),
     (28.58, 24.0, 'smooth'),
+    # Hitchcock Vertigo Dolly-Zoom (23mm -> 44mm while pulling backward 4.2m!)
     (28.86, 23.0, 'smooth'),
-    (29.26, 44.0, 'whip'),
-    (29.42, 22.5, 'smooth'),
+    (29.30, 44.0, 'whip'),
+    # Reverse Dolly-Out Reveal (23mm wide)
+    (29.56, 22.5, 'smooth'),
     (30.28, 22.5, 'smooth'),
+    # Bird's-Eye Overhead Drift (22mm wide)
     (30.56, 22.0, 'smooth'),
-    (31.04, 22.5, 'smooth'),
-    (31.24, 23.0, 'smooth'),
+    (31.12, 22.5, 'smooth'),
+    # Jib Swoop + Portal Reveal
     (31.46, 23.0, 'smooth'),
     (32.10, 23.0, 'smooth'),
     (32.42, 26.0, 'smooth'),
     (32.98, 26.0, 'smooth'),
+    # 52mm Telephoto Compression Lateral Slider in Kanji Cathedral!
     (33.24, 52.0, 'smooth'),
     (33.96, 52.0, 'smooth'),
     (34.26, 24.0, 'smooth'),
     (34.92, 24.0, 'smooth'),
+    # Wide Sanctuary Glide
     (35.22, 23.0, 'smooth'),
     (36.22, 22.5, 'smooth'),
     (37.38, 22.5, 'smooth'),
+    # Hero Liquid Orbit -> 38mm Macro Waterline Splash (frames full crown + 16 ballistic droplets + 3D ripples!)
     (37.75, 26.0, 'smooth'),
     (38.75, 28.0, 'smooth'),
-    (39.34, 34.0, 'smooth'),
-    (39.54, 36.0, 'smooth'),
-    (40.00, 35.5, 'smooth'),
-    (40.20, 38.0, 'smooth'),
+    (39.32, 36.0, 'smooth'),
+    (39.54, 38.0, 'smooth'),
+    (40.00, 38.0, 'smooth'),
+    (40.20, 36.0, 'smooth'),
 ]
 
+# Helper: place world-anchored 3D phrase precisely in camera-frame coordinates at its hold timestamp!
+# Once placed, it stays 100% STATIC in 3D world space (ZERO HUD lock!) while camera glides/orbits/zooms past it!
 def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.0, epitch=-2.0):
     cp = eval_keyed_spline(CAM_POS_KEYS,  t_hold, vec=True)
     cl = eval_keyed_spline(CAM_LOOK_KEYS, t_hold, vec=True)
-    cr = math.degrees(clamp_roll_rad(t_hold, math.radians(eval_keyed_spline(CAM_ROLL_KEYS, t_hold, vec=False))))
+    cr = eval_keyed_spline(CAM_ROLL_KEYS, t_hold, vec=False)
     fwd = (cl - cp).normalized()
     cam_rot = fwd.to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(math.radians(cr), 4, 'Z')
     cam_right = (cam_rot @ Vector((1.0, 0.0, 0.0))).normalized()
@@ -922,175 +897,51 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
 
 PHRASE_HOLD_SPECS = [
-    (p_L04a, 22.85,  8.20,  0.00,  0.15,  -4.0, -2.0),
-    (p_L04b, 24.15,  7.60, -1.25,  0.10,   6.0, -2.0),
-    (p_L05a, 26.05,  7.10,  0.00,  0.10,   4.0, -2.0),
-    (p_L05b, 27.20,  7.45,  1.65,  0.65,  -6.0, -2.0),  # Shifted right/up cleanly clear of bright blue "03|04" monitor!
-    (p_L06a, 28.25,  7.10,  0.00,  0.05,   3.0, -2.0),
-    (p_L06b, 29.08,  9.60,  0.00,  0.10,   0.0, -2.0),  # Dead-center on symmetrical pink archway vanishing point!
-    (p_L07a, 29.85,  7.65, -1.28,  0.52,   4.0, -2.0),  # Shifted left/up cleanly clear of bright "05|06" monitor!
-    (p_L07b, 30.78,  6.70,  0.00,  0.22,  -4.0, -2.0),
-    (p_L08a, 31.55,  8.00,  0.15,  0.12,  -4.0, -2.0),  # Bright #FF6B8B centered cleanly in crimson corridor
-    (p_L08b, 32.66,  7.80,  0.00,  0.10,   0.0, -2.0),  # Safe margin across 32.83..32.98s
-    (p_L09a, 33.55, 13.00, -0.09,  0.15,   0.0, -2.0),  # Mathematically symmetric ~58px clearance inside BOTH cyan/magenta glass bridge pillars!
-    (p_L09b, 34.50,  7.10,  0.00,  0.10,   4.0, -2.0),
-    (p_L09c, 35.48,  7.80,  0.00,  0.15,  -4.0, -2.0),
-    (p_L10a, 36.85,  7.05, -1.85,  1.58,   6.0, -2.0),  # Raised cleanly high into open sky well above skyline roofs!
-    (p_L10b, 38.65,  7.30, -1.45,  1.15,   5.0, -2.0),  # Shifted cleanly left/up away from vertical pink pillar neon!
+    # (phrase_ent, t_hold, dist_m, off_right_m, off_up_m, eyaw_deg, epitch_deg) -> Golden Sweet Spot (rpx 68-98px, spx 32-44px)!
+    (p_L04a, 22.85,  8.20,  0.00,  0.15,  -4.0, -2.0),  # Rooftop Lateral Crab
+    (p_L04b, 24.15,  7.60, -1.45,  0.05,   6.0, -2.0),  # Eclipse LEFT-center (Right MV Tower cleanly on right!)
+    (p_L05a, 26.05,  6.70,  0.00, -0.05,   4.0, -2.0),  # Rotunda Pedestal Rise
+    (p_L05b, 27.20,  8.10,  1.88,  0.12, -10.0, -2.0),  # Whip-Pan RIGHT at 27.5mm (BBRotWest cleanly on left, ZERO Bay 14!)
+    (p_L06a, 28.25,  6.80,  0.00,  0.00,   4.0, -2.0),  # Diagonal Dutch Track
+    (p_L06b, 29.08,  9.60,  0.00,  0.10,  -3.0, -2.0),  # Hitchcock Vertigo Dolly-Zoom (44mm centered crimson "kitto"!)
+    (p_L07a, 29.90,  6.70, -1.90,  0.10,  10.0, -2.0),  # Reverse Dolly-Out LEFT (BBRotEast cleanly on right!)
+    (p_L07b, 30.78,  6.40,  0.00,  0.00,  -4.0, -2.0),  # High 48-deg Bird's-Eye Overhead Drift!
+    (p_L08a, 31.72,  6.80,  1.88,  0.10, -10.0, -2.0),  # Jib Swoop RIGHT (BBRotNW Bay 14 cleanly on left!)
+    (p_L08b, 32.66,  7.20,  0.00,  0.05,   0.0, -2.0),  # Lateral Slide Portal Reveal
+    (p_L09a, 33.55, 13.00,  0.00,  0.15,   0.0, -2.0),  # 52mm Telephoto Compression Slider across Kanji Cathedral!
+    (p_L09b, 34.50,  6.80,  0.00,  0.10,   4.0, -2.0),  # Low Grazing Tilt-Up
+    (p_L09c, 35.48,  6.90,  0.00,  0.15,  -4.0, -2.0),  # Sanctuary Entry
+    (p_L10a, 36.85,  6.90, -1.55,  0.15,  10.0, -2.0),  # Sanctuary Glide LEFT (BBAct2SancR cleanly on right!)
+    (p_L10b, 38.70,  7.20, -1.60,  0.05,  10.0, -2.0),  # Hero Orbit LEFT (Organic Ruby Liquid Sphere cleanly on RIGHT!)
 ]
 for _p_ent, _th, _dist, _or, _ou, _ey, _ep in PHRASE_HOLD_SPECS:
     place_phrase_at_hold(_p_ent, _th, _dist, _or, _ou, _ey, _ep)
-# Enforce exact X=0.00 symmetry on L06b ("kitto") centered dead-on the pink archway corridor (Frame 18)!
-p_L06b["root"].location = Vector((0.0, 173.15, 2.24))
-orient_phrase_to_cam_lock(p_L06b["root"], Vector((0.0, 163.45, 2.05)), Vector((0.0, 184.0, 2.25)), 0.0, extra_yaw_deg=0.0, extra_pitch_deg=-1.5)
-bpy.context.view_layer.update()
-
-# SOLE HYBRID 2D POP-ART HALFTONE GRAPHIC BEAT (Frame 17 ONLY: 27.64s..28.60s behind L06a)
-# Upgraded with 2 floating mid-plane 2.5D parallax geometric accent bars (+1.15m in front of card) for layered depth!
-# Frame 22 (L09a) uses the redesigned 3D Reflective Dark-Glass Bridge Corridor instead (ZERO polka-dot redundancy!)
-popart_1 = build_popart_2d_beat_card("PopArtBeat_L06a", col, parent=None, w=16.0, h=9.0, palette_variant=0)
-_cp1 = eval_keyed_spline(CAM_POS_KEYS, 28.25, vec=True); _cl1 = eval_keyed_spline(CAM_LOOK_KEYS, 28.25, vec=True)
-_fwd1 = (_cl1 - _cp1).normalized()
-_cam_rot1 = _fwd1.to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(math.radians(-4.0), 4, 'Z')
-_cr1 = (_cam_rot1 @ Vector((1.0, 0.0, 0.0))).normalized()
-_cu1 = (_cam_rot1 @ Vector((0.0, 1.0, 0.0))).normalized()
-popart_1["obj"].location = p_L06a["root"].location + _fwd1 * 2.40
-orient_phrase_to_cam_lock(popart_1["obj"], _cp1, _cl1, -4.0)
-
-popart_parallax_bars = []
-for _pbi, (_pb_nm, _pb_w, _pb_h, _pb_off_r, _pb_off_u, _pb_col, _pb_al) in enumerate((
-    ("PopArtDepthBar_L", 1.15, 7.6, -4.35,  0.30, (0.04, 0.04, 0.14), 0.24),
-    ("PopArtDepthBar_R", 0.95, 7.2,  4.45, -0.25, (1.00, 0.96, 0.88), 0.28),
-)):
-    _bm_pb = bmesh.new()
-    _bm_pb.faces.new([
-        _bm_pb.verts.new((-_pb_w * 0.5, 0.0, -_pb_h * 0.5)),
-        _bm_pb.verts.new(( _pb_w * 0.5, 0.0, -_pb_h * 0.5)),
-        _bm_pb.verts.new(( _pb_w * 0.5, 0.0,  _pb_h * 0.5)),
-        _bm_pb.verts.new((-_pb_w * 0.5, 0.0,  _pb_h * 0.5)),
-    ])
-    _m_pb = bpy.data.meshes.new(f"{_pb_nm}M"); _bm_pb.to_mesh(_m_pb); _bm_pb.free()
-    _o_pb = bpy.data.objects.new(_pb_nm, _m_pb)
-    _mat_pb = bpy.data.materials.new(f"{_pb_nm}Mat"); _mat_pb.use_nodes = True
-    if hasattr(_mat_pb, "surface_render_method"):
-        _mat_pb.surface_render_method = 'BLENDED'
-    _nt_pb = _mat_pb.node_tree; _nt_pb.nodes.clear()
-    _po = _nt_pb.nodes.new("ShaderNodeOutputMaterial")
-    _pt = _nt_pb.nodes.new("ShaderNodeBsdfTransparent")
-    _pe = _nt_pb.nodes.new("ShaderNodeEmission"); _pe.inputs["Color"].default_value = (*_pb_col, 1.0); _pe.inputs["Strength"].default_value = 1.35
-    _pa = _nt_pb.nodes.new("ShaderNodeValue"); _pa.outputs[0].default_value = 0.0
-    _pm = _nt_pb.nodes.new("ShaderNodeMixShader")
-    _nt_pb.links.new(_pa.outputs[0], _pm.inputs["Fac"])
-    _nt_pb.links.new(_pt.outputs["BSDF"], _pm.inputs[1]); _nt_pb.links.new(_pe.outputs["Emission"], _pm.inputs[2])
-    _nt_pb.links.new(_pm.outputs["Shader"], _po.inputs["Surface"])
-    _o_pb.data.materials.append(_mat_pb)
-    _o_pb.visible_shadow = False; _o_pb.visible_glossy = False; _o_pb.hide_render = True
-    _base_loc = p_L06a["root"].location + _fwd1 * 1.25 + _cr1 * _pb_off_r + _cu1 * _pb_off_u
-    _o_pb.location = _base_loc
-    orient_phrase_to_cam_lock(_o_pb, _cp1, _cl1, -4.0 + (18.0 if _pbi == 0 else -18.0))
-    link_obj(_o_pb, col)
-    popart_parallax_bars.append({"obj": _o_pb, "alpha": _pa, "base_loc": _base_loc, "max_a": _pb_al, "dir": -1.0 if _pbi == 0 else 1.0})
-
-BEAT_SPECS = [
-    ("L03b2", p_L03b_2_seam, 21.24, 22.42, 'monolith_rise', 0.44, 0.28),
-    ("L04a",  p_L04a,        22.48, 23.56, 'ribbon_arc',    0.34, 0.16),
-    ("L04b",  p_L04b,        23.56, 24.58, 'slam_drop',     0.34, 0.20),  # Synced fade-out with subtitle at 24.45s!
-    ("L05a",  p_L05a,        25.44, 26.76, 'monolith_rise', 0.36, 0.16),
-    ("L05b",  p_L05b,        26.76, 27.64, 'depth_rush',    0.32, 0.14),
-    ("L06a",  p_L06a,        27.64, 28.76, 'hinge_flip',    0.34, 0.14),
-    ("L06b",  p_L06b,        28.76, 29.32, 'slam_drop',     0.22, 0.12),
-    ("L07a",  p_L07a,        29.32, 30.38, 'wave_cascade',  0.34, 0.14),
-    ("L07b",  p_L07b,        30.38, 31.14, 'ribbon_arc',    0.30, 0.14),
-    ("L08a",  p_L08a,        31.16, 32.20, 'slam_drop',     0.32, 0.14),  # Enters immediately inside 31.20..31.45s crimson whip-pan!
-    ("L08b",  p_L08b,        32.20, 32.98, 'monolith_rise', 0.30, 0.20),  # Clean margin & fade-out across 32.83..32.98s!
-    ("L09a",  p_L09a,        33.04, 34.04, 'hinge_flip',    0.34, 0.14),
-    ("L09b",  p_L09b,        34.04, 35.00, 'wave_cascade',  0.32, 0.14),
-    ("L09c",  p_L09c,        35.00, 35.92, 'depth_rush',    0.32, 0.16),
-    ("L10a",  p_L10a,        35.96, 37.56, 'ribbon_arc',    0.38, 0.16),
-    ("L10b",  p_L10b,        37.56, 39.08, 'monolith_rise', 0.36, 0.26),  # Starts fade-out at exact 38.82s (39.08 - 0.26)!
-]
-
-# Precompute World BBox Centers for Cam_Focus_Anchor & Figure-8 Eye-Leading Butterflies!
-_act2_phrase_centers = {}
-_act2_phrase_widths  = {}
-for _sk, _pe, _, _, _, _, _ in BEAT_SPECS:
-    _cv, _wv = get_phrase_world_bbox(_pe)
-    _act2_phrase_centers[_sk] = _cv
-    _act2_phrase_widths[_sk]  = _wv
-
-ACT2_ROOF_EYE_LEAD = [
-    (23.35, 23.85, _act2_phrase_centers["L04a"], _act2_phrase_centers["L04b"]),
-]
-ACT2_SANC_EYE_LEAD = [
-    (35.75, 36.25, _act2_phrase_centers["L09c"], _act2_phrase_centers["L10a"]),
-    (37.45, 37.90, _act2_phrase_centers["L10a"], _act2_phrase_centers["L10b"]),
-]
-
-def _act2_focus_dist(t, pos, look):
-    if t >= 39.10:
-        return max(1.2, (Vector((0.0, SANC_CY, -1.55)) - pos).length)
-    for _sk, ent, t0_b, t1_b, _, _, _ in BEAT_SPECS:
-        if t0_b <= t < t1_b:
-            return max(1.5, (_act2_phrase_centers[_sk] - pos).length)
-    return max(1.5, (look - pos).length)
 
 scene.frame_start = 0
 scene.frame_end = TOTAL_FRAMES
-
-ACT2_HOLD_WINDOWS = [
-    (22.65, 23.45), (23.85, 24.35), (25.75, 26.55), (26.95, 27.54),
-    (27.84, 28.58), (28.86, 29.22), (29.42, 30.28), (30.56, 31.00),
-    (31.24, 32.10), (32.42, 32.88), (33.24, 33.96), (34.26, 34.92),
-    (35.22, 35.85), (36.22, 37.38), (38.30, 38.82), (39.95, 40.20),
-]
-setup_cinema_camera_fcurves(
-    cam_obj, cam_data, CAM_POS_KEYS, CAM_LOOK_KEYS, CAM_ROLL_KEYS, CAM_LENS_KEYS,
-    fps=FPS, t_start=ACT2_START, total_frames=TOTAL_FRAMES,
-    focus_dist_fn=_act2_focus_dist,
-    hold_windows=ACT2_HOLD_WINDOWS,
-    noise_ranges=[(22.25, 25.02)],
-    cut_times=[25.10],
-    extra_sample_times=[29.57, 31.28, 31.32, 39.54, 39.78, 40.00, 40.20],
-)
-
-# Attach Cam_Focus_Anchor Empty + DAMPED_TRACK (influence=0.75 on lyrics, 0.0 on plunge cut & vertical nadir match-cut 39.45..40.20s!)
-ACT2_ANCHOR_KEYS = [
-    (22.20, _act2_phrase_centers["L03b2"], 'smooth'),
-    (22.85, _act2_phrase_centers["L04a"],  'smooth'),
-    (24.15, _act2_phrase_centers["L04b"],  'smooth'),
-    (25.10, _act2_phrase_centers["L04b"],  'cut'),
-    (26.05, _act2_phrase_centers["L05a"],  'smooth'),
-    (27.20, _act2_phrase_centers["L05b"],  'smooth'),
-    (28.25, _act2_phrase_centers["L06a"],  'smooth'),
-    (29.08, _act2_phrase_centers["L06b"],  'smooth'),
-    (29.24, _act2_phrase_centers["L06b"],  'smooth'),
-    (29.40, _act2_phrase_centers["L07a"],  'smooth'),
-    (30.28, _act2_phrase_centers["L07a"],  'smooth'),
-    (30.56, _act2_phrase_centers["L07b"],  'smooth'),
-    (31.02, _act2_phrase_centers["L07b"],  'smooth'),
-    (31.20, _act2_phrase_centers["L08a"],  'smooth'),
-    (32.10, _act2_phrase_centers["L08a"],  'smooth'),
-    (32.66, _act2_phrase_centers["L08b"],  'smooth'),
-    (33.55, _act2_phrase_centers["L09a"],  'smooth'),
-    (34.50, _act2_phrase_centers["L09b"],  'smooth'),
-    (35.48, _act2_phrase_centers["L09c"],  'smooth'),
-    (36.85, _act2_phrase_centers["L10a"],  'smooth'),
-    (38.65, _act2_phrase_centers["L10b"],  'smooth'),
-    (39.54, Vector((0.0, SANC_CY, -1.55)), 'smooth'),
-    (40.20, Vector((0.0, SANC_CY, -1.70)), 'smooth'),
-]
-ACT2_ANCHOR_INF = [
-    (22.20, 0.00), (22.55, 0.75), (24.50, 0.75), (24.85, 0.00),
-    (25.35, 0.00), (25.65, 0.75), (28.60, 0.75), (28.76, 0.00), (29.32, 0.00),
-    (29.48, 0.75), (38.85, 0.75), (39.35, 0.00), (40.20, 0.00),
-]
-cam_focus_anchor, cam_damped_track = attach_focus_anchor(
-    cam_obj, col, ACT2_ANCHOR_KEYS, ACT2_ANCHOR_INF, fps=FPS, t_start=ACT2_START, total_frames=TOTAL_FRAMES
-)
-
-# Audio-Reactive 30Hz-140Hz Bass Driver synced to ACT2_START=22.20s!
-bass_drv = bake_audio_bass_driver(scene, col, WAV_PATH, FPS, t_offset_sec=ACT2_START, low=30.0, high=140.0)
-enforce_eevee_no_dither(scene)
+prev_cam_euler = None
+for fr in range(0, TOTAL_FRAMES + 2):
+    t = ACT2_START + fr / FPS
+    pos  = eval_keyed_spline(CAM_POS_KEYS,  t, vec=True)
+    look = eval_keyed_spline(CAM_LOOK_KEYS, t, vec=True)
+    roll = math.radians(eval_keyed_spline(CAM_ROLL_KEYS, t, vec=False))
+    lens = eval_keyed_spline(CAM_LENS_KEYS, t, vec=False)
+    fwd = (look - pos).normalized()
+    rot_m = fwd.to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, 'Z')
+    eul = rot_m.to_euler('XYZ', prev_cam_euler) if prev_cam_euler is not None else rot_m.to_euler('XYZ')
+    prev_cam_euler = eul.copy()
+    cam_obj.location = pos
+    cam_obj.rotation_euler = eul
+    cam_data.lens = lens
+    # Keep sharp cinema focus distance tracked to active subject (fluid splash at t>=37.6s!)
+    if t >= 37.60:
+        cam_data.dof.focus_distance = max(1.2, (Vector((0.0, SANC_CY, -1.2)) - pos).length)
+    else:
+        cam_data.dof.focus_distance = max(1.5, (look - pos).length)
+    cam_obj.keyframe_insert("location", frame=fr)
+    cam_obj.keyframe_insert("rotation_euler", frame=fr)
+    cam_data.keyframe_insert("lens", frame=fr)
+    cam_data.dof.keyframe_insert("focus_distance", frame=fr)
 
 def set_clip_tex(slab, clip_name, local_t_sec):
     n_max = CLIP_COUNTS.get(clip_name, 1)
@@ -1098,103 +949,57 @@ def set_clip_tex(slab, clip_name, local_t_sec):
     fp = os.path.join(MV_CLIPS_DIR, clip_name, f"f_{idx:04d}.jpg")
     swap_image_node_file(slab["tex"], fp, colorspace='sRGB')
 
+BEAT_SPECS = [
+    (p_L03b_2_seam, 21.24, 22.42, 'monolith_rise', 0.44, 0.28),  # Smooth carryover exit from Act I 178 -> ZERO hard cut!
+    (p_L04a,        22.48, 23.56, 'ribbon_arc',    0.34, 0.16),  # Clean entry AFTER pitch-down begins -> ZERO stray ghost "k"!
+    (p_L04b, 23.56, 24.84, 'slam_drop',     0.36, 0.18),
+    (p_L05a, 25.44, 26.76, 'monolith_rise', 0.36, 0.16),
+    (p_L05b, 26.76, 27.64, 'depth_rush',    0.32, 0.14),
+    (p_L06a, 27.64, 28.76, 'hinge_flip',    0.34, 0.14),
+    (p_L06b, 28.76, 29.32, 'slam_drop',     0.22, 0.12),
+    (p_L07a, 29.32, 30.38, 'wave_cascade',  0.34, 0.14),
+    (p_L07b, 30.38, 31.18, 'ribbon_arc',    0.30, 0.14),
+    (p_L08a, 31.18, 32.20, 'slam_drop',     0.34, 0.14),
+    (p_L08b, 32.20, 33.04, 'monolith_rise', 0.32, 0.14),
+    (p_L09a, 33.04, 34.04, 'hinge_flip',    0.34, 0.14),
+    (p_L09b, 34.04, 35.00, 'wave_cascade',  0.32, 0.14),
+    (p_L09c, 35.00, 35.96, 'depth_rush',    0.34, 0.16),
+    (p_L10a, 35.96, 37.56, 'ribbon_arc',    0.38, 0.16),
+    (p_L10b, 37.56, 39.20, 'monolith_rise', 0.38, 0.18),  # Exits gracefully as liquid sphere plunges into splash crown!
+]
+
 def eval_dynamic_props(fr):
     t = ACT2_START + fr / FPS
     scene.frame_set(fr)
 
-    in_cut_seam = (25.04 <= t <= 25.18)
-    scene.render.use_motion_blur = ALLOW_MOTION_BLUR and (not in_cut_seam)
-    scene.render.motion_blur_shutter = 0.38
+    in_cut_seam = (25.04 <= t <= 25.20)
+    scene.render.use_motion_blur = ALLOW_MB and (not in_cut_seam)
+    # Crisp cinematic 1/160s shutter during lyric holds & macro liquid so ZERO text or splash droplets ever smear!
+    scene.render.motion_blur_shutter = 0.14 if (t >= 25.20) else 0.24
 
-    # Preserve global Colab T4 raytracing when enabled; otherwise enable selective RT ONLY on water macro
-    if ENGINE == "eevee" and scene.render.engine == 'BLENDER_EEVEE_NEXT' and (not RCFG.get("rt_enabled", False)):
-        in_macro_water = (39.20 <= t <= 40.25)
-        scene.eevee.use_raytracing = in_macro_water
-        if in_macro_water:
-            scene.eevee.ray_tracing_method = 'SCREEN'
-            scene.eevee.ray_tracing_options.resolution_scale = '2'
-            scene.eevee.taa_render_samples = 20
-        else:
-            scene.eevee.taa_render_samples = RCFG["samples"]
-
-    # Dynamic Shallow DoF locked LIVE to active text center with fstop >= 2.0 (100% tack-sharp text, creamy bokeh billboards!)
     cam_data.dof.use_dof = True
-    active_w = 0.0
-    active_sk = None
-    for _sk, _ent, t0_b, t1_b, _, _, _ in BEAT_SPECS:
-        if t0_b <= t < t1_b:
-            active_w = _act2_phrase_widths.get(_sk, 2.4)
-            active_sk = _sk
-            break
-    if active_sk is not None and t < 39.15:
-        cam_data.dof.focus_distance = max(1.5, (_act2_phrase_centers[active_sk] - cam_obj.matrix_world.translation).length)
-    if t >= 39.15:
-        cam_data.dof.aperture_fstop = 2.6
-    elif 33.04 <= t < 34.04:
-        # Creamy 52mm telephoto shallow DoF on Frame 22 ("Soredemo kitto" tack-sharp, receding glass bridge pillars & cyan-magenta horizon silky bokeh!)
-        cam_data.dof.aperture_fstop = compute_dynamic_fstop(cam_data.dof.focus_distance, active_w, cam_data.lens, min_fstop=1.6, max_fstop=2.0)
-    else:
-        cam_data.dof.aperture_fstop = compute_dynamic_fstop(cam_data.dof.focus_distance, active_w, cam_data.lens, min_fstop=2.0, max_fstop=3.2)
+    cam_data.dof.aperture_fstop = 6.2 if t < 25.12 else (5.6 if t < 35.0 else (4.2 if t >= 39.15 else 5.2))
 
-    # Audio-Reactive Bass Pulse (+12%..+18%) on Rotunda & Sanctuary Energy Lines!
-    bass_m = bass_drv["mult"](fr, 0.12, 0.18)
-    for m_em, base_e in rot_info.get("emissive_mats", []) + vault_info.get("emissive_mats", []):
-        bsdf_e = m_em.node_tree.nodes.get("Principled BSDF")
-        if bsdf_e:
-            bsdf_e.inputs["Emission Strength"].default_value = base_e * bass_m
-
-    # SOLE Hybrid 2D Pop-Art Halftone Graphic Beat on Frame 17 (27.64s..28.60s) + floating 2.5D parallax depth bars!
-    if 27.64 <= t < 28.60:
-        pa_in  = smootherstep((t - 27.64) / 0.10)
-        pa_out = 1.0 - smootherstep((t - (28.60 - 0.12)) / 0.12)
-        pa_a = clamp01(pa_in * pa_out)
-        popart_1["alpha"].outputs[0].default_value = pa_a
-        popart_1["obj"].hide_render = (pa_a < 0.01)
-        u_pb = (t - 28.25)
-        for pb in popart_parallax_bars:
-            pb["alpha"].outputs[0].default_value = pa_a * pb["max_a"]
-            pb["obj"].hide_render = (pa_a < 0.01)
-            pb["obj"].location = pb["base_loc"] + _cr1 * (pb["dir"] * u_pb * 0.45) + _cu1 * (u_pb * 0.25)
-    else:
-        popart_1["obj"].hide_render = True
-        popart_1["alpha"].outputs[0].default_value = 0.0
-        for pb in popart_parallax_bars:
-            pb["obj"].hide_render = True
-            pb["alpha"].outputs[0].default_value = 0.0
-
-    # Smooth Cyan-Magenta Sanctuary Horizon Backlight Veil behind Frame 22 Bridge Corridor (32.85s..34.18s)
-    if vault_info.get("bridge_horizon_obj"):
-        if 32.85 <= t < 34.18:
-            bh_in  = smootherstep((t - 32.85) / 0.22)
-            bh_out = 1.0 - smootherstep((t - 33.92) / 0.26)
-            bh_a = clamp01(bh_in * bh_out)
-            vault_info["bridge_horizon_al"].outputs[0].default_value = bh_a
-            vault_info["bridge_horizon_obj"].hide_render = (bh_a < 0.01)
-        else:
-            vault_info["bridge_horizon_al"].outputs[0].default_value = 0.0
-            vault_info["bridge_horizon_obj"].hide_render = True
-
-    # Zone Visibility: Sunset Rooftop -> Continuous Widened Calendar Rotunda + Kanji Vault + Sanctuary
+    # Zone Visibility: Dawn Rooftop -> Continuous Calendar Rotunda + Widened Kanji Vault + Sanctuary
     is_rooftop = (t < 25.12)
     set_tree_vis(sky_root,   is_rooftop)
     set_tree_vis(cal_root,   not is_rooftop)
     set_tree_vis(vault_root, not is_rooftop)
 
     if is_rooftop:
-        # Phase 2 Continuation: Orange-Coral-Pink Sunset cooling smoothly into Cold Blue-Violet Dusk!
         u_ec = smootherstep((t - 23.25) / 0.85)
         mix_sanc_ref.inputs["Fac"].default_value = lerp(0.82, 0.95, u_ec)
         mix_ref.inputs["Fac"].default_value = lerp(1.0, 0.06, u_ec)
-        rmp_sky.color_ramp.elements[0].color = (lerp(1.00, 0.14, u_ec), lerp(0.36, 0.055, u_ec), lerp(0.24, 0.30, u_ec), 1.0)
-        rmp_sky.color_ramp.elements[1].color = (lerp(1.00, 0.055, u_ec), lerp(0.44, 0.032, u_ec), lerp(0.54, 0.20, u_ec), 1.0)
-        rmp_sky.color_ramp.elements[2].color = (lerp(0.28, 0.014, u_ec), lerp(0.22, 0.012, u_ec), lerp(0.56, 0.062, u_ec), 1.0)
-        cld_mix.inputs[7].default_value = (lerp(1.00, 0.30, u_ec), lerp(0.78, 0.14, u_ec), lerp(0.62, 0.44, u_ec), 1.0)
-        bg_cam.inputs["Strength"].default_value = lerp(1.62, 0.90, u_ec)
+        rmp_sky.color_ramp.elements[0].color = (lerp(1.00, 0.24, u_ec), lerp(0.48, 0.070, u_ec), lerp(0.56, 0.30, u_ec), 1.0)
+        rmp_sky.color_ramp.elements[1].color = (lerp(1.00, 0.075, u_ec), lerp(0.78, 0.042, u_ec), lerp(0.84, 0.20, u_ec), 1.0)
+        rmp_sky.color_ramp.elements[2].color = (lerp(0.28, 0.015, u_ec), lerp(0.56, 0.012, u_ec), lerp(0.96, 0.058, u_ec), 1.0)
+        cld_mix.inputs[7].default_value = (lerp(1.00, 0.34, u_ec), lerp(0.94, 0.14, u_ec), lerp(0.90, 0.40, u_ec), 1.0)
+        bg_cam.inputs["Strength"].default_value = lerp(1.65, 0.90, u_ec)
         bg_ref_sanc.inputs["Strength"].default_value = lerp(1.35, 0.72, u_ec)
 
         L_WORLD_DAWN_SUN.hide_render = False
         L_WORLD_DAWN_SUN.data.energy = lerp(3.8, 0.28, u_ec)
-        L_WORLD_DAWN_SUN.data.color = (1.0, lerp(0.60, 0.38, u_ec), lerp(0.42, 0.62, u_ec))
+        L_WORLD_DAWN_SUN.data.color = (1.0, lerp(0.78, 0.42, u_ec), lerp(0.58, 0.62, u_ec))
         if _dawn_bounce_light:
             _dawn_bounce_light.energy = lerp(640.0, 58.0, u_ec)
         if _dawn_sil_bsdf:
@@ -1204,112 +1009,78 @@ def eval_dynamic_props(fr):
             _dawn_sil_brick.inputs["Color2"].default_value = (lerp(0.64, 0.068, u_ec), lerp(0.54, 0.048, u_ec), lerp(0.65, 0.115, u_ec), 1.0)
             _dawn_sil_brick.inputs["Mortar"].default_value = (lerp(0.48, 0.032, u_ec), lerp(0.40, 0.024, u_ec), lerp(0.52, 0.064, u_ec), 1.0)
         if _dawn_nb_bsdf:
-            _dawn_nb_bsdf.inputs["Base Color"].default_value = (lerp(0.64, 0.065, u_ec), lerp(0.44, 0.048, u_ec), lerp(0.52, 0.115, u_ec), 1.0)
-            _dawn_nb_bsdf.inputs["Emission Strength"].default_value = lerp(0.28, 0.03, u_ec)
+            _dawn_nb_bsdf.inputs["Base Color"].default_value = (lerp(0.68, 0.065, u_ec), lerp(0.58, 0.048, u_ec), lerp(0.68, 0.115, u_ec), 1.0)
+            _dawn_nb_bsdf.inputs["Emission Strength"].default_value = lerp(0.32, 0.03, u_ec)
         L_WORLD_MOON.hide_render = True
 
         L_TYPO_KEY.location = (-3.8, 3.2, -2.2)
         L_TYPO_KEY.data.energy  = lerp(95.0, 175.0, u_ec)
-        L_TYPO_KEY.data.color   = (lerp(1.0, 0.96, u_ec), lerp(0.80, 0.88, u_ec), lerp(0.68, 1.0, u_ec))
+        L_TYPO_KEY.data.color   = (lerp(1.0, 0.98, u_ec), lerp(0.88, 0.92, u_ec), lerp(0.76, 1.0, u_ec))
         L_TYPO_RIM.data.energy  = lerp(55.0, 72.0, u_ec)
-        L_TYPO_RIM.data.color   = (lerp(1.0, 0.82, u_ec), lerp(0.48, 0.34, u_ec), lerp(0.62, 0.96, u_ec))
+        L_TYPO_RIM.data.color   = (lerp(0.76, 1.0, u_ec), lerp(0.88, 0.34, u_ec), lerp(1.0, 0.62, u_ec))
         L_TYPO_WARM.data.energy = 0.0
     else:
-        # Hollow Days: Pure Cold Blue-Violet Night Reflections (mix_sanc_ref=1.0 -> ZERO foreign amber glare on Rotunda glass!)
         mix_ref.inputs["Fac"].default_value = 0.0
-        mix_sanc_ref.inputs["Fac"].default_value = 1.0
-        bg_ref_sanc.inputs["Strength"].default_value = 0.92
-        rmp_sky.color_ramp.elements[0].color = (0.042, 0.048, 0.265, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.022, 0.024, 0.150, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.007, 0.008, 0.055, 1.0)
-        cld_mix.inputs[7].default_value = (0.28, 0.15, 0.44, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.24
+        mix_sanc_ref.inputs["Fac"].default_value = smootherstep((t - 34.80) / 0.50)
+        bg_ref_sanc.inputs["Strength"].default_value = 0.88
+        rmp_sky.color_ramp.elements[0].color = (0.040, 0.095, 0.320, 1.0)
+        rmp_sky.color_ramp.elements[1].color = (0.015, 0.040, 0.165, 1.0)
+        rmp_sky.color_ramp.elements[2].color = (0.004, 0.012, 0.058, 1.0)
+        cld_mix.inputs[7].default_value = (0.34, 0.14, 0.24, 1.0)
+        bg_cam.inputs["Strength"].default_value = 1.25
 
         L_WORLD_DAWN_SUN.hide_render = True
         L_WORLD_MOON.hide_render = False
-        is_crim_corridor = (31.05 <= t <= 32.22)
-        L_WORLD_MOON.data.energy = 3.8 if is_crim_corridor else 2.6
-        L_WORLD_MOON.data.color  = (1.00, 0.10, 0.30) if is_crim_corridor else (0.62, 0.78, 1.00)
-        if rot_info.get("crimson_guide_light"):
-            rot_info["crimson_guide_light"].energy = 6800.0 if is_crim_corridor else 420.0
-            rot_info["crimson_guide_light"].color  = (1.00, 0.05, 0.20) if is_crim_corridor else (1.00, 0.16, 0.42)
-        # Shift Rotunda cove/floor/niche LED strips from cool cobalt to blazing crimson across 31.05..32.22s!
-        for _cm in rot_info.get("crimson_shift_mats", []):
-            _bs = _cm.node_tree.nodes.get("Principled BSDF")
-            if _bs:
-                if is_crim_corridor:
-                    _bs.inputs["Emission Color"].default_value = (1.00, 0.06, 0.24, 1.0)
-                    _bs.inputs["Emission Strength"].default_value = 3.4 * bass_m
-                else:
-                    _bs.inputs["Emission Color"].default_value = (0.30, 0.40, 0.96, 1.0)
+        L_WORLD_MOON.data.energy = 2.6
 
         is_sanc = (t >= 35.0)
-        is_crim = (28.76 <= t < 29.34) or (31.16 <= t < 32.22)
+        is_crim = (28.76 <= t < 29.34) or (31.18 <= t < 32.22)  # Luminous centered crimson key on L06b "kitto" & L08a "okotte"!
         is_l09a = (33.04 <= t < 34.04)
         L_TYPO_KEY.location = (-1.6, 3.2, -2.2) if is_crim else (-3.8, 3.2, -2.2)
-        L_TYPO_KEY.data.energy  = 340.0 if is_l09a else (360.0 if is_crim else (310.0 if is_sanc else 290.0))
-        L_TYPO_KEY.data.color   = (0.98, 0.94, 0.96) if is_crim else (0.92, 0.97, 1.0)
-        L_TYPO_RIM.data.energy  = 115.0 if is_l09a else (130.0 if is_crim else (66.0 if is_sanc else 62.0))
-        L_TYPO_RIM.data.color   = (0.28, 0.82, 1.00) if is_l09a else ((1.0, 0.38, 0.64) if is_crim else (1.0, 0.34, 0.66))
+        L_TYPO_KEY.data.energy  = 780.0 if is_l09a else (360.0 if is_crim else (310.0 if is_sanc else 290.0))
+        L_TYPO_KEY.data.color   = (0.98, 0.94, 0.96) if is_crim else (0.92, 0.96, 1.0)
+        L_TYPO_RIM.data.energy  = 160.0 if is_l09a else (130.0 if is_crim else (66.0 if is_sanc else 62.0))
+        L_TYPO_RIM.data.color   = (1.0, 0.38, 0.64) if is_crim else (1.0, 0.34, 0.66)
         L_TYPO_WARM.data.energy = 0.0
 
-    # Circle Match-Cut Pink-Magenta (#FF4D8D) Reflection Boost on Water Basin across 39.40s..40.20s (calibrated -> glossy liquid depth, ZERO flat salmon clipping!)
-    if vault_info.get("magenta_ring_light"):
-        u_mag = smootherstep((t - 39.40) / 0.65) if t >= 39.40 else 0.0
-        vault_info["magenta_ring_light"].energy = 260.0 * u_mag
-    # Hide rear Sanctuary pillars ONLY during top-down nadir lock (t>=39.75) so ZERO diagonal dark rectangular slab cuts across bottom-left water on Frame 26!
-    if vault_info.get("sanc_pillars_objs"):
-        show_spil = (not is_rooftop) and (t < 39.75)
-        for _spo in vault_info["sanc_pillars_objs"]:
-            _spo.hide_render = not show_spil
-            _spo.hide_viewport = not show_spil
-
-    # Camera Transition Veil (24.84..25.40s eclipse plunge ONLY; 40.20s stays 100% visible for Circle Match-Cut into Act III!)
+    # Camera Transition Veils (24.84..25.40s translucent eclipse plunge, 40.08..40.20s gentle nocturnal dissolve to Act III!)
     if 24.84 <= t <= 25.40:
         va = smootherstep((t - 24.84) / 0.26) * (1.0 - smootherstep((t - 25.12) / 0.28))
         v_rad_on.outputs[0].default_value = 1.0
-        v_em.inputs["Strength"].default_value = 1.65
-        v_al.outputs[0].default_value = va * 0.88
+        v_em.inputs["Strength"].default_value = 1.25
+        v_al.outputs[0].default_value = va * 0.62
+        veil_quad.hide_render = (va < 0.005)
+    elif t >= 40.08:
+        va = smootherstep((t - 40.08) / 0.12) * 0.68
+        v_rad_on.outputs[0].default_value = 0.0
+        v_em.inputs["Strength"].default_value = 0.90
+        v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
     else:
         veil_quad.hide_render = True
         v_al.outputs[0].default_value = 0.0
 
-    # Diegetic Architectural MV Video Playback & Real 3D Fluid Update + Figure-8 Eye-Leading Butterflies!
+    # Diegetic Architectural MV Video Playback & Real 3D Fluid Update
     if is_rooftop:
         set_clip_tex(bb_roof_left,  "act2_1", max(0.0, t - 22.20))
         set_clip_tex(bb_roof_right, "act2_1", max(0.0, t - 22.20 + 0.8))
-        animate_mv_butterflies(roof_butterflies, t, t_ref=17.72, eye_lead_paths=ACT2_ROOF_EYE_LEAD)
+        # EXACT Act I t_ref=17.72 -> 100% seamless butterfly wing & position continuity across 178 -> 001!
+        animate_mv_butterflies(roof_butterflies, t, t_ref=17.72)
     else:
-        # Unclipped centered MV clip timing on Rotunda monitors (eliminates mid-scroll clipped "03|04" & "05|06" half-digits on Frames 16 & 19!)
-        set_clip_tex(bb_rot_W,  "act2_2", max(0.0, t - 27.02))
-        set_clip_tex(bb_rot_E,  "city_3", max(0.0, t - 28.50))
+        set_clip_tex(bb_rot_W,  "act2_2", max(0.0, t - 25.12) + 1.65)
+        set_clip_tex(bb_rot_E,  "act2_3", max(0.0, t - 28.00))
         set_clip_tex(bb_rot_NW, "act2_4", max(0.0, t - 30.00))
         set_clip_tex(bb_sanc_R, "act2_5", max(0.0, t - 35.00))
-        animate_mv_butterflies(sanc_butterflies, t, t_ref=35.00, eye_lead_paths=ACT2_SANC_EYE_LEAD)
+        animate_mv_butterflies(sanc_butterflies, t, t_ref=35.00)
+        # Update ALL 3D Liquid Physics (water waves, organic falling sphere, splash crown, 16 droplets, Worthington jet!)
         update_sanctuary_fluid(vault_info, t, t_impact=39.20)
-        if t >= 39.40 and vault_info.get("bed_emit_val"):
-            u_mg = smootherstep((t - 39.40) / 0.65)
-            vault_info["bed_emit_val"].outputs[0].default_value = max(
-                vault_info["bed_emit_val"].outputs[0].default_value, 1.35 * u_mg
-            )
 
-    # Animate all 16 Sculpted 3D Kinetic Phrases + Synchronized 2D Static Lower-Third Subtitles!
-    active_sub_key, active_sub_alpha = None, 0.0
-    for sub_k, ent, t_min, t_max, style, ent_d, ext_d in BEAT_SPECS:
+    # Animate all 15 Sculpted 3D Kinetic Phrases
+    for ent, t_min, t_max, style, ent_d, ext_d in BEAT_SPECS:
         if t_min <= t < t_max:
-            u_vis = animate_sculpted_phrase(ent, t, style=style, t_min=t_min, t_max=t_max, ent_dur=ent_d, exit_dur=ext_d)
-            if sub_k == "L09a" and u_vis > 0.001:
-                # Crisp luminous pure-white pop over the dark reflective glass bridge & cyan-magenta horizon fog!
-                for _ce in ent["chars"]:
-                    _bs = _ce["bsdf"]
-                    _bs.inputs["Emission Color"].default_value = (1.00, 0.995, 1.00, 1.0)
-                    _bs.inputs["Emission Strength"].default_value = 2.05 * u_vis
-            if u_vis > active_sub_alpha:
-                active_sub_key, active_sub_alpha = sub_k, u_vis
+            animate_sculpted_phrase(ent, t, style=style, t_min=t_min, t_max=t_max, ent_dur=ent_d, exit_dur=ext_d)
         else:
             set_tree_vis(ent["root"], False)
-    comp["set_subtitle"](active_sub_key, active_sub_alpha)
 
 def normalize_monotonic_mtimes(folder):
     pngs = sorted(fn for fn in os.listdir(folder) if fn.endswith(".png"))
@@ -1395,10 +1166,19 @@ if __name__ == "__main__":
                 if ebb:
                     msg += f" | {enm} u[{ebb[0]:.2f},{ebb[1]:.2f}] v[{ebb[2]:.2f},{ebb[3]:.2f}] z={ebb[4]:.1f}m"
             print(msg, flush=True)
+        for sw_t in (31.20, 31.28, 31.38):
+            fr_sw = int(round((sw_t - ACT2_START) * FPS))
+            eval_dynamic_props(fr_sw)
+            bpy.context.view_layer.update()
+            cp_sw = cam_obj.location
+            rad_sw = math.hypot(cp_sw.x, cp_sw.y - 170.0)
+            print(f"[ROTUNDA_SWOOP t={sw_t:5.2f}s] cam=({cp_sw.x:.2f},{cp_sw.y:.2f},{cp_sw.z:.2f}) R={rad_sw:.2f}m (<21.0m OK)", flush=True)
+            if rad_sw >= 21.0:
+                all_ok = False
         print(f"=== PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
     elif MODE in ("stills", "hero"):
-        if ONLY_SET is None:
+        if ONLY_SET is None and not SKIP_EXISTING:
             for fn in os.listdir(HERO_DIR):
                 if fn.endswith(".png"):
                     try: os.remove(os.path.join(HERO_DIR, fn))
@@ -1409,66 +1189,52 @@ if __name__ == "__main__":
             prefix = fname.split("_")[0]
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
+            out_p = os.path.join(HERO_DIR, fname)
+            if SKIP_EXISTING and is_valid_png_file(out_p):
+                continue
             fr = int(round((ts_s - ACT2_START) * FPS))
             eval_dynamic_props(fr)
-            out_p = os.path.join(HERO_DIR, fname)
             scene.render.filepath = out_p
             bpy.ops.render.render(write_still=True)
-            purge_unused_images()
             rendered_n += 1
             print(f"ACT2_V3_HERO t={ts_s:5.2f}s -> {fname} ({time.time()-t0:.1f}s elapsed)", flush=True)
         normalize_monotonic_mtimes(HERO_DIR)
         print(f"ACT2_V3_HERO_DONE ({rendered_n}) in {time.time()-t0:.1f}s", flush=True)
 
     elif MODE == "seq":
-        seq_out_dir = OUT_DIR_OVERRIDE if OUT_DIR_OVERRIDE else SEQ_DIR
-        os.makedirs(seq_out_dir, exist_ok=True)
-        is_chunk = (FRAME_START is not None or FRAME_END is not None)
-        if ONLY_SET is None and not is_chunk and not SKIP_EXISTING:
-            for fn in os.listdir(seq_out_dir):
+        is_chunk = (FRAME_START is not None) or (FRAME_END is not None)
+        if ONLY_SET is None and (not is_chunk) and (not SKIP_EXISTING):
+            for fn in os.listdir(SEQ_DIR):
                 if fn.endswith(".png"):
-                    try: os.remove(os.path.join(seq_out_dir, fn))
+                    try: os.remove(os.path.join(SEQ_DIR, fn))
                     except OSError: pass
         step_uniform = max(1, int(round(FPS / SEQ_FPS)))
-        frames = list(range(0, TOTAL_FRAMES + 1, step_uniform))
+        f_lo = max(0, FRAME_START) if FRAME_START is not None else 0
+        f_hi = min(TOTAL_FRAMES, FRAME_END) if FRAME_END is not None else TOTAL_FRAMES
+        frames = list(range(f_lo, f_hi + 1, step_uniform))
         t0 = time.time()
         rendered_n = 0
         skipped_n = 0
-        chunk_lbl = f" chunk=[{FRAME_START if FRAME_START is not None else 0}..{FRAME_END if FRAME_END is not None else TOTAL_FRAMES}]" if is_chunk else ""
-        print(f"[ACT2_V3_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, dt={step_uniform/FPS:.4f}s), total={len(frames)} frames{chunk_lbl} -> {seq_out_dir}", flush=True)
+        print(f"[ACT2_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, range={f_lo}..{f_hi}), total={len(frames)} frames, out={SEQ_DIR}", flush=True)
         for idx_s, fr in enumerate(frames):
-            if FRAME_START is not None and fr < FRAME_START:
-                continue
-            if FRAME_END is not None and fr > FRAME_END:
-                continue
-            prefix = f"{idx_s+1:03d}"
+            prefix = f"{fr + 1:03d}"
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
-            ts_s = ACT2_START + fr / FPS
+            ts_s = ACT2_START + fr / float(FPS)
             fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
-            out_p = os.path.join(seq_out_dir, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=2048):
+            out_p = os.path.join(SEQ_DIR, fname)
+            if SKIP_EXISTING and is_valid_png_file(out_p):
                 skipped_n += 1
                 continue
             eval_dynamic_props(fr)
             scene.render.filepath = out_p
             bpy.ops.render.render(write_still=True)
-            purge_unused_images()
             rendered_n += 1
+            if rendered_n % 10 == 0:
+                purge_unused_images()
             if rendered_n % 5 == 0 or idx_s == len(frames) - 1:
                 el = time.time() - t0
-                print(f"[ACT2_V3_SEQ] rendered={rendered_n} skipped={skipped_n} ({prefix} {ts_s:.2f}s) | {el:.1f}s elapsed", flush=True)
+                print(f"[ACT2_SEQ] rendered={rendered_n} skipped={skipped_n} total={len(frames)} ({prefix} {ts_s:.2f}s) | {el:.1f}s elapsed", flush=True)
         if not is_chunk:
-            normalize_monotonic_mtimes(seq_out_dir)
-        print(f"ACT2_V3_SEQ_DONE (rendered={rendered_n}, skipped={skipped_n}) in {(time.time()-t0)/60:.2f}m", flush=True)
-
-    elif MODE == "qa":
-        os.makedirs(QA_OUT, exist_ok=True)
-        for ts_s in QA_TIMES:
-            fr = int(round((ts_s - ACT2_START) * FPS))
-            eval_dynamic_props(fr)
-            out_p = os.path.join(QA_OUT, f"qa_{ts_s:05.2f}s.png")
-            scene.render.filepath = out_p
-            bpy.ops.render.render(write_still=True)
-            purge_unused_images()
-            print(f"ACT2_QA t={ts_s:05.2f}s -> {out_p}", flush=True)
+            normalize_monotonic_mtimes(SEQ_DIR)
+        print(f"ACT2_SEQ_DONE rendered={rendered_n} skipped={skipped_n} in {(time.time()-t0)/60:.2f}m", flush=True)

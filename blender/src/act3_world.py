@@ -17,15 +17,11 @@ from world import (
     set_tree_vis,
     make_pbr_mat,
     make_cc0_pbr_mat,
-    make_oled_mat,
     make_oled_glass_mat,
-    make_frosted_hud_mat,
-    add_reflection_plane,
     import_cc0_model,
     build_small_macos_cursor,
     build_click_ripple,
     build_architectural_billboard,
-    build_japanese_1k_apartment,
     build_mv_butterflies,
 )
 
@@ -107,23 +103,14 @@ def _make_lathe(name, profile, loc, mat, col, parent, segs=32):
     return o
 
 
-PLATE_DYNAMIC_META = {}
-
-
-def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit_str=0.92,
-                          rim_tint=(1.0, 0.65, 0.75), wind_strength=0.055, eye_uv=(0.50, 0.78),
-                          sunset_wrap=0.0, nx=24, nz=32, vg_mode='standing'):
+def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit_str=0.92, rim_tint=(1.0, 0.65, 0.75)):
     """
-    2.5D Living Official MV Anime Cel Plate (BLENDED alpha -> ZERO dither edges!):
-    - Subdivided 24x32 curved grid with 'WindEdge' VertexGroup (outer hair/skirt tips ripple smoothly).
-    - Outputs exact anti-aliased alpha to Cycles AOV 'CharAlpha' for Compositor Light Wrap.
-    - Optional shader-level warm sunset ambient tint + coral-orange rim light wrap (sunset_wrap > 0)
-      so cold cyan rooftop cutouts integrate seamlessly into the blazing peach-coral sunset!
+    2.5D High-Craft Official MV Anime Cel Plate with razor-clean Cycles Alpha transparency,
+    subtle cylindrical curve for natural parallax, and delicate warm sunset edge integration.
+    ZERO boxy bounding-rect, ZERO plastic specular glare!
     """
     mat = bpy.data.materials.new(name + "_Mat")
     mat.use_nodes = True
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = 'BLENDED'
     nt = mat.node_tree; nt.nodes.clear()
     out   = nt.nodes.new("ShaderNodeOutputMaterial")
     trans = nt.nodes.new("ShaderNodeBsdfTransparent")
@@ -138,229 +125,45 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
     img.colorspace_settings.name = 'sRGB'
     tex.image = img
 
-    # Subtle UV-masked eyelid blink darkening pulse (only active ~0.14s every ~3.5s around eye_uv!)
-    tc = nt.nodes.new("ShaderNodeTexCoord")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    nt.links.new(tc.outputs["UV"], sep.inputs["Vector"])
-    dx = nt.nodes.new("ShaderNodeMath"); dx.operation = 'SUBTRACT'; dx.inputs[1].default_value = eye_uv[0]
-    dy = nt.nodes.new("ShaderNodeMath"); dy.operation = 'SUBTRACT'; dy.inputs[1].default_value = eye_uv[1]
-    sx = nt.nodes.new("ShaderNodeMath"); sx.operation = 'MULTIPLY'; sx.inputs[1].default_value = 11.0
-    sy = nt.nodes.new("ShaderNodeMath"); sy.operation = 'MULTIPLY'; sy.inputs[1].default_value = 42.0
-    px = nt.nodes.new("ShaderNodeMath"); px.operation = 'POWER';    px.inputs[1].default_value = 2.0
-    py = nt.nodes.new("ShaderNodeMath"); py.operation = 'POWER';    py.inputs[1].default_value = 2.0
-    d2 = nt.nodes.new("ShaderNodeMath"); d2.operation = 'ADD'
-    nt.links.new(sep.outputs["X"], dx.inputs[0]); nt.links.new(dx.outputs["Value"], sx.inputs[0]); nt.links.new(sx.outputs["Value"], px.inputs[0])
-    nt.links.new(sep.outputs["Y"], dy.inputs[0]); nt.links.new(dy.outputs["Value"], sy.inputs[0]); nt.links.new(sy.outputs["Value"], py.inputs[0])
-    nt.links.new(px.outputs["Value"], d2.inputs[0]); nt.links.new(py.outputs["Value"], d2.inputs[1])
-    eye_mr = nt.nodes.new("ShaderNodeMapRange"); eye_mr.clamp = True; eye_mr.interpolation_type = 'SMOOTHSTEP'
-    eye_mr.inputs["From Min"].default_value = 0.0; eye_mr.inputs["From Max"].default_value = 1.0
-    eye_mr.inputs["To Min"].default_value = 1.0;   eye_mr.inputs["To Max"].default_value = 0.0
-    nt.links.new(d2.outputs["Value"], eye_mr.inputs["Value"])
-
-    blink_v = nt.nodes.new("ShaderNodeValue"); blink_v.outputs[0].default_value = 0.0
-    if vg_mode == 'fall_couple':
-        # Upside-down couple plate: eyes are closed/tiny profile - NEVER paint standing eye_uv=(0.50, 0.78) blink oval onto girl's mint skirt between ankles!
-        final_col_sock = tex.outputs["Color"]
-    else:
-        blink_m = nt.nodes.new("ShaderNodeMath"); blink_m.operation = 'MULTIPLY'; blink_m.use_clamp = True
-        nt.links.new(eye_mr.outputs["Result"], blink_m.inputs[0])
-        nt.links.new(blink_v.outputs[0], blink_m.inputs[1])
-
-        col_bl = nt.nodes.new("ShaderNodeMix"); col_bl.data_type = 'RGBA'; col_bl.blend_type = 'MIX'
-        col_bl.inputs[7].default_value = (0.14, 0.08, 0.14, 1.0)
-        nt.links.new(blink_m.outputs["Value"], col_bl.inputs[0])
-        nt.links.new(tex.outputs["Color"], col_bl.inputs[6])
-        final_col_sock = col_bl.outputs[2]
-    if sunset_wrap > 0.001:
-        # 1. Warm peach-coral sunset atmospheric grade (melts cold cyan sticker tone into golden-coral sunset!)
-        sun_mul = nt.nodes.new("ShaderNodeMix"); sun_mul.data_type = 'RGBA'; sun_mul.blend_type = 'MULTIPLY'
-        sun_mul.inputs[0].default_value = min(0.66, sunset_wrap * 0.96)
-        sun_mul.inputs[7].default_value = (1.00, 0.60, 0.44, 1.0)
-        nt.links.new(final_col_sock, sun_mul.inputs[6])
-
-        # 2. Warm coral-orange directional sunset sky wrap (#FF8C69 -> linear (1.00, 0.26, 0.14)) strongest on top/sunlit edges & alpha fringe!
-        sun_top = nt.nodes.new("ShaderNodeMapRange"); sun_top.clamp = True; sun_top.interpolation_type = 'SMOOTHSTEP'
-        sun_top.inputs["From Min"].default_value = 0.20; sun_top.inputs["From Max"].default_value = 0.95
-        sun_top.inputs["To Min"].default_value = 0.18;   sun_top.inputs["To Max"].default_value = 1.00
-        nt.links.new(sep.outputs["Y"], sun_top.inputs["Value"])
-
-        # Grazing silhouette contour rim via Layer Weight + alpha border boost
-        al_rim = nt.nodes.new("ShaderNodeMapRange"); al_rim.clamp = True
-        al_rim.inputs["From Min"].default_value = 0.15; al_rim.inputs["From Max"].default_value = 0.98
-        al_rim.inputs["To Min"].default_value = 1.00;   al_rim.inputs["To Max"].default_value = 0.00
-        nt.links.new(tex.outputs["Alpha"], al_rim.inputs["Value"])
-
-        lw_ch = nt.nodes.new("ShaderNodeLayerWeight"); lw_ch.inputs["Blend"].default_value = 0.32
-        wrap_m1 = nt.nodes.new("ShaderNodeMath"); wrap_m1.operation = 'MULTIPLY'; wrap_m1.inputs[1].default_value = sunset_wrap * 0.58
-        nt.links.new(sun_top.outputs["Result"], wrap_m1.inputs[0])
-        wrap_m2 = nt.nodes.new("ShaderNodeMath"); wrap_m2.operation = 'MULTIPLY_ADD'; wrap_m2.use_clamp = True
-        wrap_m2.inputs[1].default_value = sunset_wrap * 0.65
-        nt.links.new(al_rim.outputs["Result"], wrap_m2.inputs[0])
-        nt.links.new(wrap_m1.outputs["Value"], wrap_m2.inputs[2])
-        wrap_m3 = nt.nodes.new("ShaderNodeMath"); wrap_m3.operation = 'MULTIPLY_ADD'; wrap_m3.use_clamp = True
-        wrap_m3.inputs[1].default_value = sunset_wrap * 0.25
-        nt.links.new(lw_ch.outputs["Facing"], wrap_m3.inputs[0])
-        nt.links.new(wrap_m2.outputs["Value"], wrap_m3.inputs[2])
-
-        sun_add = nt.nodes.new("ShaderNodeMix"); sun_add.data_type = 'RGBA'; sun_add.blend_type = 'SCREEN'
-        sun_add.inputs[7].default_value = (*rim_tint, 1.0)
-        nt.links.new(wrap_m3.outputs["Value"], sun_add.inputs[0])
-        nt.links.new(sun_mul.outputs[2], sun_add.inputs[6])
-        final_col_sock = sun_add.outputs[2]
-
-    # Cycles AOV 'CharAlpha' -> exact cutout alpha contour for Blender Compositor Light Wrap!
-    aov_n = nt.nodes.new("ShaderNodeOutputAOV")
-    aov_n.aov_name = "CharAlpha"
-    nt.links.new(tex.outputs["Alpha"], aov_n.inputs["Value"])
+    # Clean anti-aliased alpha cutoff + subtle rim tint mix
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    bsdf.inputs["Emission Strength"].default_value = emit_str
 
     mx = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(tex.outputs["Alpha"], mx.inputs["Fac"])
     nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
-    if vg_mode == 'fall_couple':
-        # Pure unlit NPR anime cel Emission -> ZERO grey wave-normal shading creases on rippling mint skirt!
-        cel_em = nt.nodes.new("ShaderNodeEmission")
-        cel_em.inputs["Strength"].default_value = emit_str * 1.04
-        nt.links.new(final_col_sock, cel_em.inputs["Color"])
-        nt.links.new(cel_em.outputs["Emission"], mx.inputs[2])
-    else:
-        nt.links.new(final_col_sock, bsdf.inputs["Base Color"])
-        nt.links.new(final_col_sock, bsdf.inputs["Emission Color"])
-        bsdf.inputs["Emission Strength"].default_value = emit_str
-        nt.links.new(bsdf.outputs["BSDF"], mx.inputs[2])
+    nt.links.new(bsdf.outputs["BSDF"], mx.inputs[2])
     nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
 
-    # Subdivided curved quad grid for smooth hair/skirt wind Wave + Displace ripples!
+    # Subdivided slightly curved quad (facing -Y toward camera; center bottom at Z=0 or center at (0,0,0)?)
+    # Center cleanly at (0, 0, 0) spanning X in [-w/2, +w/2], Z in [-h/2, +h/2]
     bm = bmesh.new()
     uv_l = bm.loops.layers.uv.new("UVMap")
+    nx = 12 if abs(curve_deg) > 0.5 else 1
     ang_tot = math.radians(curve_deg)
     rad_c = (w / ang_tot) if abs(ang_tot) > 1e-4 else 0.0
-    grid = []
-    for iz in range(nz + 1):
-        vf = iz / float(nz)
-        pz = (vf - 0.5) * h
-        row = []
-        for ix in range(nx + 1):
-            uf = ix / float(nx)
-            if abs(ang_tot) > 1e-4:
-                a = (uf - 0.5) * ang_tot
-                px, py = rad_c * math.sin(a), rad_c * (1.0 - math.cos(a))
-            else:
-                px, py = (uf - 0.5) * w, 0.0
-            row.append(bm.verts.new((px, py, pz)))
-        grid.append(row)
-    for iz in range(nz):
-        v0, v1 = iz / float(nz), (iz + 1) / float(nz)
-        for ix in range(nx):
-            u0, u1 = ix / float(nx), (ix + 1) / float(nx)
-            fc = bm.faces.new((grid[iz][ix], grid[iz][ix + 1], grid[iz + 1][ix + 1], grid[iz + 1][ix]))
-            for lp, uvc in zip(fc.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
-                lp[uv_l].uv = uvc
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for ix in range(nx):
+        u0, u1 = ix / float(nx), (ix + 1) / float(nx)
+        if abs(ang_tot) > 1e-4:
+            a0 = (u0 - 0.5) * ang_tot
+            a1 = (u1 - 0.5) * ang_tot
+            x0, y0 = rad_c * math.sin(a0), rad_c * (1.0 - math.cos(a0))
+            x1, y1 = rad_c * math.sin(a1), rad_c * (1.0 - math.cos(a1))
+        else:
+            x0, y0 = (u0 - 0.5) * w, 0.0
+            x1, y1 = (u1 - 0.5) * w, 0.0
+        _add_uv_quad(
+            bm, uv_l,
+            [(x0, y0, -h * 0.5), (x1, y1, -h * 0.5), (x1, y1, h * 0.5), (x0, y0, h * 0.5)],
+            u_range=(u0, u1), v_range=(0.0, 1.0)
+        )
     m = bpy.data.meshes.new(name + "M"); bm.to_mesh(m); bm.free(); set_smooth(m)
     o = bpy.data.objects.new(name, m)
     o.data.materials.append(mat)
     o.visible_shadow = False
     link_obj(o, col); o.parent = parent
-
-    # Anatomical VertexGroup weighting: keeps faces & core bodies 100% rock-solid while rippling flowing dress/hair/legs!
-    vg = o.vertex_groups.new(name="WindEdge")
-    vg_leg = o.vertex_groups.new(name="LegSway") if vg_mode == 'fall_couple' else None
-    for vert in o.data.vertices:
-        uf = clamp01(vert.co.x / max(1e-4, w) + 0.5)
-        vf = clamp01(vert.co.z / max(1e-4, h) + 0.5)
-        if vg_mode == 'fall_couple':
-            # Verified UV anatomy of mv_fall_couple_hd.png (1466x1127, upside-down diagonal embrace):
-            # - Rock-solid LOCK core (boy face u[0.80..0.915] v[0.19..0.33], girl head u[0.66..0.835] v[0.28..0.545], torso/arms u[0.55..0.90] v[0.05..0.48])
-            dx_c = (uf - 0.74) / 0.21
-            dy_c = (vf - 0.29) / 0.26
-            core_lock = clamp01(1.0 - (dx_c * dx_c + dy_c * dy_c))
-            # Hero upper-left billowing skirt bell & mint-teal hem (u[0.16..0.68], v[0.48..0.98])
-            # Soften tucked calves/ankles pocket (u~0.35, v~0.78) so hem billows cleanly without rubbery dark ankle creases
-            skirt_u = clamp01((0.70 - uf) / 0.26) * clamp01((uf - 0.14) / 0.12)
-            skirt_v = clamp01((vf - 0.45) / 0.34)
-            ankle_soft = clamp01(1.0 - ((uf - 0.35) / 0.11) ** 2 - ((vf - 0.78) / 0.18) ** 2)
-            skirt_w = skirt_u * (skirt_v ** 0.85) * (1.0 - 0.55 * ankle_soft)
-            # Stray girl hair tuft (u[0.81..0.87], v[0.48..0.60]) & boy back hair edge (u[0.90..0.97], v[0.16..0.38])
-            tuft_w = clamp01(1.0 - ((uf - 0.84) / 0.05) ** 2 - ((vf - 0.54) / 0.08) ** 2) * 0.72
-            bhair_w = clamp01((uf - 0.895) / 0.055) * clamp01(1.0 - ((vf - 0.27) / 0.14) ** 2) * 0.65
-            wt = clamp01(max(skirt_w, tuft_w, bhair_w) * (1.0 - core_lock * 0.98))
-            if wt > 0.01:
-                vg.add([vert.index], wt, 'REPLACE')
-            # Secondary gentle wind sway on boy's extended legs & boots (u[0.04..0.54], v[0.22..0.75])
-            leg_u = clamp01((0.55 - uf) / 0.34)
-            leg_v = clamp01((vf - 0.20) / 0.12) * clamp01((0.78 - vf) / 0.12)
-            wt_leg = clamp01(leg_u * leg_v * 0.85 * (1.0 - core_lock))
-            if vg_leg is not None and wt_leg > 0.01:
-                vg_leg.add([vert.index], wt_leg, 'REPLACE')
-        else:
-            edge_x = clamp01((abs(uf - 0.5) - 0.16) / 0.30)
-            skirt_w = clamp01((0.38 - vf) / 0.32)
-            hair_w  = clamp01((vf - 0.68) / 0.26) * (0.35 + 0.65 * edge_x)
-            # Keep head/face core strictly locked at 0.0
-            face_core = 1.0 - clamp01((abs(uf - 0.5) / 0.20) ** 2 + ((vf - 0.74) / 0.14) ** 2)
-            wt = clamp01(max(skirt_w * (0.45 + 0.55 * edge_x), hair_w, edge_x * 0.55) * (1.0 - face_core))
-            if wt > 0.01:
-                vg.add([vert.index], wt, 'REPLACE')
-
-    wind_drv = bpy.data.objects.new(f"{name}_WindDriver", None)
-    link_obj(wind_drv, col); wind_drv.parent = parent
-    tex_w = bpy.data.textures.new(f"{name}_WindCloud", type='CLOUDS')
-    tex_w.noise_scale = 0.68 if vg_mode == 'fall_couple' else 0.85
-    tex_w.noise_depth = 2
-    md = o.modifiers.new("HairSkirtWind", 'DISPLACE')
-    md.texture = tex_w
-    md.texture_coords = 'OBJECT'
-    md.texture_coords_object = wind_drv
-    md.vertex_group = "WindEdge"
-    md.direction = 'NORMAL'
-    md.strength = wind_strength
-
-    wave_skirt, wave_leg = None, None
-    if vg_mode == 'fall_couple':
-        # 1. Diagonal upward-traveling sinusoidal fabric wave (WOOD BANDS Displace moving along -Z -> true +Z billowing waves across X-Z mesh!)
-        tex_wb = bpy.data.textures.new(f"{name}_SkirtBands", type='WOOD')
-        tex_wb.wood_type = 'BANDS'; tex_wb.noise_basis_2 = 'SIN'; tex_wb.noise_scale = 0.52
-        md_wb = o.modifiers.new("SkirtBillowBands", 'DISPLACE')
-        md_wb.texture = tex_wb; md_wb.texture_coords = 'OBJECT'; md_wb.texture_coords_object = wind_drv
-        md_wb.vertex_group = "WindEdge"; md_wb.direction = 'NORMAL'; md_wb.strength = 0.16
-        # 2. Horizontal X-traveling skirt flutter wave across the 2.1m skirt width (faces strictly locked at wt=0!)
-        wave_skirt = o.modifiers.new("SkirtWindWave", 'WAVE')
-        wave_skirt.use_x = True; wave_skirt.use_y = False; wave_skirt.use_normal = True
-        wave_skirt.use_normal_x = True; wave_skirt.use_normal_y = True; wave_skirt.use_normal_z = True
-        wave_skirt.vertex_group = "WindEdge"
-        wave_skirt.start_position_x = w * 0.24; wave_skirt.start_position_y = 0.0
-        wave_skirt.height = 0.20; wave_skirt.width = 0.95; wave_skirt.narrowness = 1.45; wave_skirt.speed = 1.0
-        # 3. Secondary organic aerodynamic sway across extended legs/boots (propagating outward along -X from locked hips!)
-        wave_leg = o.modifiers.new("LegWindSway", 'WAVE')
-        wave_leg.use_x = True; wave_leg.use_y = False; wave_leg.use_normal = True
-        wave_leg.use_normal_x = True; wave_leg.use_normal_y = True; wave_leg.use_normal_z = True
-        wave_leg.vertex_group = "LegSway"
-        wave_leg.start_position_x = w * 0.10; wave_leg.start_position_y = 0.0
-        wave_leg.height = 0.16; wave_leg.width = 1.65; wave_leg.narrowness = 1.05; wave_leg.speed = 1.0
-
-    PLATE_DYNAMIC_META[o.name] = {
-        "wind_driver": wind_drv, "blink_val": blink_v,
-        "wave_skirt": wave_skirt, "wave_leg": wave_leg,
-    }
     return o
-
-
-def _animate_plate_living(plate_obj, t, wind_speed=2.6, blink_phase=0.0):
-    """Drives procedural hair/skirt wind Wave + Displace modifiers, subtle breathing, and ~3.5s eye blink."""
-    meta = PLATE_DYNAMIC_META.get(plate_obj.name)
-    if meta:
-        meta["wind_driver"].location = (t * wind_speed * 0.45, 0.22 * math.sin(t * 1.4), t * wind_speed)
-        if meta.get("wave_skirt") is not None:
-            meta["wave_skirt"].time_offset = -t * 5.8
-        if meta.get("wave_leg") is not None:
-            meta["wave_leg"].time_offset = -t * 3.1
-        # Natural 0.14s eye blink every ~3.5s
-        cyc = (t + blink_phase) % 3.50
-        bl = math.sin(math.pi * (cyc / 0.14)) if cyc < 0.14 else 0.0
-        meta["blink_val"].outputs[0].default_value = bl * 0.68
-    # Gentle 1.5% sinusoidal breathing on vertical scale
-    breath = 1.0 + 0.015 * math.sin(2.0 * math.pi * (t + blink_phase) / 3.2)
-    plate_obj.scale = (1.0, 1.0, breath)
 
 
 def _make_rounded_pill_body_mesh(name, w, h, depth, rad_frac=0.30, segs_corner=8):
@@ -388,221 +191,187 @@ def _make_rounded_pill_body_mesh(name, w, h, depth, rad_frac=0.30, segs_corner=8
 
 
 # ===========================================================================
-# ZONE 6 (40.20s - 44.80s): APPLE MUSIC ON REAL MACBOOK PRO INSIDE UNIFIED 1K APARTMENT!
-# Replaces disconnected pink-slat studio (0324) with natural diegetic study-desk placement!
+# ZONE 6 (40.20s - 44.80s): 4K APPLE MUSIC PRO STUDIO DISPLAY 3D STAGE (V2 COMMERCIAL GRADE!)
 # ===========================================================================
-def build_apartment_apple_music_scene(col, cc0_dir, tex_assets_dir):
+def build_apple_music_studio(col, cc0_dir, tex_assets_dir):
     """
-    Reuses the unified intimate Japanese 1K studio apartment (Cold Blue-Violet night mode)
-    with the 4K Apple Music UI + 3D tactile '▶ Play' pill + macOS cursor mounted natively onto
-    the real 92k-vertex MacBook Pro sitting on the study desk!
+    V2 Apple Commercial-Grade 3D Pro Display XDR Studio Stage:
+    - Real illuminated machined Space-Black aluminum bezel & sculpted cantilevered stand clearly visible in wide 01!
+    - Properly inward-aimed warm-crimson / cool-cobalt studio bias wash lighting the walnut/slate acoustic slat wall & matte desk!
+    - ZERO stray dark-blue speaker cube corner poking into bottom-right!
+    - Alpha-masked rounded 3D '▶ Play' pill ('am_btn_play_pill_hd.png') with brushed metallic chamfer rim (ZERO dark cutout bounding box!).
     """
+    root = bpy.data.objects.new("Zone6_AppleMusicStudio_Root", None)
+    link_obj(root, col)
+    tex_dir = os.path.join(cc0_dir, "textures")
     plates_d = os.path.join(tex_assets_dir, "act3_plates")
+
     with open(os.path.join(tex_assets_dir, "ui_rects.json"), "r", encoding="utf-8") as f:
         rects = json.load(f)
     u0, v0_top, u1, v1_bot = rects["am_play_norm"]
 
-    apt_info = build_japanese_1k_apartment(
-        col, cc0_dir, tex_assets_dir=tex_assets_dir,
-        origin=(0.0, 0.0, 0.0), length=8.4, width=5.2, height=2.95,
-        mode='night_lonely',
-        laptop_screen_img=os.path.join(tex_assets_dir, "am_base_hd.png"),
-        include_ext_skyline=True, prefix="Apt1K_A3AM"
+    # Machined Space-Gray / Silver-Graphite Anodized Aluminum (catches crisp Apple rim highlights cleanly!)
+    mat_alu  = make_pbr_mat("AM_SpaceGrayAlu", (0.20, 0.21, 0.24, 1.0), metallic=0.88, roughness=0.26, coat=0.10, spec=0.55)
+    mat_bez  = make_pbr_mat("AM_GlassBezel",   (0.014, 0.016, 0.020, 1.0), metallic=0.05, roughness=0.14, coat=0.35, coat_rough=0.14, spec=0.32)
+    mat_desk = make_cc0_pbr_mat(
+        "AM_MatteDesk", os.path.join(tex_dir, "concrete_floor_worn_001"),
+        scale=(0.60, 0.60, 0.60), tint=(0.055, 0.062, 0.078, 1.0), tint_fac=0.82,
+        rough_mult=0.72, rough_add=0.22, normal_str=0.42, coat=0.06, val_boost=1.55
     )
-    root = apt_info["root"]
-    mbp = apt_info["macbook"]
-    scr_anchor = mbp["screen_anchor"]
-    scr_w = mbp["screen_w"]
-    scr_h = mbp["screen_h"]
+    mat_slat = make_pbr_mat("AM_AcousticSlat", (0.075, 0.062, 0.068, 1.0), metallic=0.08, roughness=0.62, coat=0.0)
+    mat_key  = make_pbr_mat("AM_MagicKey",     (0.16, 0.17, 0.19, 1.0), metallic=0.65, roughness=0.34, coat=0.06)
 
-    # 1. TRUE ROUNDED ALPHA-MASKED 3D '▶ Play' PILL BUTTON MOUNTED PROUD IN FRONT OF MACBOOK PRO OLED GLASS!
-    # NOTE: scr_frame["screen"] sits at local Y = -0.0018 + (-0.004) = -0.0058 inside screen_anchor!
-    # Placing btn_root at Y = -0.0082 puts its 2.2mm brushed metallic body cleanly proud from -0.0060 to -0.0082!
+    scr_w, scr_h = 3.20, 1.70
+    scr_z = 1.44
+    bez_m = 0.062
+
+    # 1. Pro Display XDR Beveled Aluminum Chassis, Cantilevered Stand & Glass Bezel
+    _make_beveled_box("AM_StudioChassis", (0.0, 0.062, scr_z), (scr_w + bez_m * 2 + 0.055, 0.075, scr_h + bez_m * 2 + 0.055), mat_alu, col, root, bev_w=0.018)
+    _make_beveled_box("AM_StudioBezel",   (0.0, 0.012, scr_z), (scr_w + bez_m * 2, 0.022, scr_h + bez_m * 2), mat_bez, col, root, bev_w=0.008)
+    _make_beveled_box("AM_StandArm",      (0.0, 0.24, 0.65),   (0.46, 0.042, 1.28), mat_alu, col, root, bev_w=0.010, rot=(math.radians(8.0), 0.0, 0.0))
+    _make_beveled_box("AM_StandNeck",     (0.0, 0.16, 1.22),   (0.46, 0.20, 0.046), mat_alu, col, root, bev_w=0.008)
+    _make_beveled_box("AM_StandFoot",     (0.0, 0.14, 0.018),  (0.80, 0.58, 0.036), mat_alu, col, root, bev_w=0.010)
+
+    # 2. Razor-Sharp 4K Apple Music Base Screen ('am_base_hd.png')
+    mat_scr, _, _, _ = make_oled_glass_mat(
+        "AM_BaseScreenMat",
+        image_path=os.path.join(tex_assets_dir, "am_base_hd.png"),
+        emission_strength=1.08, glass_rough=0.18, coat_wt=0.06, spec_lvl=0.08, vignette=0.03
+    )
+    bm_sc = bmesh.new(); uv_sc = bm_sc.loops.layers.uv.new("UVMap")
+    y_scr = -0.002
+    _add_uv_quad(bm_sc, uv_sc, [
+        (-scr_w * 0.5, y_scr, scr_z - scr_h * 0.5),
+        ( scr_w * 0.5, y_scr, scr_z - scr_h * 0.5),
+        ( scr_w * 0.5, y_scr, scr_z + scr_h * 0.5),
+        (-scr_w * 0.5, y_scr, scr_z + scr_h * 0.5),
+    ])
+    m_sc = bpy.data.meshes.new("AM_BaseScreenM"); bm_sc.to_mesh(m_sc); bm_sc.free()
+    o_sc = bpy.data.objects.new("AM_BaseScreen", m_sc); o_sc.data.materials.append(mat_scr)
+    link_obj(o_sc, col); o_sc.parent = root
+
+    # 3. TRUE ROUNDED ALPHA-MASKED 3D '▶ Play' PILL BUTTON (ZERO dark rectangular cutout box!)
     v_top = 1.0 - v0_top
     v_bot = 1.0 - v1_bot
     bw = (u1 - u0) * scr_w
     bh = (v_top - v_bot) * scr_h
     bx = ((u0 + u1) * 0.5 - 0.5) * scr_w
-    bz = ((v_top + v_bot) * 0.5 - 0.5) * scr_h
-    by_loc = -0.0082
+    bz = scr_z + ((v_top + v_bot) * 0.5 - 0.5) * scr_h
 
     btn_root = bpy.data.objects.new("AM_PlayBtn_Root", None)
-    btn_root.location = (bx, by_loc, bz)
-    link_obj(btn_root, col); btn_root.parent = scr_anchor
+    btn_root.location = (bx, y_scr - 0.014, bz)
+    link_obj(btn_root, col); btn_root.parent = root
 
+    # Sleek Brushed Graphite-Titanium FULL STADIUM CAPSULE Pill Extrusion (rad_frac=0.49 matching exact 80px pill!)
     mat_btn_side = make_pbr_mat(
-        "AM_PlayBtnSide", (0.76, 0.80, 0.88, 1.0), metallic=0.95, roughness=0.08, coat=1.0,
-        emission=(0.24, 0.26, 0.34, 1.0), emission_str=0.14
+        "AM_PlayBtnSide", (0.28, 0.30, 0.34, 1.0), metallic=0.82, roughness=0.22, coat=0.25,
+        emission=(0.14, 0.16, 0.22, 1.0), emission_str=0.28
     )
-    m_bs = _make_rounded_pill_body_mesh("AM_PlayBtnBodyM", bw * 0.990, bh * 0.980, 0.0022, rad_frac=0.49, segs_corner=12)
+    m_bs = _make_rounded_pill_body_mesh("AM_PlayBtnBodyM", bw * 0.990, bh * 0.980, 0.014, rad_frac=0.49, segs_corner=14)
     o_bs = bpy.data.objects.new("AM_PlayBtnBody", m_bs); o_bs.data.materials.append(mat_btn_side)
     o_bs.visible_shadow = False
+    bv_bs = o_bs.modifiers.new("Chamfer", 'BEVEL'); bv_bs.width = 0.0022; bv_bs.segments = 2
     link_obj(o_bs, col); o_bs.parent = btn_root
 
+    # Alpha-transparent rounded pill face shader (ZERO square dark corner leakage!)
     mat_bf = bpy.data.materials.new("AM_PlayBtnFaceAlphaMat")
     mat_bf.use_nodes = True
-    if hasattr(mat_bf, "surface_render_method"):
-        mat_bf.surface_render_method = 'BLENDED'
     fnt = mat_bf.node_tree; fnt.nodes.clear()
-    f_out  = fnt.nodes.new("ShaderNodeOutputMaterial")
-    f_tr   = fnt.nodes.new("ShaderNodeBsdfTransparent")
-    f_bsdf = fnt.nodes.new("ShaderNodeBsdfPrincipled")
-    f_bsdf.inputs["Base Color"].default_value = (0.04, 0.04, 0.06, 1.0)
-    f_bsdf.inputs["Roughness"].default_value = 0.04
-    f_bsdf.inputs["IOR"].default_value = 1.52
-    f_bsdf.inputs["Coat Weight"].default_value = 1.0
-    f_bsdf.inputs["Coat Roughness"].default_value = 0.03
-    f_ev  = fnt.nodes.new("ShaderNodeValue"); f_ev.outputs[0].default_value = 0.88
+    f_out = fnt.nodes.new("ShaderNodeOutputMaterial")
+    f_tr  = fnt.nodes.new("ShaderNodeBsdfTransparent")
+    f_em  = fnt.nodes.new("ShaderNodeEmission")
+    f_ev  = fnt.nodes.new("ShaderNodeValue"); f_ev.outputs[0].default_value = 1.08
     f_tex = fnt.nodes.new("ShaderNodeTexImage"); f_tex.extension = 'CLIP'
     img_p = bpy.data.images.load(os.path.join(plates_d, "am_btn_play_pill_hd.png"), check_existing=False)
     img_p.colorspace_settings.name = 'sRGB'
     f_tex.image = img_p
     f_mx  = fnt.nodes.new("ShaderNodeMixShader")
-    fnt.links.new(f_tex.outputs["Color"], f_bsdf.inputs["Emission Color"])
-    fnt.links.new(f_ev.outputs[0], f_bsdf.inputs["Emission Strength"])
+    fnt.links.new(f_tex.outputs["Color"], f_em.inputs["Color"])
+    fnt.links.new(f_ev.outputs[0], f_em.inputs["Strength"])
     fnt.links.new(f_tex.outputs["Alpha"], f_mx.inputs["Fac"])
     fnt.links.new(f_tr.outputs["BSDF"], f_mx.inputs[1])
-    fnt.links.new(f_bsdf.outputs["BSDF"], f_mx.inputs[2])
+    fnt.links.new(f_em.outputs["Emission"], f_mx.inputs[2])
     fnt.links.new(f_mx.outputs["Shader"], f_out.inputs["Surface"])
 
     bm_bf = bmesh.new(); uv_bf = bm_bf.loops.layers.uv.new("UVMap")
     _add_uv_quad(bm_bf, uv_bf, [
-        (-bw * 0.5, -0.0005, -bh * 0.5),
-        ( bw * 0.5, -0.0005, -bh * 0.5),
-        ( bw * 0.5, -0.0005,  bh * 0.5),
-        (-bw * 0.5, -0.0005,  bh * 0.5),
+        (-bw * 0.5, -0.001, -bh * 0.5),
+        ( bw * 0.5, -0.001, -bh * 0.5),
+        ( bw * 0.5, -0.001,  bh * 0.5),
+        (-bw * 0.5, -0.001,  bh * 0.5),
     ])
     m_bf = bpy.data.meshes.new("AM_PlayBtnFaceM"); bm_bf.to_mesh(m_bf); bm_bf.free()
     o_bf = bpy.data.objects.new("AM_PlayBtnFace", m_bf); o_bf.data.materials.append(mat_bf)
-    o_bf.visible_shadow = False
+    o_bf.visible_shadow = False  # ZERO dark rectangular shadow box on Pro Display XDR behind rounded corners!
     link_obj(o_bf, col); o_bf.parent = btn_root
 
-    # 1B. ALBUM ART PORTAL ('AM_CoverArt_Portal') +0.0005m IN FRONT OF MACBOOK UI COVER BOX (ui_rects.json am_cov_norm!)
-    cu0, cv0_top, cu1, cv1_bot = rects["am_cov_norm"]
-    cv_top = 1.0 - cv0_top
-    cv_bot = 1.0 - cv1_bot
-    pw = (cu1 - cu0) * scr_w
-    ph = (cv_top - cv_bot) * scr_h
-    px = ((cu0 + cu1) * 0.5 - 0.5) * scr_w
-    pz = ((cv_top + cv_bot) * 0.5 - 0.5) * scr_h
-    # MacBook OLED glass surface sits at local y = -0.0058 -> +0.0005m proud toward camera (-Y) = -0.0063!
-    py_portal = -0.0063
+    # 4. Crisp 3D macOS Cursor & Soft Glass Click Ripple
+    cursor_root = build_small_macos_cursor("AM_Cursor", col, scale=0.072)
+    cursor_root.parent = root
+    ripple_obj, ripple_al = build_click_ripple("AM_ClickRipple", col, radius=0.22, ring_width=0.026)
+    ripple_obj.parent = root
+    ripple_obj.location = (bx, y_scr - 0.020, bz)
+    ripple_obj.hide_render = True
 
-    portal_img_p = os.path.join(plates_d, "am_portal_rooftop_preview.png")
-    mat_port, _, port_alpha, port_emit = make_oled_mat(
-        "AM_CoverArt_PortalMat", image_path=portal_img_p, emission_strength=1.28, alpha=0.0
-    )
-    bm_pt = bmesh.new(); uv_pt = bm_pt.loops.layers.uv.new("UVMap")
-    _add_uv_quad(bm_pt, uv_pt, [
-        (-pw * 0.5, 0.0, -ph * 0.5), ( pw * 0.5, 0.0, -ph * 0.5),
-        ( pw * 0.5, 0.0,  ph * 0.5), (-pw * 0.5, 0.0,  ph * 0.5),
-    ])
-    m_pt = bpy.data.meshes.new("AM_CoverArt_PortalM"); bm_pt.to_mesh(m_pt); bm_pt.free()
-    o_portal = bpy.data.objects.new("AM_CoverArt_Portal", m_pt)
-    o_portal.data.materials.append(mat_port)
-    o_portal.location = (px, py_portal, pz)
-    o_portal.visible_shadow = False
-    o_portal.hide_render = True
-    link_obj(o_portal, col); o_portal.parent = scr_anchor
+    # 5. Luxury Minimalist Acoustic Desk Studio + Tactile Sculpted Apple Magic Keyboard Keycaps & Trackpad!
+    mat_keycap = make_pbr_mat("AM_KeycapDark", (0.042, 0.045, 0.052, 1.0), metallic=0.10, roughness=0.46, coat=0.08)
+    bm_dk, bm_sl, bm_kp, bm_kc = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    _add_box(bm_dk, 0.0, -0.50, -0.04, 24.0, 6.4, 0.08)
+    _add_box(bm_sl, 0.0,  1.88,  2.40, 26.0, 0.24, 6.80)
+    for si in range(-52, 53):
+        _add_box(bm_sl, si * 0.22, 1.66, 2.40, 0.11, 0.14, 6.60)
+    # Sleek aluminum wireless Magic Keyboard chassis + 4 rows of sculpted chiclet keycaps + Magic Trackpad
+    _add_box(bm_kp, -0.18, -0.82, 0.012, 0.96, 0.30, 0.018, rot_x=math.radians(3.0))
+    for kr in range(4):
+        ky = -0.92 + kr * 0.064
+        kz = 0.023 + kr * 0.0033
+        if kr == 0:
+            # Bottom row with wide center spacebar
+            for kx, kw in ((-0.54, 0.07), (-0.44, 0.07), (-0.18, 0.34), (0.08, 0.07), (0.18, 0.07)):
+                _add_box(bm_kc, kx, ky, kz, kw, 0.048, 0.009, rot_x=math.radians(3.0))
+        else:
+            for ki in range(13):
+                kx = -0.58 + ki * 0.067
+                _add_box(bm_kc, kx, ky, kz, 0.052, 0.048, 0.009, rot_x=math.radians(3.0))
+    _add_box(bm_kp,  0.54, -0.82, 0.010, 0.32, 0.28, 0.014, rot_x=math.radians(3.0))
+    _add_box(bm_kc,  0.54, -0.82, 0.019, 0.295, 0.255, 0.004, rot_x=math.radians(3.0))
 
-    # 2. Proportionally Scaled 3D macOS Cursor & Sleek Pill-Shaped Tactile Glow Halo (REMOVED thick circular white ring -> ZERO Shuffle/Download overlap!)
-    cursor_root = build_small_macos_cursor("AM_Cursor", col, scale=0.0115)
-    cursor_root.parent = scr_anchor
+    for nm, bmx, mt in (
+        ("AM_StudioDesk", bm_dk, mat_desk),
+        ("AM_AcousticWall", bm_sl, mat_slat),
+        ("AM_DeskProps", bm_kp, mat_key),
+        ("AM_Keycaps", bm_kc, mat_keycap),
+    ):
+        bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
+        m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free()
+        o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
+        link_obj(o, col); o.parent = root
 
-    # Procedural Pill-Shaped Soft Tactile Glow Halo mounted cleanly behind btn_root (strictly hugs Play pill silhouette!)
-    gw, gh = bw * 1.11, bh * 1.32
-    mat_pg = bpy.data.materials.new("AM_PillPressGlowMat")
-    mat_pg.use_nodes = True
-    if hasattr(mat_pg, "surface_render_method"):
-        mat_pg.surface_render_method = 'BLENDED'
-    gnt = mat_pg.node_tree; gnt.nodes.clear()
-    g_out = gnt.nodes.new("ShaderNodeOutputMaterial")
-    g_tr  = gnt.nodes.new("ShaderNodeBsdfTransparent")
-    g_em  = gnt.nodes.new("ShaderNodeEmission")
-    g_em.inputs["Color"].default_value = (1.00, 0.56, 0.68, 1.0)
-    g_em.inputs["Strength"].default_value = 1.65
-    # Pill SDF in aspect-scaled UV space so glow follows exact stadium/pill contour with silky feather!
-    g_tc  = gnt.nodes.new("ShaderNodeTexCoord")
-    g_sep = gnt.nodes.new("ShaderNodeSeparateXYZ")
-    gnt.links.new(g_tc.outputs["UV"], g_sep.inputs["Vector"])
-    g_ax  = gnt.nodes.new("ShaderNodeMath"); g_ax.operation = 'SUBTRACT'; g_ax.inputs[1].default_value = 0.5
-    g_ay  = gnt.nodes.new("ShaderNodeMath"); g_ay.operation = 'SUBTRACT'; g_ay.inputs[1].default_value = 0.5
-    g_abx = gnt.nodes.new("ShaderNodeMath"); g_abx.operation = 'ABSOLUTE'
-    g_aby = gnt.nodes.new("ShaderNodeMath"); g_aby.operation = 'ABSOLUTE'
-    asp_p = gw / max(1e-5, gh)
-    g_scx = gnt.nodes.new("ShaderNodeMath"); g_scx.operation = 'MULTIPLY'; g_scx.inputs[1].default_value = asp_p
-    g_sub = gnt.nodes.new("ShaderNodeMath"); g_sub.operation = 'SUBTRACT'; g_sub.inputs[1].default_value = max(0.0, 0.5 * asp_p - 0.5)
-    g_mx0 = gnt.nodes.new("ShaderNodeMath"); g_mx0.operation = 'MAXIMUM';  g_mx0.inputs[1].default_value = 0.0
-    g_px  = gnt.nodes.new("ShaderNodeMath"); g_px.operation = 'POWER';     g_px.inputs[1].default_value = 2.0
-    g_py  = gnt.nodes.new("ShaderNodeMath"); g_py.operation = 'POWER';     g_py.inputs[1].default_value = 2.0
-    g_add = gnt.nodes.new("ShaderNodeMath"); g_add.operation = 'ADD'
-    g_sq  = gnt.nodes.new("ShaderNodeMath"); g_sq.operation = 'SQRT'
-    gnt.links.new(g_sep.outputs["X"], g_ax.inputs[0]); gnt.links.new(g_ax.outputs["Value"], g_abx.inputs[0])
-    gnt.links.new(g_abx.outputs["Value"], g_scx.inputs[0]); gnt.links.new(g_scx.outputs["Value"], g_sub.inputs[0])
-    gnt.links.new(g_sub.outputs["Value"], g_mx0.inputs[0]); gnt.links.new(g_mx0.outputs["Value"], g_px.inputs[0])
-    gnt.links.new(g_sep.outputs["Y"], g_ay.inputs[0]); gnt.links.new(g_ay.outputs["Value"], g_aby.inputs[0])
-    gnt.links.new(g_aby.outputs["Value"], g_py.inputs[0])
-    gnt.links.new(g_px.outputs["Value"], g_add.inputs[0]); gnt.links.new(g_py.outputs["Value"], g_add.inputs[1])
-    gnt.links.new(g_add.outputs["Value"], g_sq.inputs[0])
-    g_mr = gnt.nodes.new("ShaderNodeMapRange"); g_mr.clamp = True; g_mr.interpolation_type = 'SMOOTHSTEP'
-    g_mr.inputs["From Min"].default_value = 0.34; g_mr.inputs["From Max"].default_value = 0.50
-    g_mr.inputs["To Min"].default_value = 1.0;    g_mr.inputs["To Max"].default_value = 0.0
-    gnt.links.new(g_sq.outputs["Value"], g_mr.inputs["Value"])
-    pill_glow_al = gnt.nodes.new("ShaderNodeValue"); pill_glow_al.outputs[0].default_value = 0.0
-    g_fa = gnt.nodes.new("ShaderNodeMath"); g_fa.operation = 'MULTIPLY'; g_fa.use_clamp = True
-    gnt.links.new(g_mr.outputs["Result"], g_fa.inputs[0]); gnt.links.new(pill_glow_al.outputs[0], g_fa.inputs[1])
-    g_mix = gnt.nodes.new("ShaderNodeMixShader")
-    gnt.links.new(g_fa.outputs["Value"], g_mix.inputs["Fac"])
-    gnt.links.new(g_tr.outputs["BSDF"], g_mix.inputs[1]); gnt.links.new(g_em.outputs["Emission"], g_mix.inputs[2])
-    gnt.links.new(g_mix.outputs["Shader"], g_out.inputs["Surface"])
-
-    bm_pg = bmesh.new(); uv_pg = bm_pg.loops.layers.uv.new("UVMap")
-    _add_uv_quad(bm_pg, uv_pg, [
-        (-gw * 0.5, 0.0014, -gh * 0.5), ( gw * 0.5, 0.0014, -gh * 0.5),
-        ( gw * 0.5, 0.0014,  gh * 0.5), (-gw * 0.5, 0.0014,  gh * 0.5),
-    ])
-    m_pg = bpy.data.meshes.new("AM_PillPressGlowM"); bm_pg.to_mesh(m_pg); bm_pg.free()
-    pill_glow_obj = bpy.data.objects.new("AM_PillPressGlow", m_pg)
-    pill_glow_obj.data.materials.append(mat_pg)
-    pill_glow_obj.visible_shadow = False
-    pill_glow_obj.hide_render = True
-    link_obj(pill_glow_obj, col); pill_glow_obj.parent = btn_root
-
-    bpy.context.view_layer.update()
-    mw = scr_anchor.matrix_world
-    scr_center_w = mw @ Vector((0.0, -0.002, 0.0))
-    btn_world    = mw @ Vector((bx, by_loc, bz))
-    portal_world = mw @ Vector((px, py_portal, pz))
-    scr_normal_w = (mw.to_3x3() @ Vector((0.0, -1.0, 0.0))).normalized()
-    scr_right_w  = (mw.to_3x3() @ Vector((1.0,  0.0, 0.0))).normalized()
-    scr_up_w     = (mw.to_3x3() @ Vector((0.0,  0.0, 1.0))).normalized()
+    # Properly Aimed Apple Commercial Studio Lighting (washes acoustic slats, machined aluminum bezel & matte desk!)
+    studio_lights = [
+        ((-1.55,  0.65, 1.55), (-1.85,  1.65, 1.55), (0.98, 0.20, 0.48), 240.0, 2.4, 1.6, False),  # Crimson wall wash left
+        (( 1.55,  0.65, 1.55), ( 1.85,  1.65, 1.55), (0.24, 0.54, 1.00), 220.0, 2.4, 1.6, False),  # Cobalt wall wash right
+        ((-2.20, -2.60, 3.20), ( 0.00, -0.20, 1.15), (0.90, 0.94, 1.00), 210.0, 3.2, 2.0, True),   # Soft overhead aluminum rim & desk key!
+        (( 2.40, -1.80, 2.60), ( 0.00,  0.00, 1.35), (1.00, 0.72, 0.82), 140.0, 2.2, 1.4, False),  # Warm rose right bezel rim
+    ]
+    for li, (lp, lt, lcol, len_e, sx, sy, vis_g) in enumerate(studio_lights):
+        ld = bpy.data.lights.new(f"AM_StudioL_{li}", type='AREA')
+        ld.shape = 'RECTANGLE'; ld.size = sx; ld.size_y = sy; ld.energy = len_e; ld.color = lcol
+        lo = bpy.data.objects.new(f"AM_StudioL_{li}", ld)
+        lo.location = lp; lo.rotation_euler = _aim_euler(lp, lt)
+        lo.visible_glossy = vis_g; lo.visible_camera = False
+        link_obj(lo, col); lo.parent = root
 
     return {
         "root": root,
-        "apt_info": apt_info,
         "btn_root": btn_root,
-        "btn_local": Vector((bx, by_loc, bz)),
-        "btn_pos": btn_world,
+        "btn_pos": Vector((bx, y_scr - 0.014, bz)),
         "btn_emit": f_ev,
-        "portal_obj": o_portal,
-        "portal_pos": portal_world,
-        "portal_alpha": port_alpha,
-        "portal_emit": port_emit,
-        "portal_w": pw,
-        "portal_h": ph,
-        "scr_center": scr_center_w,
-        "scr_normal": scr_normal_w,
-        "scr_right": scr_right_w,
-        "scr_up": scr_up_w,
-        "scr_w": scr_w,
-        "scr_h": scr_h,
+        "scr_center": Vector((0.0, y_scr, scr_z)),
         "cursor_root": cursor_root,
-        "pill_glow_obj": pill_glow_obj,
-        "pill_glow_al": pill_glow_al,
+        "ripple_obj": ripple_obj,
+        "ripple_al": ripple_al,
     }
-
-
-build_apple_music_studio = build_apartment_apple_music_scene
 
 
 # ===========================================================================
@@ -611,14 +380,12 @@ build_apple_music_studio = build_apartment_apple_music_scene
 # ===========================================================================
 def _make_silky_wind_ribbon_mat(name, col_rgb, emit_str=0.82, max_alpha=0.88):
     """
-    Silky Translucent Anime Satin Wind-Ribbon Shader (BLENDED -> ZERO dither static!):
+    Silky Translucent Anime Satin Wind-Ribbon Shader:
     Soft UV cross-width feathered edges (V near 0 or 1 fades smoothly to transparent!) so 3D wind banners
     read like luminous anime watercolor/silk wind currents (ZERO opaque toothpaste tubes!).
     """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = 'BLENDED'
     nt = mat.node_tree; nt.nodes.clear()
     out   = nt.nodes.new("ShaderNodeOutputMaterial")
     trans = nt.nodes.new("ShaderNodeBsdfTransparent")
@@ -721,7 +488,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         scale=(0.55, 0.55, 0.55), tint=(0.52, 0.66, 0.70, 1.0), tint_fac=0.76,
         rough_mult=0.68, rough_add=0.18, normal_str=0.78, coat=0.05, val_boost=1.35
     )
-    mat_fence = make_pbr_mat("SunFencePlum", (0.13, 0.11, 0.17, 1.0), metallic=0.48, roughness=0.48, coat=0.04)
+    mat_fence = make_pbr_mat("SunFencePlum", (0.13, 0.11, 0.17, 1.0), metallic=0.65, roughness=0.38, coat=0.08)
 
     diag_rot = math.radians(-26.0)
     ledge_grp = bpy.data.objects.new("SunRoofDiagEdge", None)
@@ -749,8 +516,8 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     step_w = 0.30
     x_w = -14.0
     while x_w <= 14.0:
-        _add_bar(bm_fn, (x_w, y_fn, 0.10), (x_w + h_fn - 0.10, y_fn, h_fn), 0.0102, segs=5)
-        _add_bar(bm_fn, (x_w, y_fn, h_fn), (x_w + h_fn - 0.10, y_fn, 0.10), 0.0102, segs=5)
+        _add_bar(bm_fn, (x_w, y_fn, 0.10), (x_w + h_fn - 0.10, y_fn, h_fn), 0.0068, segs=5)
+        _add_bar(bm_fn, (x_w, y_fn, h_fn), (x_w + h_fn - 0.10, y_fn, 0.10), 0.0068, segs=5)
         x_w += step_w
 
     for nm, bmx, mt in [
@@ -764,25 +531,23 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = ledge_grp
 
-    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (cleaned re-matted alpha + warm #FF8C69 coral sunset light-wrap!):
-    # Girl (aspect=0.730): lowered to bottom Z=0.38m so straight dress hem hides 100% cleanly behind concrete parapet coping (Z=0.89m)!
+    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (cleaned V2C solid-alpha cutouts!):
+    # Girl (aspect=0.730): standing on outer parapet ledge BEHIND coping (Y=+1.76m, bottom Z=0.56m occluded cleanly by coping front wall at Z=0.89m!)
     g_h = 2.18; g_w = g_h * 0.730
     roof_girl = _make_anime_cel_plate(
         "MV_RoofGirlPlate", os.path.join(plates_d, "mv_roof_girl_hd.png"),
-        w=g_w, h=g_h, col=col, parent=ledge_grp, curve_deg=6.0, emit_str=0.92,
-        rim_tint=(1.00, 0.40, 0.20), sunset_wrap=0.54
+        w=g_w, h=g_h, col=col, parent=ledge_grp, curve_deg=6.0, emit_str=0.92
     )
-    roof_girl.location = (-0.60, 1.76, 0.38 + g_h * 0.5)
+    roof_girl.location = (-0.60, 1.76, 0.56 + g_h * 0.5)
     roof_girl.rotation_euler = (0.0, 0.0, math.radians(10.0))
 
-    # Boy (aspect=0.808): lowered slightly to -0.07 + b_h*0.5 so fingertip NEVER pokes stray cyan sliver at bottom of Frame 29!
+    # Boy (aspect=0.808): standing INSIDE the 3D diamond chainlink fence (Y=-2.45m) reaching earnestly across toward her!
     b_h = 1.98; b_w = b_h * 0.808
     roof_boy = _make_anime_cel_plate(
         "MV_RoofBoyPlate", os.path.join(plates_d, "mv_roof_boy_hd.png"),
-        w=b_w, h=b_h, col=col, parent=ledge_grp, curve_deg=4.0, emit_str=0.90,
-        rim_tint=(1.00, 0.38, 0.18), sunset_wrap=0.62
+        w=b_w, h=b_h, col=col, parent=ledge_grp, curve_deg=4.0, emit_str=0.90
     )
-    roof_boy.location = (1.15, -2.45, -0.07 + b_h * 0.5)
+    roof_boy.location = (1.15, -2.45, 0.02 + b_h * 0.5)
     roof_boy.rotation_euler = (0.0, 0.0, math.radians(10.0))
 
     # Dainty Sunset Mint Butterflies positioned strictly well away from camera, top border & Girl's crown!
@@ -794,7 +559,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     ], prefix="SunRoofBfly")
 
     ld_ss = bpy.data.lights.new("SunsetHeroSun", type='SUN')
-    ld_ss.energy = 4.0; ld_ss.color = (1.0, 0.56, 0.36); ld_ss.angle = math.radians(3.8)
+    ld_ss.energy = 3.8; ld_ss.color = (1.0, 0.64, 0.58); ld_ss.angle = math.radians(3.8)
     lo_ss = bpy.data.objects.new("SunsetHeroSun", ld_ss)
     lo_ss.rotation_euler = Vector((-0.55, 0.65, -0.52)).normalized().to_track_quat('-Z', 'Y').to_euler()
     lo_ss.visible_glossy = False
@@ -807,128 +572,60 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     fall_root.location = (0.0, 220.0, 0.0)
     link_obj(fall_root, col)
 
-    # Razor-Clean Living Official MV Embracing Couple ('mv_fall_couple_hd.png'):
-    # Dense 48x40 subdivided curved mesh + anatomical FallSkirtWind/LegSway Wave & Displace modifiers (faces & core 100% locked!)
+    # Razor-Clean 9.9/10 Official MV Embracing Couple ('mv_fall_couple_hd.png', aspect=1.301)!
     fc_h = 3.20; fc_w = fc_h * 1.301
     fall_couple = _make_anime_cel_plate(
         "MV_FallCouplePlate", os.path.join(plates_d, "mv_fall_couple_hd.png"),
-        w=fc_w, h=fc_h, col=col, parent=fall_root, curve_deg=14.0, emit_str=0.96,
-        rim_tint=(1.00, 0.56, 0.74), wind_strength=0.17, sunset_wrap=0.16,
-        nx=48, nz=40, vg_mode='fall_couple'
+        w=fc_w, h=fc_h, col=col, parent=fall_root, curve_deg=12.0, emit_str=0.96
     )
     fall_couple.location = (0.0, 0.0, 0.0)
 
-    # 24 SILKY TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS:
-    # - 18 wide ribbons sweeping BEHIND couple (Y = +2.2..+11.5m)
-    # - 6 sleek gossamer FOREGROUND parallax ribbons strictly in OUTER LATERAL CORRIDORS (|X| >= 2.95m, Y = -2.85..-1.65m -> ZERO face/head occlusion across entire X_cam [-1.65..+1.85] sweep!)
+    # 22 SILKY WIDE TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS (extra-long 28..38m -> ZERO visible flat end caps!)
     mat_rib_mint  = _make_silky_wind_ribbon_mat("FallSilkMint",  (0.36, 0.96, 0.74), emit_str=0.88, max_alpha=0.72)
     mat_rib_coral = _make_silky_wind_ribbon_mat("FallSilkCoral", (0.98, 0.44, 0.58), emit_str=0.86, max_alpha=0.72)
     mat_rib_teal  = _make_silky_wind_ribbon_mat("FallSilkTeal",  (0.24, 0.54, 0.64), emit_str=0.68, max_alpha=0.66)
     mat_rib_crim  = _make_silky_wind_ribbon_mat("FallSilkCrim",  (1.00, 0.18, 0.48), emit_str=1.45, max_alpha=0.68)
-    mat_rib_fg_m  = _make_silky_wind_ribbon_mat("FallSilkFGMint",  (0.46, 0.98, 0.84), emit_str=1.02, max_alpha=0.38)
-    mat_rib_fg_c  = _make_silky_wind_ribbon_mat("FallSilkFGCoral", (1.00, 0.50, 0.68), emit_str=0.98, max_alpha=0.36)
 
-    fg_specs = [
-        # (bx, by, w_rib, amp, freq, spd) - geometrically guaranteed |X_proj| > 2.65m clear of couple & faces at all X_cam!
-        (-2.98, -1.65, 0.19, 0.25, 0.36, 19.0),
-        ( 3.02, -1.65, 0.19, 0.25, 0.38, 20.5),
-        (-3.42, -2.25, 0.23, 0.28, 0.34, 22.0),
-        ( 3.46, -2.25, 0.23, 0.28, 0.35, 23.2),
-        (-3.92, -2.80, 0.26, 0.30, 0.32, 24.5),
-        ( 3.96, -2.80, 0.26, 0.30, 0.33, 25.5),
-    ]
     ribbons = []
     rib_mats = [mat_rib_mint, mat_rib_coral, mat_rib_teal, mat_rib_mint, mat_rib_coral, mat_rib_crim]
-    for ri in range(24):
-        is_fg = (ri >= 18)
-        if is_fg:
-            fg_i = ri - 18
-            bx, by, w_rib, amp, freq, spd = fg_specs[fg_i]
-            z_len = rng.uniform(16.0, 22.0)
-            mt_use = mat_rib_fg_m if (fg_i % 2 == 0) else mat_rib_fg_c
-            sp_len = 28.0
+    for ri in range(22):
+        # Distribute banners gracefully in rear backdrop & side parallax flanks (NEVER slicing directly in front of couple!)
+        is_wisp = (ri % 6 == 5)
+        if is_wisp:
+            side_s = -1.0 if (ri % 2 == 0) else 1.0
+            bx = side_s * rng.uniform(3.15, 4.80)
+            by = rng.uniform(-2.6, 0.8)
+            w_rib = rng.uniform(0.22, 0.38)
         else:
-            ang = lerp(-math.pi * 0.72, math.pi * 0.72, (ri / 17.0)) + rng.uniform(-0.08, 0.08)
-            dist = rng.uniform(4.2, 11.5)
+            ang = lerp(-math.pi * 0.72, math.pi * 0.72, (ri / 21.0)) + rng.uniform(-0.08, 0.08)
+            dist = rng.uniform(4.4, 11.8)
             bx = dist * math.sin(ang)
-            by = abs(dist * math.cos(ang)) + 2.8  # Strictly >= +2.8m behind couple so EEVEE BLENDED origin-sort NEVER draws behind-ribbons over faces!
+            by = abs(dist * math.cos(ang)) + 2.0  # strictly BEHIND the couple plane (Y >= +2.0m) -> ZERO leg occlusion!
             w_rib = rng.uniform(0.95, 2.15)
-            z_len = rng.uniform(28.0, 38.0)
-            amp = rng.uniform(0.55, 1.45)
-            freq = rng.uniform(0.22, 0.40)
-            mt_use = rib_mats[ri % len(rib_mats)]
-            spd = rng.uniform(7.2, 12.2)
-            sp_len = 36.0
 
-        # Build ribbon mesh centered at LOCAL (0, 0, pz) and set true world-relative (bx, by, z) on orib.location!
-        # CRITICAL FOR EEVEE NEXT: BLENDED transparency sorts by OBJECT ORIGIN distance to camera!
+        z_len = rng.uniform(28.0, 38.0)
+        amp = rng.uniform(0.55, 1.45)
+        freq = rng.uniform(0.22, 0.40)
         pts, wds = [], []
         n_pts = 64
         for k in range(n_pts):
             u = k / float(n_pts - 1)
             pz = (u - 0.5) * z_len
-            px = amp * math.sin(pz * freq + ri * 1.1)
-            py = amp * 0.36 * math.cos(pz * freq * 0.75 - ri)
+            px = bx + amp * math.sin(pz * freq + ri * 1.1)
+            py = by + amp * 0.42 * math.cos(pz * freq * 0.75 - ri)
             pts.append((px, py, pz))
             wds.append(w_rib * (0.65 + 0.35 * math.sin(math.pi * u)))
-        mr = _build_silky_banner_mesh(
-            f"FallSilkRibM_{ri}", pts, wds,
-            face_center_xy=(-bx, (-7.5 if is_fg else -2.0) - by),
-        )
+        mr = _build_silky_banner_mesh(f"FallSilkRibM_{ri}", pts, wds, face_center_xy=(0.0, -2.0))
         orib = bpy.data.objects.new(f"FallSilkRib_{ri}", mr)
-        orib.data.materials.append(mt_use)
-        orib.location = (bx, by, 0.0)
+        orib.data.materials.append(rib_mats[ri % len(rib_mats)])
         orib.visible_shadow = False
         sub_r = orib.modifiers.new("Smooth", 'SUBSURF'); sub_r.levels = 1; sub_r.render_levels = 1
         link_obj(orib, col); orib.parent = fall_root
         ribbons.append({
             "obj": orib,
-            "x0": bx,
-            "y0": by,
-            "z0": rng.uniform(-sp_len * 0.45, sp_len * 0.45),
-            "speed": spd,
-            "span": sp_len,
-        })
-
-    # FOREGROUND & BACKGROUND PARALLAX PETALS + SOFT AIR WISPS (36 particles sandwiching couple cleanly!)
-    mat_fg_petal  = make_pbr_mat("FallFGPetal",  (1.0, 0.44, 0.66, 1.0), 0.0, 0.30, 0.0, emission=(1.0, 0.38, 0.62, 1.0), emission_str=1.45, alpha=0.84)
-    mat_fg_mint   = make_pbr_mat("FallFGMint",   (0.42, 0.98, 0.82, 1.0), 0.0, 0.28, 0.0, emission=(0.38, 0.96, 0.80, 1.0), emission_str=1.60, alpha=0.84)
-    fg_particles = []
-    for pi in range(36):
-        is_fg_p = (pi < 22)
-        side_s = -1.0 if (pi % 2 == 0) else 1.0
-        if is_fg_p:
-            # Foreground parallax petals strictly IN FRONT OF couple (Y = -3.4..-1.15m), keeping faces pocket clear!
-            px_f = side_s * rng.uniform(1.85, 4.35) if (pi % 3 != 0) else rng.uniform(-2.60, 0.15)
-            py_f = rng.uniform(-3.40, -1.15)
-            spd_p = rng.uniform(19.0, 30.0)
-            sc_p = rng.uniform(0.038, 0.068)
-        else:
-            # Background depth petals behind couple (Y = +1.4..+5.5m)
-            px_f = rng.uniform(-4.80, 4.80)
-            py_f = rng.uniform(1.40, 5.50)
-            spd_p = rng.uniform(11.0, 18.0)
-            sc_p = rng.uniform(0.055, 0.095)
-        pz_0 = rng.uniform(-12.0, 12.0)
-        bm_fp = bmesh.new()
-        vs_pt = [
-            bm_fp.verts.new((0.0, 0.0, sc_p * 1.45)),
-            bm_fp.verts.new((sc_p * 0.72, 0.02, 0.0)),
-            bm_fp.verts.new((0.0, 0.0, -sc_p * 1.15)),
-            bm_fp.verts.new((-sc_p * 0.72, -0.02, 0.0)),
-        ]
-        bm_fp.faces.new(vs_pt)
-        bmesh.ops.recalc_face_normals(bm_fp, faces=bm_fp.faces)
-        mt_fp = mat_fg_petal if (pi % 2 == 0) else mat_fg_mint
-        m_fp = bpy.data.meshes.new(f"FallFGPartM_{pi}"); bm_fp.to_mesh(m_fp); bm_fp.free(); set_smooth(m_fp)
-        o_fp = bpy.data.objects.new(f"FallFGPart_{pi}", m_fp)
-        o_fp.data.materials.append(mt_fp)
-        o_fp.location = (px_f, py_f, pz_0)
-        o_fp.visible_shadow = False
-        link_obj(o_fp, col); o_fp.parent = fall_root
-        fg_particles.append({
-            "obj": o_fp, "x0": px_f, "y0": py_f, "z0": pz_0,
-            "speed": spd_p, "span": 26.0, "is_streak": False, "phase": rng.uniform(0.0, 6.28),
+            "z0": rng.uniform(-14.0, 14.0),
+            "speed": rng.uniform(11.5, 17.5) if is_wisp else rng.uniform(6.2, 10.8),
+            "span": 36.0,
         })
 
     # Dainty Pastel-Mint Butterflies swirling gracefully around the freefalling couple!
@@ -948,279 +645,376 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         "fall_root": fall_root,
         "fall_couple": fall_couple,
         "ribbons": ribbons,
-        "fg_particles": fg_particles,
         "fall_bfly": fall_bfly,
     }
 
 
-def animate_rooftop_chars(sun_info, t):
-    """Drives hair/skirt wind Displace ripples, 1.5% vertical breathing, and ~3.5s blinks on Sunset Rooftop 2.5D characters!"""
-    _animate_plate_living(sun_info["roof_girl"], t, wind_speed=2.4, blink_phase=0.35)
-    _animate_plate_living(sun_info["roof_boy"],  t, wind_speed=2.0, blink_phase=1.80)
-
-
 def animate_sunset_fall(sun_info, t, t_fall_start=47.40):
-    """Upward foreground+background wind-banner tunnel, parallax petals, and living Wave+Displace fabric/hair/leg motion on Couple!"""
+    """Smooth upward silky wind-banner velocity tunnel & dramatic weightless rotation progression on Official MV Couple."""
     dt = max(0.0, t - t_fall_start)
     u_prog = clamp01(dt / 5.20)
     c = sun_info["fall_couple"]
-    # Buoyant organic freefall S-drift + graceful 3D turn & weightless breathing
-    c.location = (
-        0.34 * math.sin(dt * 1.18) - 0.12 * math.cos(dt * 0.65),
-        0.18 * math.cos(dt * 0.92),
-        lerp(0.24, -0.22, u_prog) + 0.22 * math.sin(dt * 1.48),
-    )
+    c.location = (0.16 * math.sin(dt * 1.05), 0.10 * math.cos(dt * 0.85), lerp(0.18, -0.14, u_prog) + 0.14 * math.sin(dt * 1.3))
     c.rotation_euler = (
-        math.radians(5.2 * math.sin(dt * 1.05)),
-        math.radians(lerp(-9.5, 10.5, smootherstep(u_prog)) + 3.6 * math.cos(dt * 0.95)),
-        math.radians(lerp(-8.5, 9.5, smootherstep(u_prog)) + 2.8 * math.sin(dt * 0.80)),
+        math.radians(3.0 * math.sin(dt * 0.9)),
+        math.radians(lerp(-7.0, 8.5, smootherstep(u_prog)) + 2.5 * math.cos(dt * 0.8)),
+        math.radians(lerp(-6.0, 7.5, smootherstep(u_prog))),
     )
-    sc_br = 1.0 + 0.018 * math.sin(dt * 2.35)
-    c.scale = (sc_br, 1.0, sc_br)
-    _animate_plate_living(c, t, wind_speed=6.4, blink_phase=0.90)
     for rb in sun_info["ribbons"]:
         sp = rb["span"]
-        rb["obj"].location = (rb["x0"], rb["y0"], ((rb["z0"] + dt * rb["speed"] + sp * 0.5) % sp) - sp * 0.5)
-    for fp in sun_info.get("fg_particles", []):
-        sp = fp["span"]
-        z_cur = ((fp["z0"] + dt * fp["speed"] + sp * 0.5) % sp) - sp * 0.5
-        ph = fp["phase"]
-        fp["obj"].location = (fp["x0"] + 0.26 * math.sin(dt * 3.1 + ph), fp["y0"], z_cur)
-        fp["obj"].rotation_euler = (dt * 4.8 + ph, dt * 3.4, dt * 5.2 + ph)
+        rb["obj"].location.z = ((rb["z0"] + dt * rb["speed"] + sp * 0.5) % sp) - sp * 0.5
 
 
 # ===========================================================================
-# ZONE 8 (52.60s - 67.50s):
-#   PART 8A: SAME UNIFIED JAPANESE 1K APARTMENT IN SUNSET ZERO-G MODE (replaces empty pink-arch room 0426!)
-#   PART 8B: MIDNIGHT BLUE + NEON MAGENTA NIGHT CLOUD SANCTUARY WITH FRAMELESS FROSTED-GLASS HUD (replaces rigid TV bezel 0501!)
+# ZONE 8 (52.60s - 67.50s): DARK-TEAL NEON-PINK ARCH BEDROOM (V2: SCULPTED ACT I BED + REAL ROOM LIGHT!)
+# -> DEEP VIOLET-INDIGO MINT-BUTTERFLY SANCTUARY (V2: ZERO 3D-ON-2D COLLISION & DAINTY BUTTERFLIES!)
 # ===========================================================================
-def _make_soft_cloud_mat(name, core_rgb=(0.04, 0.07, 0.24), rim_rgb=(0.98, 0.14, 0.58), max_alpha=0.42):
-    """Feathery BLENDED translucent 3D night-cloud shader (ZERO DITHERED sandpaper noise!)."""
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = 'BLENDED'
-    nt = mat.node_tree; nt.nodes.clear()
-    out   = nt.nodes.new("ShaderNodeOutputMaterial")
-    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
-    em    = nt.nodes.new("ShaderNodeEmission")
-    lw    = nt.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.42
-    tc    = nt.nodes.new("ShaderNodeTexCoord")
-    ns    = nt.nodes.new("ShaderNodeTexNoise")
-    ns.inputs["Scale"].default_value = 2.6; ns.inputs["Detail"].default_value = 6.0; ns.inputs["Roughness"].default_value = 0.65
-    nt.links.new(tc.outputs["Object"], ns.inputs["Vector"])
-
-    # Soft center-dense, feathered-edge facing opacity modulated by 3D noise
-    inv_f = nt.nodes.new("ShaderNodeMath"); inv_f.operation = 'SUBTRACT'; inv_f.inputs[0].default_value = 1.0
-    nt.links.new(lw.outputs["Facing"], inv_f.inputs[1])
-    pw = nt.nodes.new("ShaderNodeMath"); pw.operation = 'POWER'; pw.inputs[1].default_value = 1.9
-    nt.links.new(inv_f.outputs["Value"], pw.inputs[0])
-    nr = nt.nodes.new("ShaderNodeMapRange"); nr.clamp = True
-    nr.inputs["From Min"].default_value = 0.30; nr.inputs["From Max"].default_value = 0.78
-    nr.inputs["To Min"].default_value = 0.32; nr.inputs["To Max"].default_value = 1.0
-    nt.links.new(ns.outputs["Fac"], nr.inputs["Value"])
-    m1 = nt.nodes.new("ShaderNodeMath"); m1.operation = 'MULTIPLY'
-    m2 = nt.nodes.new("ShaderNodeMath"); m2.operation = 'MULTIPLY'; m2.inputs[1].default_value = max_alpha
-    nt.links.new(pw.outputs["Value"], m1.inputs[0]); nt.links.new(nr.outputs["Result"], m1.inputs[1])
-    nt.links.new(m1.outputs["Value"], m2.inputs[0])
-
-    # Color blends Midnight Blue cloud heart to Neon Magenta backlit grazing rim!
-    cmix = nt.nodes.new("ShaderNodeMix"); cmix.data_type = 'RGBA'
-    cmix.inputs[6].default_value = (*core_rgb, 1.0)
-    cmix.inputs[7].default_value = (*rim_rgb, 1.0)
-    nt.links.new(lw.outputs["Facing"], cmix.inputs[0])
-    nt.links.new(cmix.outputs[2], em.inputs["Color"])
-    em.inputs["Strength"].default_value = 0.62
-
-    mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(m2.outputs["Value"], mx.inputs["Fac"])
-    nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
-    nt.links.new(em.outputs["Emission"], mx.inputs[2])
-    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
-    return mat
-
-
-def _build_soft_night_clouds(col, parent, rng):
-    """Layered wispy Midnight-Blue & Neon-Magenta cloud banks cradling the frameless Frosted-Glass HUD."""
-    mat_c1 = _make_soft_cloud_mat("SancNightCloudBlue", (0.035, 0.068, 0.25), (0.88, 0.14, 0.56), max_alpha=0.46)
-    mat_c2 = _make_soft_cloud_mat("SancNightCloudMag",  (0.065, 0.045, 0.28), (1.00, 0.18, 0.62), max_alpha=0.40)
-
-    cloud_specs = [
-        # Flanking & cradling the frameless AM Sing Frosted-Glass HUD (-1.10, 6.80, 2.86) cleanly ABOVE floor & BEHIND HUD!
-        ((-6.2,  9.8, 2.15), (3.8, 1.8, 1.15), mat_c1),
-        (( 4.2, 10.2, 2.10), (3.6, 1.9, 1.10), mat_c2),
-        ((-1.2, 11.4, 1.85), (5.8, 2.2, 0.95), mat_c1),
-        ((-4.8,  9.6, 1.80), (4.4, 2.0, 0.85), mat_c1),
-        (( 3.2,  9.8, 1.80), (4.4, 2.0, 0.85), mat_c2),
-        # Strictly ABOVE floor (Z >= 2.6m -> ZERO flat elliptical disc-floor intersections on Frame 39!) & BEHIND L14a/L14b (Y >= 28m)!
-        ((-9.2, 28.5, 3.20), (6.0, 2.8, 1.55), mat_c1),
-        (( 8.6, 29.0, 3.10), (5.8, 2.8, 1.50), mat_c2),
-        ((-2.0, 35.0, 2.95), (8.2, 3.2, 1.45), mat_c1),
-        (( 6.5, 37.5, 3.45), (6.8, 3.0, 1.60), mat_c2),
-        ((-10.0, 41.0, 5.10), (6.4, 2.8, 1.80), mat_c2),
-        # Elevated misty horizon veil bands (Z >= 2.8m -> ZERO floor disc rings, smoothly hides distant horizon transition!)
-        ((-16.0, 54.0, 3.10), (13.0, 4.4, 2.20), mat_c1),
-        ((  0.0, 58.0, 3.00), (17.0, 4.8, 2.25), mat_c2),
-        (( 16.0, 54.0, 3.10), (13.0, 4.4, 2.20), mat_c1),
-    ]
-    cloud_objs = []
-    for ci, (loc, scl, mt) in enumerate(cloud_specs):
-        bm = bmesh.new()
-        for pi in range(5):
-            off = Vector((rng.uniform(-0.48, 0.48), rng.uniform(-0.28, 0.28), rng.uniform(-0.22, 0.26)))
-            rad = rng.uniform(0.52, 0.88)
-            bmesh.ops.create_icosphere(bm, subdivisions=3, radius=rad, matrix=Matrix.Translation(off))
-        m = bpy.data.meshes.new(f"SancNightCloudM_{ci}"); bm.to_mesh(m); bm.free(); set_smooth(m)
-        o = bpy.data.objects.new(f"SancNightCloud_{ci}", m)
-        o.location = loc; o.scale = scl
-        o.data.materials.append(mt)
-        o.visible_shadow = False
-        link_obj(o, col); o.parent = parent
-        cloud_objs.append(o)
-    return cloud_objs
-
-
-def _make_crisp_lyrics_overlay_mat(name, image_path=None, emission_strength=1.52):
-    """
-    Separated Pure-Emission Crisp PIL Lyrics Layer (ZERO glass blur/roughness/tint!).
-    Uses Cubic texture interpolation + BLENDED alpha + LightPath Shadow Ray Bypass.
-    """
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = 'BLENDED'
-    nt = mat.node_tree; nt.nodes.clear()
-    out   = nt.nodes.new("ShaderNodeOutputMaterial")
-    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
-    em    = nt.nodes.new("ShaderNodeEmission")
-    em.inputs["Strength"].default_value = emission_strength
-    tex   = nt.nodes.new("ShaderNodeTexImage")
-    tex.extension = 'CLIP'
-    tex.interpolation = 'Cubic'
-    if image_path and os.path.exists(image_path):
-        im = bpy.data.images.load(image_path, check_existing=False)
-        im.colorspace_settings.name = 'sRGB'
-        tex.image = im
-    fade_v = nt.nodes.new("ShaderNodeValue"); fade_v.outputs[0].default_value = 1.0
-    al_m   = nt.nodes.new("ShaderNodeMath"); al_m.operation = 'MULTIPLY'; al_m.use_clamp = True
-    nt.links.new(tex.outputs["Alpha"], al_m.inputs[0])
-    nt.links.new(fade_v.outputs[0], al_m.inputs[1])
-    nt.links.new(tex.outputs["Color"], em.inputs["Color"])
-    mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(al_m.outputs["Value"], mx.inputs["Fac"])
-    nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
-    nt.links.new(em.outputs["Emission"], mx.inputs[2])
-    lp = nt.nodes.new("ShaderNodeLightPath")
-    sh_mx = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(lp.outputs["Is Shadow Ray"], sh_mx.inputs["Fac"])
-    nt.links.new(mx.outputs["Shader"], sh_mx.inputs[1])
-    nt.links.new(trans.outputs["BSDF"], sh_mx.inputs[2])
-    nt.links.new(sh_mx.outputs["Shader"], out.inputs["Surface"])
-    return mat, tex, fade_v
-
-
-def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir, am_init_img, lyr_init_img=None):
+def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir, am_init_img):
     tex_dir = os.path.join(cc0_dir, "textures")
+    mod_dir = os.path.join(cc0_dir, "models")
     rng = random.Random(20260418)
 
     # -----------------------------------------------------------------------
-    # PART 8A: EXACT SAME UNIFIED 1K APARTMENT IN SUNSET ZERO-G MODE (Origin (0, 360, 0)!)
-    # Blazing Orange-Coral-Pink sunset shafts through wide-open balcony doors, billowing sheer curtains,
-    # levitating personal props, and a frameless translucent Frosted-Glass Apple Music Sing HUD!
+    # PART 8A: DARK-TEAL NEON-PINK ARCH BEDROOM (Origin (0, 360, 0), MV 02:38!)
     # -----------------------------------------------------------------------
-    apt_sunset = build_japanese_1k_apartment(
-        col, cc0_dir, tex_assets_dir=tex_assets_dir,
-        origin=(0.0, 360.0, 0.0), length=8.4, width=5.2, height=2.95,
-        mode='sunset_zero_g',
-        laptop_screen_img=os.path.join(tex_assets_dir, "am_base_hd.png"),
-        include_ext_skyline=True, prefix="Apt1K_A3Sun"
-    )
-    bed_root = apt_sunset["root"]
+    bed_root = bpy.data.objects.new("Zone8A_DarkTealBed_Root", None)
+    bed_root.location = (0.0, 360.0, 0.0)
+    link_obj(bed_root, col)
 
-    # Sleek High-Contrast Rose-Plum Frosted-Glass Apple Music Sing HUD (L11) + Separated Crisp 1280x1280 PIL Lyrics Layer!
-    mat_am_bed, tex_am_bed, _, _ = make_frosted_hud_mat(
-        "AM_SunsetRoomHUDMat", image_path=am_init_img,
-        emission_strength=1.42, center_alpha=0.998, edge_feather=0.018,
-        frost_tint=(0.010, 0.005, 0.018, 1.0), frost_opacity=0.996,
-        shadow_ray_bypass=True, rim_border=0.06,
-        contrast_gamma=1.00, dark_tint_add=(0.052, 0.010, 0.024),
-        specular_ior=0.06, coat_weight=0.08
+    # Richly lit velvety Ocean-Teal plaster walls + REAL CC0 Smoked-Oak Wood Plank Floor ('plank_flooring_02'!)
+    mat_teal_w = make_cc0_pbr_mat(
+        "BedTealPlasterV2", os.path.join(tex_dir, "painted_plaster_wall"),
+        scale=(0.55, 0.55, 0.55), tint=(0.072, 0.265, 0.365, 1.0), tint_fac=0.86,
+        rough_mult=0.78, rough_add=0.16, normal_str=0.52, coat=0.04, val_boost=1.78
+    )
+    mat_teal_slat = make_pbr_mat("BedTealArchSlatV2", (0.058, 0.215, 0.305, 1.0), metallic=0.06, roughness=0.58, coat=0.04)
+    mat_oak_fl = make_cc0_pbr_mat(
+        "BedSmokedOakV2", os.path.join(tex_dir, "plank_flooring_02"),
+        scale=(0.48, 0.48, 0.48), tint=(0.040, 0.056, 0.078, 1.0), tint_fac=0.84,
+        rough_mult=0.62, rough_add=0.20, normal_str=0.92, coat=0.06, coat_rough=0.30, val_boost=1.08
+    )
+    mat_rug = make_cc0_pbr_mat(
+        "BedWovenRugV2", os.path.join(tex_dir, "painted_plaster_wall"),
+        scale=(6.5, 6.5, 6.5), tint=(0.042, 0.088, 0.118, 1.0), tint_fac=0.88,
+        rough_mult=0.90, rough_add=0.08, normal_str=0.78, coat=0.0, val_boost=1.05
+    )
+    mat_rug_tr = make_pbr_mat("BedWovenRugTrim", (0.075, 0.135, 0.175, 1.0), metallic=0.0, roughness=0.94, coat=0.0, spec=0.05)
+    mat_trim_dk = make_pbr_mat("BedDarkSteelTrimV2", (0.065, 0.088, 0.118, 1.0), metallic=0.76, roughness=0.30, coat=0.12)
+    # Calibrated deeper velvet magenta arch (0.58 -> white 3D letters pop razor-sharp over arch!)
+    mat_pink_gl = make_pbr_mat("BedHotPinkArchV2",   (0.72, 0.05, 0.26, 1.0), 0.0, 0.50, 0.0, emission=(0.76, 0.07, 0.30, 1.0), emission_str=0.58)
+    # Deep moody nocturnal ocean-cyan window (0.34 -> luminous crimson-coral L12c pops like a laser!)
+    mat_cyan_gl = make_pbr_mat("BedCyanWindowV2",    (0.03, 0.22, 0.34, 1.0), 0.0, 0.20, 0.0, emission=(0.04, 0.25, 0.38, 1.0), emission_str=0.34)
+    mat_cove_cy = make_pbr_mat("BedCoveCyanV2",      (0.16, 0.72, 0.94, 1.0), 0.0, 0.20, 0.0, emission=(0.18, 0.74, 0.96, 1.0), emission_str=1.65)
+    mat_cove_pk = make_pbr_mat("BedCovePinkV2",      (0.96, 0.16, 0.48, 1.0), 0.0, 0.20, 0.0, emission=(0.98, 0.18, 0.50, 1.0), emission_str=1.65)
+    mat_sky_bld = make_pbr_mat("BedExtTokyoTower",   (0.024, 0.068, 0.115, 1.0), metallic=0.12, roughness=0.72, coat=0.04, emission=(0.015, 0.055, 0.095, 1.0), emission_str=0.22)
+    mat_sky_win = make_pbr_mat("BedExtTokyoWin",     (0.55, 0.88, 0.96, 1.0), 0.0, 0.2, 0.0, emission=(0.45, 0.84, 0.96, 1.0), emission_str=0.85)
+    mat_sky_wpk = make_pbr_mat("BedExtTokyoWinPk",   (0.96, 0.42, 0.62, 1.0), 0.0, 0.2, 0.0, emission=(0.92, 0.38, 0.58, 1.0), emission_str=0.75)
+
+    # High-Craft Sculpted Act I MV Bed & Furniture Materials (adapted cleanly to Zone 8A Dark-Teal/Rose mood!)
+    mat_bed_wood = make_pbr_mat("BedV2Walnut",    (0.18, 0.12, 0.14, 1.0), metallic=0.0, roughness=0.58, coat=0.04, spec=0.22)
+    mat_duvet    = make_pbr_mat("BedV2DuvetTeal", (0.12, 0.32, 0.40, 1.0), metallic=0.0, roughness=0.90, coat=0.0,  spec=0.08)
+    mat_sheet    = make_pbr_mat("BedV2SheetIce",  (0.74, 0.80, 0.86, 1.0), metallic=0.0, roughness=0.88, coat=0.0,  spec=0.08)
+    mat_pil_rose = make_pbr_mat("BedV2PilRose",   (0.76, 0.26, 0.44, 1.0), metallic=0.0, roughness=0.88, coat=0.0,  spec=0.08)
+    mat_pil_teal = make_pbr_mat("BedV2PilTeal",   (0.16, 0.42, 0.52, 1.0), metallic=0.0, roughness=0.88, coat=0.0,  spec=0.08)
+    mat_nightstd = make_pbr_mat("BedV2Nightstd",  (0.14, 0.22, 0.28, 1.0), metallic=0.0, roughness=0.68, coat=0.04, spec=0.18)
+    mat_brass    = make_pbr_mat("BedV2Brass",     (0.84, 0.68, 0.42, 1.0), metallic=0.85, roughness=0.34, coat=0.0)
+    mat_lamp_shd = make_pbr_mat("BedV2LampShade", (0.98, 0.82, 0.80, 1.0), metallic=0.0, roughness=0.85, coat=0.0, emission=(1.0, 0.68, 0.64, 1.0), emission_str=1.95)
+    mat_vase_gl  = make_pbr_mat("BedV2BudVase",   (0.55, 0.78, 0.86, 1.0), metallic=0.0, roughness=0.26, coat=0.22, spec=0.45)
+    mat_stem     = make_pbr_mat("BedV2Stem",      (0.16, 0.38, 0.30, 1.0), metallic=0.0, roughness=0.68)
+    mat_petal    = make_pbr_mat("BedV2Petal",     (0.96, 0.92, 0.96, 1.0), metallic=0.0, roughness=0.72, emission=(0.96, 0.88, 0.94, 1.0), emission_str=0.26)
+    mat_pollen   = make_pbr_mat("BedV2Pollen",    (0.96, 0.74, 0.28, 1.0), metallic=0.0, roughness=0.65, emission=(0.98, 0.74, 0.26, 1.0), emission_str=0.35)
+
+    bm_w, bm_sl, bm_f, bm_tr, bm_pk, bm_cy, bm_ccy, bm_cpk, bm_sb, bm_sw, bm_swp, bm_rg, bm_rgt = (
+        bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(),
+        bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    )
+
+    # Room shell (X in [-6.8, +6.8], Y in [-7.5, +6.2], Z in [0.0, 5.6])
+    _add_box(bm_f, 0.0, -0.65, -0.08, 14.4, 14.4, 0.16)
+    _add_box(bm_w, 0.0, -0.65,  5.68, 14.4, 14.4, 0.16)
+    # Subtle dark charcoal-teal woven rug tucked gracefully beside bed (no harsh white rectangle!)
+    _add_box(bm_rgt, 2.25, 1.25, 0.008, 3.60, 2.80, 0.014)
+    _add_box(bm_rg,  2.25, 1.25, 0.012, 3.44, 2.64, 0.014)
+
+    # Back feature wall (Y = +5.88m): STRICTLY NON-OVERLAPPING PANELS (ZERO coplanar Z-fighting black bars in Cycles!)
+    # Side panels: X in [-7.00..-2.58] (w=4.42, cx=-4.79) & [+2.58..+7.00] (w=4.42, cx=+4.79)
+    # Center header/footer strictly between side panels: X in [-2.58..+2.58] (w=5.16, cx=0.00) -> ZERO overlap!
+    _add_box(bm_w, -4.79, 5.88, 2.80, 4.42, 0.36, 5.60)
+    _add_box(bm_w,  4.79, 5.88, 2.80, 4.42, 0.36, 5.60)
+    _add_box(bm_w,  0.00, 5.88, 0.565, 5.16, 0.36, 1.13)
+    _add_box(bm_w,  0.00, 5.88, 4.835, 5.16, 0.36, 1.53)
+    _add_box(bm_w,  0.00, 6.22, 2.60, 5.55, 0.16, 3.25)
+    # Architectural Ocean-Teal painted wood wall fluting flanking the recessed wall niche seamlessly (ZERO black poles!)
+    for sx_rib in (-4.6, -4.22, -3.84, -3.46, -3.08, 3.08, 3.46, 3.84, 4.22, 4.60):
+        _add_box(bm_sl, sx_rib, 5.68, 2.80, 0.09, 0.06, 5.44)
+    # Ultra-slim recessed titanium bezel flush inside the architectural plaster opening (5.12 x 2.88m at Y=5.94m)
+    _add_box(bm_tr,  0.00, 5.92, 4.07, 5.20, 0.12, 0.04)
+    _add_box(bm_tr,  0.00, 5.92, 1.13, 5.20, 0.12, 0.04)
+    _add_box(bm_tr, -2.58, 5.92, 2.60, 0.04, 0.12, 2.98)
+    _add_box(bm_tr,  2.58, 5.92, 2.60, 0.04, 0.12, 2.98)
+    _add_box(bm_ccy, 0.00, 5.96, 4.04, 5.10, 0.03, 0.025)
+    _add_box(bm_cpk, 0.00, 5.96, 1.16, 5.10, 0.03, 0.025)
+    # Sleek floating architectural walnut media credenza with vertical wood slats beneath recessed AM Wall!
+    _make_beveled_box("BedV2CredenzaTop", (0.0, 5.48, 0.56), (4.80, 0.56, 0.05), mat_bed_wood, col, bed_root, bev_w=0.008)
+    _make_beveled_box("BedV2CredenzaBox", (0.0, 5.50, 0.34), (4.68, 0.48, 0.38), mat_nightstd, col, bed_root, bev_w=0.010)
+    for cs_i in range(-18, 19):
+        _add_box(bm_sl, cs_i * 0.125, 5.245, 0.34, 0.036, 0.026, 0.34)
+
+    # Left Wall (X = -6.95m): STRICTLY NON-OVERLAPPING PANELS around panoramic window (ZERO #000000 coplanar Z-fighting voids!)
+    # Window opening spans Y in [-2.95..+3.15] (len=6.10, cy=+0.10), Z in [1.14..4.38] (h=3.24)
+    # Full-height piers: Y in [-7.65..-2.95] (len=4.70, cy=-5.30) & Y in [+3.15..+6.25] (len=3.10, cy=+4.70)
+    # Sill & header strictly between piers: Y in [-2.95..+3.15] (len=6.10, cy=+0.10) -> ZERO coplanar overlap anywhere!
+    _add_box(bm_w, -6.95, -5.30, 2.80, 0.45, 4.70, 5.60)
+    _add_box(bm_w, -6.95,  4.70, 2.80, 0.45, 3.10, 5.60)
+    _add_box(bm_w, -6.95,  0.10, 0.57, 0.45, 6.10, 1.14)
+    _add_box(bm_w, -6.95,  0.10, 4.99, 0.45, 6.10, 1.22)
+    # Recessed twilight cyan glass glow backdrop far behind exterior skyline (X = -26m!)
+    _add_box(bm_cy, -26.0, 0.10, 4.50, 0.20, 36.0, 18.0)
+    # Multi-tiered distant Tokyo midnight skyscraper silhouettes + rooftop spires + curated subtle window lights!
+    ext_towers = [
+        (-13.5, -4.2, 2.6, 2.4, 3.8, True),
+        (-15.5, -1.6, 2.4, 2.2, 4.6, False),
+        (-14.2,  0.9, 2.8, 2.4, 4.2, True),
+        (-16.5,  3.6, 2.6, 2.2, 4.9, False),
+        (-19.5, -3.0, 3.4, 2.8, 6.2, True),
+        (-20.2,  0.2, 3.2, 2.6, 6.8, True),
+        (-19.0,  2.8, 3.2, 2.8, 5.8, False),
+    ]
+    for tx, ty, tw, td, th, has_spire in ext_towers:
+        _add_box(bm_sb, tx, ty, th * 0.5 - 1.2, td, tw, th)
+        _add_box(bm_sb, tx, ty, th - 1.2 + 0.42, td * 0.65, tw * 0.65, 0.84)  # architectural upper setback!
+        if has_spire:
+            _add_bar(bm_sb, (tx, ty, th - 1.2 + 0.84), (tx, ty, th - 1.2 + 2.35), 0.04, segs=6)
+        # Curated soft Tokyo night windows STRICTLY outside white cosmos flower zone & subtitle zone (10/11)!
+        for wy_i in range(-2, 3):
+            wy_pos = ty + wy_i * (tw * 0.19)
+            for wz_i in range(2, int(th) + 1):
+                wz_pos = wz_i * 0.68 - 0.5
+                # Keep clean dark silhouette behind cosmos flower (wy in [-3.2..-0.4], wz < 2.2) & subtitle band (wy in [-2.6..+2.8], wz <= 3.15)!
+                if (-3.4 <= wy_pos <= 2.8) and (wz_pos <= 3.15):
+                    continue
+                if ((wy_i * 7 + wz_i * 13 + int(abs(tx) * 3)) % 5) == 0:
+                    bm_wt = bm_swp if ((wy_i + wz_i) % 3 == 0) else bm_sw
+                    _add_box(bm_wt, tx + td * 0.51, wy_pos, wz_pos, 0.03, 0.22, 0.12)
+    # Perimeter mullions ONLY at outer left/right edges (Y = -2.95, +3.15 -> 6.1m clean center glass pane!)
+    for my in (-2.95, 3.15):
+        _add_box(bm_tr, -6.78, my, 2.75, 0.14, 0.09, 3.35)
+    _add_box(bm_tr, -6.66, 0.10, 1.14, 0.44, 6.50, 0.08)   # Lowered sleek window sill (Z = 1.14m!)
+    _add_box(bm_ccy, -6.72, 0.10, 4.38, 0.04, 6.20, 0.035) # Subtle upper window soffit cyan glow accent!
+
+    # Right Wall (X = +6.8m): ICONIC VELVET HOT-PINK ARCHED ALCOVE (MV 02:38!)
+    _add_box(bm_w, 6.95, -0.65, 2.80, 0.45, 14.0, 5.60)
+    arch_cy = 1.20
+    arch_w = 3.80
+    arch_r = arch_w * 0.5
+    _add_box(bm_pk, 6.66, arch_cy, 1.48, 0.06, arch_w, 2.35)
+    v_ac = bm_pk.verts.new((6.63, arch_cy, 2.65))
+    a_vs = [bm_pk.verts.new((6.63, arch_cy + arch_r * math.cos(math.pi * i / 28.0), 2.65 + arch_r * math.sin(math.pi * i / 28.0))) for i in range(29)]
+    for i in range(28):
+        bm_pk.faces.new((v_ac, a_vs[i + 1], a_vs[i]))
+    for i in range(28):
+        a0, a1 = math.pi * i / 28.0, math.pi * (i + 1) / 28.0
+        _add_bar(bm_tr, (6.58, arch_cy + (arch_r + 0.06) * math.cos(a0), 2.65 + (arch_r + 0.06) * math.sin(a0)),
+                        (6.58, arch_cy + (arch_r + 0.06) * math.cos(a1), 2.65 + (arch_r + 0.06) * math.sin(a1)), 0.045, segs=8)
+    _add_bar(bm_tr, (6.58, arch_cy - arch_r - 0.06, 0.0), (6.58, arch_cy - arch_r - 0.06, 2.65), 0.045, segs=8)
+    _add_bar(bm_tr, (6.58, arch_cy + arch_r + 0.06, 0.0), (6.58, arch_cy + arch_r + 0.06, 2.65), 0.045, segs=8)
+
+    # Architectural ceiling soffit + subtle perimeter cove light washes
+    _add_box(bm_tr,  0.0,  5.85, 5.48, 13.8, 0.16, 0.16)
+    _add_box(bm_tr, -6.65, -0.65, 5.48, 0.16, 13.8, 0.16)
+    _add_box(bm_tr,  6.65, -0.65, 5.48, 0.16, 13.8, 0.16)
+    _add_box(bm_ccy, -6.54, -0.65, 5.42, 0.04, 13.2, 0.04)
+    _add_box(bm_cpk,  6.54, -0.65, 5.42, 0.04, 13.2, 0.04)
+
+    for nm, bmx, mt in [
+        ("BedTealWalls",  bm_w,   mat_teal_w),
+        ("BedTealSlats",  bm_sl,  mat_teal_slat),
+        ("BedOakFloor",   bm_f,   mat_oak_fl),
+        ("BedWovenRug",   bm_rg,  mat_rug),
+        ("BedRugTrim",    bm_rgt, mat_rug_tr),
+        ("BedDarkTrim",   bm_tr,  mat_trim_dk),
+        ("BedPinkArch",   bm_pk,  mat_pink_gl),
+        ("BedCyanWin",    bm_cy,  mat_cyan_gl),
+        ("BedCoveCy",     bm_ccy, mat_cove_cy),
+        ("BedCovePk",     bm_cpk, mat_cove_pk),
+        ("BedExtTowers",  bm_sb,  mat_sky_bld),
+        ("BedExtWinCy",   bm_sw,  mat_sky_win),
+        ("BedExtWinPk",   bm_swp, mat_sky_wpk),
+    ]:
+        bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
+        m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free()
+        o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
+        link_obj(o, col); o.parent = bed_root
+
+    # HIGH-CRAFT SCULPTED ACT I MV BED (ARCHED VERTICAL-SLAT HEADBOARD + RUMPLED DUVET + FLUFFY PILLOWS + FLARED LAMP!)
+    bed_x, bed_y, z_fl = 5.20, arch_cy, 0.0
+    bed_w, bed_l = 2.12, 2.25
+    _make_beveled_box("BedV2Frame", (bed_x, bed_y, z_fl + 0.25), (bed_l, bed_w, 0.16), mat_bed_wood, col, bed_root, bev_w=0.014)
+    for lx in (-bed_l * 0.44, bed_l * 0.44):
+        for ly in (-bed_w * 0.44, bed_w * 0.44):
+            _make_lathe(f"BedV2Leg_{lx:.1f}_{ly:.1f}", [(0.024, 0.0), (0.036, 0.18)], (bed_x + lx, bed_y + ly, z_fl), mat_bed_wood, col, bed_root, segs=16)
+    hb_x = bed_x + bed_l * 0.5 - 0.05
+    _make_beveled_box("BedV2HPostL", (hb_x, bed_y - bed_w * 0.48, z_fl + 0.66), (0.075, 0.075, 1.02), mat_bed_wood, col, bed_root, bev_w=0.010)
+    _make_beveled_box("BedV2HPostR", (hb_x, bed_y + bed_w * 0.48, z_fl + 0.66), (0.075, 0.075, 1.02), mat_bed_wood, col, bed_root, bev_w=0.010)
+    _make_beveled_box("BedV2HBotR",  (hb_x, bed_y, z_fl + 0.34), (0.055, bed_w * 0.94, 0.065), mat_bed_wood, col, bed_root, bev_w=0.008)
+    # Smooth arched top headboard beam + 13 vertical spindles
+    bm_ha = bmesh.new(); ha_rings = []
+    for ai in range(25):
+        ua = ai / 24.0
+        ay = lerp(-bed_w * 0.49, bed_w * 0.49, ua)
+        az = z_fl + 1.14 + 0.22 * math.sin(math.pi * ua)
+        ha_rings.append([
+            bm_ha.verts.new((hb_x - 0.034, bed_y + ay, az - 0.038)),
+            bm_ha.verts.new((hb_x + 0.034, bed_y + ay, az - 0.038)),
+            bm_ha.verts.new((hb_x + 0.034, bed_y + ay, az + 0.038)),
+            bm_ha.verts.new((hb_x - 0.034, bed_y + ay, az + 0.038)),
+        ])
+    for ai in range(24):
+        for k in range(4):
+            kn = (k + 1) % 4
+            bm_ha.faces.new((ha_rings[ai][k], ha_rings[ai][kn], ha_rings[ai + 1][kn], ha_rings[ai + 1][k]))
+    bmesh.ops.recalc_face_normals(bm_ha, faces=bm_ha.faces)
+    m_ha = bpy.data.meshes.new("BedV2HArchM"); bm_ha.to_mesh(m_ha); bm_ha.free(); set_smooth(m_ha)
+    o_ha = bpy.data.objects.new("BedV2HArch", m_ha); o_ha.data.materials.append(mat_bed_wood)
+    link_obj(o_ha, col); o_ha.parent = bed_root
+    for si in range(13):
+        us = (si + 1) / 14.0
+        sy = lerp(-bed_w * 0.44, bed_w * 0.44, us)
+        h_s = (z_fl + 1.14 + 0.21 * math.sin(math.pi * us)) - (z_fl + 0.34)
+        _make_beveled_box(f"BedV2Slat_{si}", (hb_x, bed_y + sy, z_fl + 0.34 + h_s * 0.5), (0.028, 0.042, h_s), mat_bed_wood, col, bed_root, bev_w=0.005)
+    # Subsurf Rounded Mattress + 32x32 Organically Rumpled Sculpted Duvet!
+    o_mat = _make_beveled_box("BedV2Mattress", (bed_x - 0.02, bed_y, z_fl + 0.44), (bed_l - 0.14, bed_w - 0.12, 0.24), mat_sheet, col, bed_root, bev_w=0.045)
+    ss_m = o_mat.modifiers.new("SoftMat", 'SUBSURF'); ss_m.levels = 1; ss_m.render_levels = 2
+    bm_dv = bmesh.new(); dv_verts = []
+    dv_x0, dv_x1 = bed_x - bed_l * 0.50 - 0.08, bed_x + bed_l * 0.22
+    dv_y0, dv_y1 = bed_y - bed_w * 0.50 - 0.10, bed_y + bed_w * 0.50 + 0.10
+    for ix in range(33):
+        ux = ix / 32.0; px = lerp(dv_x0, dv_x1, ux); row = []
+        for iy in range(33):
+            uy = iy / 32.0; py = lerp(dv_y0, dv_y1, uy)
+            drop = min(1.0, math.hypot(max(0.0, abs(uy - 0.5) - 0.40) / 0.10, max(0.0, 0.09 - ux) / 0.09))
+            fold = (0.028 * math.sin(ux * 9.5 + uy * 4.2) + 0.014 * math.cos(ux * 16.0 - uy * 11.5)) * (1.0 - 0.55 * drop)
+            row.append(bm_dv.verts.new((px, py, (z_fl + 0.595) - 0.30 * (drop ** 1.65) + fold)))
+        dv_verts.append(row)
+    for ix in range(32):
+        for iy in range(32):
+            bm_dv.faces.new((dv_verts[ix][iy], dv_verts[ix + 1][iy], dv_verts[ix + 1][iy + 1], dv_verts[ix][iy + 1]))
+    bmesh.ops.recalc_face_normals(bm_dv, faces=bm_dv.faces)
+    m_dv = bpy.data.meshes.new("BedV2DuvetM"); bm_dv.to_mesh(m_dv); bm_dv.free(); set_smooth(m_dv)
+    o_dv = bpy.data.objects.new("BedV2Duvet", m_dv); o_dv.data.materials.append(mat_duvet)
+    sol_d = o_dv.modifiers.new("DuvetThick", 'SOLIDIFY'); sol_d.thickness = 0.045; sol_d.offset = 0.0
+    ss_d  = o_dv.modifiers.new("DuvetSmooth", 'SUBSURF'); ss_d.levels = 2; ss_d.render_levels = 2
+    link_obj(o_dv, col); o_dv.parent = bed_root
+    # Subsurf Puffed Sleeping Pillows + CC0 Throw Pillows!
+    for pi_idx, (py_off, yaw_p) in enumerate(((-0.46, 5.0), (0.46, -6.0))):
+        bm_p = bmesh.new(); bmesh.ops.create_cube(bm_p, size=1.0)
+        bmesh.ops.subdivide_edges(bm_p, edges=bm_p.edges, cuts=4, use_grid_fill=True)
+        for v in bm_p.verts:
+            r2 = min(1.0, (v.co.x * 2.0) ** 2 + (v.co.y * 2.0) ** 2)
+            v.co.x *= 0.46; v.co.y *= 0.74; v.co.z *= 0.18 * (0.65 + 0.55 * max(0.0, 1.0 - r2 * 0.72))
+        m_p = bpy.data.meshes.new(f"BedV2PilM_{pi_idx}"); bm_p.to_mesh(m_p); bm_p.free(); set_smooth(m_p)
+        o_p = bpy.data.objects.new(f"BedV2Pil_{pi_idx}", m_p)
+        o_p.location = (hb_x - 0.34, bed_y + py_off, z_fl + 0.64)
+        o_p.rotation_euler = (0.0, math.radians(-16.0), math.radians(yaw_p))
+        o_p.data.materials.append(mat_sheet)
+        ss_p = o_p.modifiers.new("Smooth", 'SUBSURF'); ss_p.levels = 2; ss_p.render_levels = 2
+        link_obj(o_p, col); o_p.parent = bed_root
+    pil_hold = import_cc0_model("BedV2RealPillows", os.path.join(mod_dir, "throw_pillows_01"), col, parent=bed_root,
+                                location=(hb_x - 0.58, bed_y, z_fl + 0.60), rotation=(0.0, 0.0, math.radians(-90.0)), scale=0.78)
+    if pil_hold:
+        pc = 0
+        for ch in pil_hold.children_recursive:
+            if ch.type == 'MESH':
+                for im_i in range(len(ch.data.materials)):
+                    ch.data.materials[im_i] = mat_pil_rose if (pc % 2 == 0) else mat_pil_teal; pc += 1
+
+    # Twin 3-Drawer Nightstands + Flared-Shade Glowing Bedside Lamp (ZERO lollipop sphere!)
+    ns_x = 6.18; ns_top = 0.62
+    for ns_i, ns_y in enumerate((bed_y - 1.52, bed_y + 1.52)):
+        _make_beveled_box(f"BedV2NS_{ns_i}", (ns_x, ns_y, 0.35), (0.50, 0.58, 0.54), mat_nightstd, col, bed_root, bev_w=0.012)
+        for lx in (-0.20, 0.20):
+            for ly in (-0.24, 0.24):
+                _make_lathe(f"BedV2NSL_{ns_i}_{lx:.1f}_{ly:.1f}", [(0.016, 0.0), (0.022, 0.09)], (ns_x + lx, ns_y + ly, 0.0), mat_bed_wood, col, bed_root, segs=12)
+        for dr_i in range(3):
+            dz = 0.18 + dr_i * 0.165
+            _make_beveled_box(f"BedV2NSD_{ns_i}_{dr_i}", (ns_x - 0.255, ns_y, dz), (0.022, 0.50, 0.135), mat_nightstd, col, bed_root, bev_w=0.006)
+            bm_kn = bmesh.new(); bmesh.ops.create_uvsphere(bm_kn, u_segments=12, v_segments=8, radius=0.016)
+            m_kn = bpy.data.meshes.new(f"BedV2NSK_{ns_i}_{dr_i}"); bm_kn.to_mesh(m_kn); bm_kn.free(); set_smooth(m_kn)
+            o_kn = bpy.data.objects.new(f"BedV2NSK_{ns_i}_{dr_i}", m_kn); o_kn.location = (ns_x - 0.282, ns_y, dz); o_kn.data.materials.append(mat_brass)
+            link_obj(o_kn, col); o_kn.parent = bed_root
+    lamp_nx, lamp_ny = ns_x - 0.02, bed_y - 1.54
+    _make_lathe("BedV2LampBase",  [(0.095, 0.0), (0.105, 0.02), (0.068, 0.08), (0.082, 0.17), (0.042, 0.26), (0.024, 0.30)], (lamp_nx, lamp_ny, ns_top), mat_sheet, col, bed_root, segs=32)
+    _make_lathe("BedV2LampShade", [(0.185, 0.24), (0.125, 0.48), (0.120, 0.48), (0.178, 0.24)], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, col, bed_root, segs=32)
+
+    # Delicate Slender Frosted MV Bud Vases + White Cosmos Flower tucked low on left window sill (ZERO bowling pins stabbing text!)
+    sill_z = 1.18
+    for vi, (vy, vsc) in enumerate(((-1.45, 0.92), (-1.08, 0.72))):
+        _make_lathe(f"BedV2BudVase_{vi}", [
+            (0.046 * vsc, 0.0), (0.064 * vsc, 0.06 * vsc), (0.056 * vsc, 0.12 * vsc),
+            (0.022 * vsc, 0.19 * vsc), (0.028 * vsc, 0.25 * vsc), (0.024 * vsc, 0.25 * vsc)
+        ], (-6.58, vy, sill_z), mat_vase_gl, col, bed_root, segs=28)
+    # Graceful single cosmos flower rising delicately from first bud vase (still strictly below Z=1.68m -> clear of text!)
+    bm_cs = bmesh.new()
+    _add_bar(bm_cs, (-6.58, -1.45, sill_z + 0.14), (-6.52, -1.42, sill_z + 0.42), 0.005, segs=8)
+    m_cs = bpy.data.meshes.new("BedV2CosmosStemM"); bm_cs.to_mesh(m_cs); bm_cs.free(); set_smooth(m_cs)
+    o_cs = bpy.data.objects.new("BedV2CosmosStem", m_cs); o_cs.data.materials.append(mat_stem); link_obj(o_cs, col); o_cs.parent = bed_root
+    bm_cp = bmesh.new(); fl_c = Vector((-6.52, -1.42, sill_z + 0.43))
+    for pk in range(8):
+        ang = 2.0 * math.pi * pk / 8.0
+        bmesh.ops.create_icosphere(bm_cp, subdivisions=2, radius=1.0,
+                                   matrix=Matrix.Translation(fl_c + Vector((0.0, 0.042 * math.cos(ang), 0.042 * math.sin(ang)))) @ Matrix.Diagonal((0.008, 0.032, 0.016, 1.0)))
+    m_cp = bpy.data.meshes.new("BedV2CosmosPetM"); bm_cp.to_mesh(m_cp); bm_cp.free(); set_smooth(m_cp)
+    o_cp = bpy.data.objects.new("BedV2CosmosPet", m_cp); o_cp.data.materials.append(mat_petal); link_obj(o_cp, col); o_cp.parent = bed_root
+
+    # ARCHITECTURALLY EMBEDDED 4K APPLE MUSIC SING GLASS SCREEN (flush inside recessed wall niche, ZERO corner vignette!)
+    mat_am_bed, tex_am_bed, _, _ = make_oled_glass_mat(
+        "AM_WallBedScreenMat", image_path=am_init_img,
+        emission_strength=1.22, glass_rough=0.16, coat_wt=0.12, spec_lvl=0.09, vignette=0.0
     )
     bm_amb = bmesh.new(); uv_amb = bm_amb.loops.layers.uv.new("UVMap")
-    hw_b, hh_b = 0.78, 0.44
-    cx_b, cy_b, cz_b = -0.14, 4.88, 1.38
     _add_uv_quad(bm_amb, uv_amb, [
-        (cx_b - hw_b, cy_b, cz_b - hh_b), (cx_b + hw_b, cy_b, cz_b - hh_b),
-        (cx_b + hw_b, cy_b, cz_b + hh_b), (cx_b - hw_b, cy_b, cz_b + hh_b),
+        (-2.56, 5.95, 1.16), (2.56, 5.95, 1.16),
+        ( 2.56, 5.95, 4.04), (-2.56, 5.95, 4.04),
     ])
     m_amb = bpy.data.meshes.new("AM_WallBedScreenM"); bm_amb.to_mesh(m_amb); bm_amb.free()
     o_amb = bpy.data.objects.new("AM_WallBedScreen", m_amb); o_amb.data.materials.append(mat_am_bed)
-    o_amb.visible_shadow = False
     link_obj(o_amb, col); o_amb.parent = bed_root
 
-    # Dedicated Separated Crisp High-Res PIL Lyrics Quad (+0.010m proud of frosted glass -> ZERO glass blur on JP + 1.6x Romaji!)
-    mat_lyr_bed, tex_lyr_bed, _ = _make_crisp_lyrics_overlay_mat("AM_BedLyricsCrispMat", image_path=lyr_init_img, emission_strength=1.55)
-    lu0, lu1 = 0.515, 0.975
-    lv0, lv1 = 0.050, 0.950
-    lx0_b = (cx_b - hw_b) + lu0 * (2.0 * hw_b)
-    lx1_b = (cx_b - hw_b) + lu1 * (2.0 * hw_b)
-    lz0_b = (cz_b - hh_b) + lv0 * (2.0 * hh_b)
-    lz1_b = (cz_b - hh_b) + lv1 * (2.0 * hh_b)
-    bm_lb = bmesh.new(); uv_lb = bm_lb.loops.layers.uv.new("UVMap")
-    _add_uv_quad(bm_lb, uv_lb, [
-        (lx0_b, cy_b - 0.010, lz0_b), (lx1_b, cy_b - 0.010, lz0_b),
-        (lx1_b, cy_b - 0.010, lz1_b), (lx0_b, cy_b - 0.010, lz1_b),
-    ])
-    m_lb = bpy.data.meshes.new("AM_BedLyricsCrispM"); bm_lb.to_mesh(m_lb); bm_lb.free()
-    o_lb = bpy.data.objects.new("AM_BedLyricsCrisp", m_lb); o_lb.data.materials.append(mat_lyr_bed)
-    o_lb.visible_shadow = False
-    link_obj(o_lb, col); o_lb.parent = o_amb
+    # Place recessed MV gallery wall strictly on Rear Wall behind camera (0.0, -7.15, 2.65) -> ZERO edge intrusion on 09/10/11!
+    bb_bed_mv = build_architectural_billboard(
+        "BBAct3BedMV", col, w=3.20, h=1.80,
+        image_path=os.path.join(mv_clips_dir, "act3_2", "f_0001.jpg"),
+        truss_style='facade_bracket', emission_strength=0.90,
+        spill_color=(0.18, 0.72, 0.94), spill_energy=55.0, parent=bed_root
+    )
+    bb_bed_mv["root"].location = (0.0, -7.15, 2.65)
+    bb_bed_mv["root"].rotation_euler = (0.0, 0.0, math.radians(180.0))
 
-    # 100% OPAQUE Album Cover Art Quad parented to AM_WallBedScreen -> ZERO sliding-door mullion cutting girl's face on Frame 34!
-    cov_bed_fp = os.path.join(tex_assets_dir, "act3_plates", "am_sanc_cover_opaque.png")
-    if os.path.exists(cov_bed_fp):
-        mat_cov_b = bpy.data.materials.new("AM_BedCoverOpaqueMat")
-        mat_cov_b.use_nodes = True
-        cnt_b = mat_cov_b.node_tree; cnt_b.nodes.clear()
-        cb_out = cnt_b.nodes.new("ShaderNodeOutputMaterial")
-        cb_bs  = cnt_b.nodes.new("ShaderNodeBsdfPrincipled")
-        cb_bs.inputs["Base Color"].default_value = (0.01, 0.01, 0.02, 1.0)
-        cb_bs.inputs["Roughness"].default_value = 0.08
-        cb_bs.inputs["Coat Weight"].default_value = 0.55
-        cb_bs.inputs["Coat Roughness"].default_value = 0.06
-        cb_bs.inputs["Emission Strength"].default_value = 1.24
-        cb_tx = cnt_b.nodes.new("ShaderNodeTexImage"); cb_tx.extension = 'CLIP'
-        im_cb = bpy.data.images.load(cov_bed_fp, check_existing=True); im_cb.colorspace_settings.name = 'sRGB'
-        cb_tx.image = im_cb
-        cnt_b.links.new(cb_tx.outputs["Color"], cb_bs.inputs["Emission Color"])
-        cnt_b.links.new(cb_bs.outputs["BSDF"], cb_out.inputs["Surface"])
-        cu0_b, cu1_b = 0.1246, 0.4371
-        cv0_b, cv1_b = 1.0 - 0.6847, 1.0 - 0.1292
-        bx0 = (cx_b - hw_b) + cu0_b * (2.0 * hw_b)
-        bx1 = (cx_b - hw_b) + cu1_b * (2.0 * hw_b)
-        bz0 = (cz_b - hh_b) + cv0_b * (2.0 * hh_b)
-        bz1 = (cz_b - hh_b) + cv1_b * (2.0 * hh_b)
-        bm_cbv = bmesh.new(); uv_cbv = bm_cbv.loops.layers.uv.new("UVMap")
-        _add_uv_quad(bm_cbv, uv_cbv, [
-            (bx0, cy_b - 0.008, bz0), (bx1, cy_b - 0.008, bz0),
-            (bx1, cy_b - 0.008, bz1), (bx0, cy_b - 0.008, bz1),
-        ])
-        m_cbv = bpy.data.meshes.new("AM_BedCoverOpaqueM"); bm_cbv.to_mesh(m_cbv); bm_cbv.free()
-        o_cbv = bpy.data.objects.new("AM_BedCoverOpaque", m_cbv)
-        o_cbv.data.materials.append(mat_cov_b)
-        o_cbv.visible_shadow = False
-        link_obj(o_cbv, col); o_cbv.parent = o_amb
+    # PROPERLY INWARD-AIMED + WALL-BOUNCE ARCHITECTURAL BEDROOM LIGHTING (ZERO #010203 dark corners on 07/09/10/11!)
+    bed_lights = [
+        ((-5.80,  0.10, 2.80), ( 2.50,  1.20, 1.80), (0.20, 0.78, 0.98), 460.0, 5.4, 2.8),  # Left Cyan Window across room
+        (( 5.40,  1.20, 2.60), (-2.50,  1.60, 1.80), (0.98, 0.24, 0.56), 320.0, 3.4, 3.0),  # Right Hot-Pink Arch across bed
+        (( 0.00,  3.80, 4.95), ( 0.00,  5.60, 2.20), (0.62, 0.84, 0.98), 340.0, 5.8, 2.6),  # Ceiling back-wall wash around AM Sing
+        (( 0.00, -1.80, 4.90), ( 0.00,  2.20, 1.20), (0.48, 0.78, 0.92), 300.0, 6.2, 4.8),  # Soft ambient room fill
+        ((-1.80,  0.10, 2.75), (-6.80,  0.10, 2.35), (0.26, 0.70, 0.88), 320.0, 6.0, 3.6),  # Left-wall teal plaster bounce (kills #010203 void in 07/10/11!)
+        (( 1.80,  1.20, 2.75), ( 6.80,  1.20, 2.35), (0.32, 0.64, 0.82), 260.0, 5.6, 3.6),  # Right-wall teal plaster bounce (lifts bare wall in 09!)
+    ]
+    for bi, (lp, lt, lcol, en, sx, sy) in enumerate(bed_lights):
+        ld = bpy.data.lights.new(f"BedArchLV2_{bi}", type='AREA')
+        ld.shape = 'RECTANGLE'; ld.size = sx; ld.size_y = sy; ld.energy = en; ld.color = lcol
+        lo = bpy.data.objects.new(f"BedArchLV2_{bi}", ld)
+        lo.location = lp; lo.rotation_euler = _aim_euler(lp, lt)
+        lo.visible_glossy = False; lo.visible_camera = False
+        link_obj(lo, col); lo.parent = bed_root
 
     bed_butterflies = build_mv_butterflies(col, bed_root, [
-        {"pos": (-1.45, 5.4, 1.85), "scale": 0.14, "yaw":  24, "pitch": 18, "phase": 0.5, "freq": 3.8, "drift": ( 0.06, 0.08, 0.10)},
-        {"pos": ( 1.35, 7.2, 2.05), "scale": 0.15, "yaw": -28, "pitch": 20, "phase": 2.1, "freq": 4.0, "drift": (-0.06, 0.08, 0.10)},
-        {"pos": (-0.45, 7.8, 1.45), "scale": 0.14, "yaw":  16, "pitch": 22, "phase": 3.7, "freq": 3.5, "drift": ( 0.05, 0.06, 0.08)},
+        {"pos": (-3.8, 3.2, 2.4), "scale": 0.18, "yaw":  24, "pitch": 18, "phase": 0.5, "freq": 3.8, "drift": ( 0.08, 0.10, 0.12)},
+        {"pos": ( 3.6, 3.8, 3.2), "scale": 0.20, "yaw": -28, "pitch": 20, "phase": 2.1, "freq": 4.0, "drift": (-0.08, 0.10, 0.14)},
+        {"pos": (-1.4, 2.0, 3.9), "scale": 0.17, "yaw":  16, "pitch": 22, "phase": 3.7, "freq": 3.5, "drift": ( 0.06, 0.08, 0.10)},
     ], prefix="Act3BedBfly")
 
     # -----------------------------------------------------------------------
-    # PART 8B: MIDNIGHT BLUE + NEON MAGENTA NIGHT CLOUD SANCTUARY (Origin (0, 440, 0), L13-L14!)
-    # DELETED rigid TV bezel, 8.4m columns, 6.28m plinth & neon frame bars ->
-    # FRAMELESS TRANSLUCENT FROSTED-GLASS HUD melting smoothly into layered 3D night clouds!
+    # PART 8B: DEEP VIOLET-INDIGO MINT-BUTTERFLY SANCTUARY (Origin (0, 440, 0), L13-L14!)
     # -----------------------------------------------------------------------
     sanc_root = bpy.data.objects.new("Zone8B_VioletSanc_Root", None)
     sanc_root.location = (0.0, 440.0, 0.0)
@@ -1228,198 +1022,92 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
 
     mat_ind_fl = make_cc0_pbr_mat(
         "IndSancFloor", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.24, 0.24, 0.24), tint=(0.012, 0.020, 0.085, 1.0), tint_fac=0.92,
-        rough_mult=0.18, rough_add=0.04, normal_str=0.22, coat=0.90, coat_rough=0.08, val_boost=1.40
+        scale=(0.24, 0.24, 0.24), tint=(0.018, 0.016, 0.068, 1.0), tint_fac=0.92,
+        rough_mult=0.46, rough_add=0.16, normal_str=0.68, coat=0.16, coat_rough=0.24, val_boost=1.35
     )
-    _fl_nt = mat_ind_fl.node_tree
-    _fl_bs = _fl_nt.nodes["Principled BSDF"]
-    _fl_bs.inputs["Metallic"].default_value = 0.26
-    _fl_bs.inputs["Specular IOR Level"].default_value = 0.68
-    # Smooth horizon-distance indigo-sky melt gradient matching sky horizon color (0.020, 0.042, 0.235) -> ZERO sharp horizon cut line on Frame 39!
-    _f_tc = _fl_nt.nodes.new("ShaderNodeTexCoord")
-    _f_sep = _fl_nt.nodes.new("ShaderNodeSeparateXYZ")
-    _f_mr = _fl_nt.nodes.new("ShaderNodeMapRange"); _f_mr.clamp = True; _f_mr.interpolation_type = 'SMOOTHSTEP'
-    _f_mr.inputs["From Min"].default_value = 32.0; _f_mr.inputs["From Max"].default_value = 145.0
-    _f_mr.inputs["To Min"].default_value = 0.04;   _f_mr.inputs["To Max"].default_value = 1.08
-    _fl_nt.links.new(_f_tc.outputs["Object"], _f_sep.inputs["Vector"])
-    _fl_nt.links.new(_f_sep.outputs["Y"], _f_mr.inputs["Value"])
-    _fl_bs.inputs["Emission Color"].default_value = (0.020, 0.042, 0.235, 1.0)
-    _fl_nt.links.new(_f_mr.outputs["Result"], _fl_bs.inputs["Emission Strength"])
+    mat_ind_fl.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.26
+    mat_ind_col = make_pbr_mat("IndSancCol",  (0.042, 0.038, 0.142, 1.0), metallic=0.22, roughness=0.45, coat=0.08, coat_rough=0.28)
+    mat_mint_ed = make_pbr_mat("IndMintEdge", (0.58, 1.00, 0.78, 1.0), 0.0, 0.2, 0.0, emission=(0.54, 1.00, 0.76, 1.0), emission_str=2.1)
+    mat_ice_ed  = make_pbr_mat("IndIceEdge",  (0.42, 0.86, 1.00, 1.0), 0.0, 0.2, 0.0, emission=(0.38, 0.84, 1.00, 1.0), emission_str=1.9)
+    # Brushed Aerospace Titanium (gleams crisply with twilight specular rim highlights instead of matte black!)
+    mat_stanch  = make_pbr_mat("IndStanchion", (0.15, 0.17, 0.23, 1.0), metallic=0.92, roughness=0.22, coat=0.22, spec=0.60)
 
-    mat_ind_col = make_pbr_mat("IndSancCol",  (0.022, 0.036, 0.145, 1.0), metallic=0.24, roughness=0.45, coat=0.08, coat_rough=0.28)
-    mat_mag_ed  = make_pbr_mat("IndMagEdge",  (1.00, 0.14, 0.58, 1.0), 0.0, 0.2, 0.0, emission=(1.00, 0.12, 0.56, 1.0), emission_str=2.3)
-    mat_ice_ed  = make_pbr_mat("IndIceEdge",  (0.32, 0.62, 1.00, 1.0), 0.0, 0.2, 0.0, emission=(0.28, 0.58, 1.00, 1.0), emission_str=1.9)
-    mat_floor_l = make_pbr_mat("IndFloorLine",(0.08, 0.12, 0.26, 1.0), metallic=0.80, roughness=0.28, coat=0.16)
-
-    bm_sf, bm_sc, bm_me, bm_ie = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
-    _add_box(bm_sf, 0.0, 120.0, -0.04, 280.0, 440.0, 0.24)
-    add_reflection_plane("IndSancFloorReflPlane", col, (0.0, 22.0, 0.08), 64.0, 80.0, parent=sanc_root, influence_dist=5.0)
+    bm_sf, bm_sc, bm_me, bm_ie, bm_st = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    _add_box(bm_sf, 0.0, 20.0, -0.10, 160.0, 180.0, 0.20)
+    for sx in (-6.5, -3.2, 3.2, 6.5):
+        _add_box(bm_st, sx, 18.0, 0.005, 0.055, 86.0, 0.010)
+    # Widened Sanctuary colonnade (X=+-16.5m) opening cleanly into panoramic twilight cliffside terrace past Y=18m!
+    # -> ZERO far-left sliver on 12, ZERO vertical white bar under SancMV on 13/14, ZERO clipped left sliver on 14!
     for side in (-1.0, 1.0):
         for py in (-12.0, -4.0, 4.0, 12.0, 18.0):
             _add_box(bm_sc, side * 16.5, py, 8.50, 1.35, 1.85, 17.20)
             bm_e = bm_me if (int(abs(py)) % 8 == 4) else bm_ie
-            _add_box(bm_e, side * 15.78, py - 0.80, 8.20, 0.10, 0.10, 15.80)
+            _add_box(bm_e, side * 15.78, py - 0.80, 8.20, 0.06, 0.06, 15.80)
         _add_box(bm_sc, side * 16.5, 3.0, 16.80, 1.45, 34.0, 1.20)
+    # Low-lying atmospheric misty twilight horizon strictly BELOW subtitle baseline (z_top <= 2.0m -> 100% pure violet sky behind L14a/L14b!)
     for ix in range(-18, 19):
         hx = ix * 4.6 + rng.uniform(-0.8, 0.8)
         hy = rng.uniform(54.0, 76.0)
         z_top = rng.uniform(0.65, 1.85)
         _add_box(bm_sc, hx, hy, 0.5 * (z_top - 4.0), rng.uniform(3.4, 5.8), 4.6, z_top + 4.0)
 
+    # GROUNDED MONUMENTAL APPLE MUSIC SING ARCHITECTURAL MONOLITH (center (-1.10, 6.80, 2.52)) - 9.4->9.8 HERO!
+    mx_c, my_c, mz_c = -1.10, 6.80, 2.52
+    mw_s, mh_s = 5.44, 3.06
+    _add_box(bm_st, mx_c, my_c + 0.08, 0.44, mw_s + 0.84, 0.72, 0.88)
+    _add_box(bm_me, mx_c, my_c - 0.29, 0.86, mw_s + 0.62, 0.04, 0.04)
+    _add_box(bm_st, mx_c - mw_s * 0.5 - 0.22, my_c + 0.06, 4.20, 0.26, 0.34, 8.40)
+    _add_box(bm_st, mx_c + mw_s * 0.5 + 0.22, my_c + 0.06, 4.20, 0.26, 0.34, 8.40)
+    _add_box(bm_st, mx_c, my_c + 0.14, mz_c, mw_s + 0.30, 0.22, mh_s + 0.30)
+    _add_box(bm_ie, mx_c, my_c + 0.02, mz_c + mh_s * 0.5 + 0.16, mw_s + 0.24, 0.04, 0.04)
+    _add_box(bm_ie, mx_c, my_c + 0.02, mz_c - mh_s * 0.5 - 0.16, mw_s + 0.24, 0.04, 0.04)
+
     for nm, bmx, mt in [
         ("IndSancFloorM", bm_sf, mat_ind_fl),
         ("IndSancColsM",  bm_sc, mat_ind_col),
-        ("IndMagEdgesM",  bm_me, mat_mag_ed),
+        ("IndMintEdgesM", bm_me, mat_mint_ed),
         ("IndIceEdgesM",  bm_ie, mat_ice_ed),
+        ("IndStanchM",    bm_st, mat_stanch),
     ]:
         bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free()
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = sanc_root
 
-    # Soft Layered BLENDED 3D Midnight-Blue & Neon-Magenta Clouds!
-    sanc_clouds = _build_soft_night_clouds(col, sanc_root, rng)
-
-    # TRUE 3D CHAMFERED SMOKED-GLASS MONOLITH (Frame 38 - 62.45s):
-    # - Real 0.088m 3D chamfered glass slab + slim 0.024m machined brushed metallic-glass perimeter edge (ZERO thick blurry white 2D halo!)
-    # - Natural +10.0 deg 3D yaw perspective angle + atmospheric rose-magenta & cool-indigo glow spill onto nearby Sanctuary clouds & floor!
-    # - Separated Layer 1 (clean dark smoked backdrop + left UI) + Opaque 4K Cover Art + Layer 2 (1280x1280 crisp PIL lyrics overlay)!
-    mx_c, my_c, mz_c = -0.95, 6.80, 2.92
-    mw_s, mh_s, md_s = 5.20, 2.925, 0.088
-    am_mono_root = bpy.data.objects.new("AM_Monolith_Root", None)
-    am_mono_root.location = (mx_c, my_c, mz_c)
-    am_mono_root.rotation_euler = (0.0, 0.0, math.radians(10.0))
-    link_obj(am_mono_root, col); am_mono_root.parent = sanc_root
-
-    # 1. Solid 3D Chamfered Smoked-Glass Slab Body (real physical thickness + crisp specular bevel, blocks rear butterflies!)
-    mat_slab = make_pbr_mat(
-        "AM_MonolithGlassSlabMat", (0.012, 0.014, 0.044, 1.0),
-        metallic=0.28, roughness=0.10, coat=1.0, coat_rough=0.04, spec=0.85
+    mat_am_sanc, tex_am_sanc, _, _ = make_oled_glass_mat(
+        "AM_MonolithSancMat", image_path=am_init_img,
+        emission_strength=1.22, glass_rough=0.18, coat_wt=0.05, spec_lvl=0.05, vignette=0.0
     )
-    o_slab = _make_beveled_box("AM_MonolithGlassSlab", (0.0, 0.0, 0.0), (mw_s, md_s, mh_s), mat_slab, col, am_mono_root, bev_w=0.018)
-    o_slab.visible_shadow = False
-
-    # 2. Slim Razor-Crisp 3D Chamfered Metallic-Glass Perimeter Frame (0.024m slim architectural rim catching crisp specular highlights!)
-    mat_rim_edge = make_pbr_mat(
-        "AM_MonolithSlimEdgeMat", (0.28, 0.34, 0.56, 1.0),
-        metallic=0.84, roughness=0.14, coat=1.0, coat_rough=0.05,
-        emission=(0.48, 0.60, 0.96, 1.0), emission_str=0.38
-    )
-    fw_t = 0.024
-    fd_t = md_s + 0.008
-    for fnm, floc, fdim in (
-        ("AM_MonoEdgeTop", (0.0, 0.0,  mh_s * 0.5 + fw_t * 0.45), (mw_s + fw_t * 1.9, fd_t, fw_t)),
-        ("AM_MonoEdgeBot", (0.0, 0.0, -mh_s * 0.5 - fw_t * 0.45), (mw_s + fw_t * 1.9, fd_t, fw_t)),
-        ("AM_MonoEdgeL",   (-mw_s * 0.5 - fw_t * 0.45, 0.0, 0.0), (fw_t, fd_t, mh_s + fw_t * 0.1)),
-        ("AM_MonoEdgeR",   ( mw_s * 0.5 + fw_t * 0.45, 0.0, 0.0), (fw_t, fd_t, mh_s + fw_t * 0.1)),
-    ):
-        o_fe = _make_beveled_box(fnm, floc, fdim, mat_rim_edge, col, am_mono_root, bev_w=0.006)
-        o_fe.visible_shadow = False
-
-    # 3. Front Clean Backdrop Quad (ZERO blurry white rim_border=0.0 -> flush inside slim 3D metallic-glass bezel!)
-    mat_am_sanc, tex_am_sanc, am_sanc_fade, _ = make_frosted_hud_mat(
-        "AM_CloudFrostedHUDMat", image_path=am_init_img,
-        emission_strength=1.32, center_alpha=0.99, edge_feather=0.006,
-        frost_tint=(0.012, 0.014, 0.048, 1.0), frost_opacity=0.92,
-        shadow_ray_bypass=True, rim_border=0.0,
-        specular_ior=0.08, coat_weight=0.14
-    )
-    y_front = -md_s * 0.5 - 0.002
     bm_ams = bmesh.new(); uv_ams = bm_ams.loops.layers.uv.new("UVMap")
+    y_mf = my_c + 0.02
     _add_uv_quad(bm_ams, uv_ams, [
-        (-mw_s * 0.498, y_front, -mh_s * 0.498),
-        ( mw_s * 0.498, y_front, -mh_s * 0.498),
-        ( mw_s * 0.498, y_front,  mh_s * 0.498),
-        (-mw_s * 0.498, y_front,  mh_s * 0.498),
+        (mx_c - mw_s * 0.5, y_mf, mz_c - mh_s * 0.5),
+        (mx_c + mw_s * 0.5, y_mf, mz_c - mh_s * 0.5),
+        (mx_c + mw_s * 0.5, y_mf, mz_c + mh_s * 0.5),
+        (mx_c - mw_s * 0.5, y_mf, mz_c + mh_s * 0.5),
     ])
     m_ams = bpy.data.meshes.new("AM_MonolithSancM"); bm_ams.to_mesh(m_ams); bm_ams.free()
     o_ams = bpy.data.objects.new("AM_MonolithSanc", m_ams); o_ams.data.materials.append(mat_am_sanc)
-    o_ams.visible_shadow = False
-    link_obj(o_ams, col); o_ams.parent = am_mono_root
+    link_obj(o_ams, col); o_ams.parent = sanc_root
 
-    # 4. 100% OPAQUE Album Cover Art Quad parented cleanly to AM_Monolith_Root (moves in lockstep with +10 deg 3D yaw!)
-    cov_op_fp = os.path.join(tex_assets_dir, "act3_plates", "am_sanc_cover_opaque.png")
-    if os.path.exists(cov_op_fp):
-        mat_cov_op = bpy.data.materials.new("AM_SancCoverOpaqueMat")
-        mat_cov_op.use_nodes = True
-        cnt_c = mat_cov_op.node_tree; cnt_c.nodes.clear()
-        c_out = cnt_c.nodes.new("ShaderNodeOutputMaterial")
-        c_bs  = cnt_c.nodes.new("ShaderNodeBsdfPrincipled")
-        c_bs.inputs["Base Color"].default_value = (0.01, 0.01, 0.02, 1.0)
-        c_bs.inputs["Roughness"].default_value = 0.08
-        c_bs.inputs["Coat Weight"].default_value = 0.55
-        c_bs.inputs["Coat Roughness"].default_value = 0.06
-        c_bs.inputs["Emission Strength"].default_value = 1.24
-        c_tx = cnt_c.nodes.new("ShaderNodeTexImage"); c_tx.extension = 'CLIP'
-        im_c = bpy.data.images.load(cov_op_fp, check_existing=False); im_c.colorspace_settings.name = 'sRGB'
-        c_tx.image = im_c
-        cnt_c.links.new(c_tx.outputs["Color"], c_bs.inputs["Emission Color"])
-        cnt_c.links.new(c_bs.outputs["BSDF"], c_out.inputs["Surface"])
-
-        cu0_s, cu1_s = 0.1246, 0.4371
-        cv0_s, cv1_s = 1.0 - 0.6847, 1.0 - 0.1292
-        cx0 = -mw_s * 0.498 + cu0_s * (mw_s * 0.996)
-        cx1 = -mw_s * 0.498 + cu1_s * (mw_s * 0.996)
-        cz0 = -mh_s * 0.498 + cv0_s * (mh_s * 0.996)
-        cz1 = -mh_s * 0.498 + cv1_s * (mh_s * 0.996)
-        bm_cov = bmesh.new(); uv_cov = bm_cov.loops.layers.uv.new("UVMap")
-        _add_uv_quad(bm_cov, uv_cov, [
-            (cx0, y_front - 0.004, cz0), (cx1, y_front - 0.004, cz0),
-            (cx1, y_front - 0.004, cz1), (cx0, y_front - 0.004, cz1),
-        ])
-        m_cov = bpy.data.meshes.new("AM_SancCoverOpaqueM"); bm_cov.to_mesh(m_cov); bm_cov.free()
-        o_cov = bpy.data.objects.new("AM_SancCoverOpaque", m_cov)
-        o_cov.data.materials.append(mat_cov_op)
-        o_cov.visible_shadow = False
-        link_obj(o_cov, col); o_cov.parent = am_mono_root
-
-    # 5. Separated Crisp High-Res 1280x1280 PIL Lyrics Layer (+0.007m proud of glass face -> ZERO glass blur!)
-    mat_lyr_sanc, tex_lyr_sanc, am_lyr_sanc_fade = _make_crisp_lyrics_overlay_mat(
-        "AM_SancLyricsCrispMat", image_path=lyr_init_img, emission_strength=1.56
-    )
-    lx0_s = -mw_s * 0.498 + 0.515 * (mw_s * 0.996)
-    lx1_s = -mw_s * 0.498 + 0.975 * (mw_s * 0.996)
-    lz0_s = -mh_s * 0.498 + 0.050 * (mh_s * 0.996)
-    lz1_s = -mh_s * 0.498 + 0.950 * (mh_s * 0.996)
-    bm_ls = bmesh.new(); uv_ls = bm_ls.loops.layers.uv.new("UVMap")
-    _add_uv_quad(bm_ls, uv_ls, [
-        (lx0_s, y_front - 0.007, lz0_s), (lx1_s, y_front - 0.007, lz0_s),
-        (lx1_s, y_front - 0.007, lz1_s), (lx0_s, y_front - 0.007, lz1_s),
-    ])
-    m_ls = bpy.data.meshes.new("AM_SancLyricsCrispM"); bm_ls.to_mesh(m_ls); bm_ls.free()
-    o_ls = bpy.data.objects.new("AM_SancLyricsCrisp", m_ls); o_ls.data.materials.append(mat_lyr_sanc)
-    o_ls.visible_shadow = False
-    link_obj(o_ls, col); o_ls.parent = am_mono_root
-
-    # 6. Physical Atmospheric Spill Lights from 3D Glass Monolith onto nearby Sanctuary clouds & obsidian floor!
-    for sp_nm, sp_loc, sp_rot, sp_sx, sp_sy, sp_en, sp_col in (
-        ("AM_MonoSpillBack",  (0.0,  0.35,  0.0), (math.radians(-90.0), 0.0, 0.0), 4.6, 2.4, 240.0, (0.98, 0.24, 0.62)),
-        ("AM_MonoSpillFloor", (0.0, -0.30, -1.6), (0.0, 0.0, 0.0),                 4.8, 1.4, 180.0, (0.64, 0.36, 0.98)),
-        ("AM_MonoEdgeKeyL",   (-3.6, -1.4,  0.6), (math.radians(-68.0), 0.0, math.radians(-58.0)), 1.4, 3.2, 210.0, (0.56, 0.78, 1.00)),
-    ):
-        l_sp = bpy.data.lights.new(sp_nm, type='AREA')
-        l_sp.shape = 'RECTANGLE'; l_sp.size = sp_sx; l_sp.size_y = sp_sy
-        l_sp.energy = sp_en; l_sp.color = sp_col; l_sp.use_shadow = False
-        o_sp = bpy.data.objects.new(sp_nm, l_sp)
-        o_sp.location = sp_loc; o_sp.rotation_euler = sp_rot
-        o_sp.visible_camera = False; o_sp.visible_glossy = True
-        link_obj(o_sp, col); o_sp.parent = am_mono_root
-
-    # Distant Midnight Skyline LED Tower pushed far back to (14.5, 42.0, 4.6) -> blurred softly by shallow DoF!
+    # Permanent Architectural MV Gallery Tower placed cleanly forward-right at (9.45, 28.80, 3.70):
+    # -> 100% OFF right edge on 12, then wide ~115px sky gap from L14a/L14b on 13 & 14!
     bb_sanc_mv = build_architectural_billboard(
-        "BBAct3SancMV", col, w=6.00, h=3.38,
+        "BBAct3SancMV", col, w=5.60, h=3.15,
         image_path=os.path.join(mv_clips_dir, "act3_4", "f_0001.jpg"),
-        truss_style='rooftop_tower', leg_height=2.8, emission_strength=0.88,
-        spill_color=(1.00, 0.18, 0.62), spill_energy=110.0, parent=sanc_root
+        truss_style='rooftop_tower', leg_height=2.2, emission_strength=0.94,
+        spill_color=(0.48, 0.96, 0.76), spill_energy=110.0, parent=sanc_root
     )
-    bb_sanc_mv["root"].location = (14.50, 42.00, 4.60)
-    bb_sanc_mv["root"].rotation_euler = (0.0, 0.0, math.radians(-26.0))
+    bb_sanc_mv["root"].location = (9.45, 28.80, 3.70)
+    bb_sanc_mv["root"].rotation_euler = (0.0, 0.0, math.radians(-24.0))
 
-    # Keep ALL foreground Sanctuary butterflies cleanly OUTSIDE the 3D Glass Monolith silhouette (ZERO clipping/overlap on Frame 38!)
+    # 12 HAND-CURATED DAINTY Pastel-Mint Butterflies framing pure sky negative space (ZERO bezel/letter/neon collisions!)
     sanc_bfly_specs = [
+        # Framing AM Monolith (12) cleanly on left/right flanks
         {"pos": (-5.8,  5.2, 3.8), "scale": 0.21, "yaw":  24, "pitch": 18, "phase": 0.4, "freq": 3.5, "drift": ( 0.06, 0.08, 0.10)},
-        {"pos": ( 4.8,  5.4, 4.9), "scale": 0.20, "yaw": -22, "pitch": 20, "phase": 1.6, "freq": 3.8, "drift": (-0.06, 0.08, 0.12)},
-        {"pos": (-5.2,  8.2, 1.8), "scale": 0.19, "yaw":  18, "pitch": 16, "phase": 2.9, "freq": 3.4, "drift": ( 0.06, 0.06, 0.10)},
+        {"pos": ( 2.8,  5.6, 4.4), "scale": 0.20, "yaw": -22, "pitch": 20, "phase": 1.6, "freq": 3.8, "drift": (-0.06, 0.08, 0.12)},
+        {"pos": (-4.8,  8.5, 1.8), "scale": 0.19, "yaw":  18, "pitch": 16, "phase": 2.9, "freq": 3.4, "drift": ( 0.06, 0.06, 0.10)},
+        # Framing L14a & L14b (13 & 14) poetically in upper/lower pure violet sky WELL CLEAR of letters & SancMV bezel!
         {"pos": (-4.2, 24.0, 6.8), "scale": 0.23, "yaw":  26, "pitch": 22, "phase": 0.8, "freq": 3.6, "drift": ( 0.08, 0.10, 0.12)},
         {"pos": ( 0.6, 26.5, 7.6), "scale": 0.22, "yaw": -18, "pitch": 18, "phase": 2.1, "freq": 3.9, "drift": (-0.06, 0.08, 0.12)},
         {"pos": ( 4.4, 24.5, 7.4), "scale": 0.21, "yaw": -28, "pitch": 24, "phase": 3.5, "freq": 3.7, "drift": (-0.08, 0.10, 0.10)},
@@ -1432,50 +1120,35 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     ]
     sanc_butterflies = build_mv_butterflies(col, sanc_root, sanc_bfly_specs, prefix="Act3IndBfly")
 
-    # Midnight Blue + Neon Magenta Sanctuary Atmospheric Spots (visible_glossy=True -> shimmering obsidian floor reflections with RT=OFF!)
+    # Grazing brushed-titanium specular rim light positioned laterally so titanium gleams cleanly with ZERO OLED glass washout!
+    ld_ti = bpy.data.lights.new("IndTitaniumRim", type='AREA')
+    ld_ti.shape = 'RECTANGLE'; ld_ti.size = 3.2; ld_ti.size_y = 2.6; ld_ti.energy = 260.0; ld_ti.color = (0.72, 0.86, 1.00)
+    lo_ti = bpy.data.objects.new("IndTitaniumRim", ld_ti)
+    lo_ti.location = (-5.8, 5.4, 5.0); lo_ti.rotation_euler = _aim_euler((-5.8, 5.4, 5.0), (-1.1, 6.8, 2.5))
+    lo_ti.visible_glossy = True; lo_ti.visible_camera = False
+    link_obj(lo_ti, col); lo_ti.parent = sanc_root
+
     for si, (sx, sy, sz, scol, sen) in enumerate((
-        (-4.5,  2.0, 10.5, (0.24, 0.48, 1.00), 420.0),
-        ( 4.5, 16.0, 11.2, (1.00, 0.14, 0.58), 440.0),
-        (-1.1,  6.2,  5.8, (0.96, 0.18, 0.66), 320.0),
-        ( 2.8, 28.0,  9.5, (0.38, 0.52, 1.00), 480.0),
+        (-4.5,  2.0, 10.5, (0.45, 0.96, 0.78), 320.0),
+        ( 4.5, 16.0, 11.2, (0.52, 0.44, 1.00), 340.0),
+        (-1.1,  4.2,  5.6, (0.94, 0.36, 0.62), 180.0),
     )):
         ld = bpy.data.lights.new(f"IndSancSpot_{si}", type='SPOT')
-        ld.energy = sen; ld.spot_size = math.radians(92.0); ld.spot_blend = 0.72; ld.color = scol
-        ld.use_shadow = False
+        ld.energy = sen; ld.spot_size = math.radians(86.0); ld.spot_blend = 0.70; ld.color = scol
         lo = bpy.data.objects.new(f"IndSancSpot_{si}", ld)
         lo.location = (sx, sy, sz)
-        lo.visible_glossy = True; lo.visible_camera = False
+        lo.visible_glossy = False; lo.visible_camera = False
         link_obj(lo, col); lo.parent = sanc_root
-
-    # Dedicated Glossy Magenta & Ice-Blue Horizon Floor Shimmer Strips (zero-shadow, pure specular on mirror floor!)
-    for sg_nm, sg_loc, sg_rot, sg_sx, sg_sy, sg_en, sg_col in (
-        ("IndFloorGlossHUD",  (-1.1,  9.2, 2.8), (math.radians(72.0), 0.0, 0.0), 6.2, 3.4, 240.0, (0.96, 0.24, 0.66)),
-        ("IndFloorGlossSkyL", (-8.0, 32.0, 5.5), (math.radians(65.0), 0.0, 0.0), 14.0, 4.5, 360.0, (0.24, 0.44, 1.00)),
-        ("IndFloorGlossSkyR", ( 8.0, 34.0, 5.5), (math.radians(65.0), 0.0, 0.0), 14.0, 4.5, 360.0, (1.00, 0.16, 0.60)),
-    ):
-        l_sg = bpy.data.lights.new(sg_nm, type='AREA')
-        l_sg.shape = 'RECTANGLE'; l_sg.size = sg_sx; l_sg.size_y = sg_sy
-        l_sg.energy = sg_en; l_sg.color = sg_col; l_sg.use_shadow = False
-        o_sg = bpy.data.objects.new(sg_nm, l_sg)
-        o_sg.location = sg_loc; o_sg.rotation_euler = sg_rot
-        o_sg.visible_camera = False; o_sg.visible_diffuse = False; o_sg.visible_glossy = True
-        link_obj(o_sg, col); o_sg.parent = sanc_root
 
     return {
         "bed_root": bed_root,
-        "apt_sunset": apt_sunset,
         "tex_am_bed": tex_am_bed,
-        "tex_lyr_bed": tex_lyr_bed,
         "am_bed_obj": o_amb,
+        "bb_bed_mv": bb_bed_mv,
         "bed_bfly": bed_butterflies,
         "sanc_root": sanc_root,
-        "sanc_clouds": sanc_clouds,
         "tex_am_sanc": tex_am_sanc,
-        "tex_lyr_sanc": tex_lyr_sanc,
-        "am_sanc_fade": am_sanc_fade,
-        "am_lyr_sanc_fade": am_lyr_sanc_fade,
-        "am_sanc_obj": am_mono_root,
+        "am_sanc_obj": o_ams,
         "bb_sanc_mv": bb_sanc_mv,
         "sanc_bfly": sanc_butterflies,
-        "emissive_mats": [(mat_mag_ed, 2.3), (mat_ice_ed, 1.9)],
     }

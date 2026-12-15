@@ -4,10 +4,10 @@ Cross-OS Master Chunked Full-Sequence Render Orchestrator & FFmpeg Mastering Pip
 Project: YOASOBI - "Yoru ni Kakeru" 3D MMG (Acts I-IV, 88.000s)
 
 Targets:
-- Primary (Google Colab Linux NVIDIA T4 16 GB VRAM):
-    * --quality colab_preview : 854x480  @ 30 fps (2,640 frames), 6 TAA, RT=ON, MB=ON, light volumetrics
-    * --quality colab_final   : 1920x1080 @ 60 fps (5,280 frames), 40 TAA, RT=ON, MB=ON, full shadows/GI/volumetrics
-- Parallel multi-worker support via --workers N (e.g. --workers 3 or 4 on Tesla T4).
+- Primary (Google Colab Linux NVIDIA T4 16 GB VRAM - Cycles GPU OPTIX/CUDA):
+    * --quality colab_preview : 854x480  @ 30 fps (2,640 frames), 20 Cycles samples, OPTIX/OIDN denoise, MB=ON
+    * --quality colab_final   : 1920x1080 @ 60 fps (5,280 frames), 64 Cycles samples, OIDN ACCURATE, MB=ON
+- Parallel multi-worker support via --workers N (e.g. --workers 2 on Tesla T4 Cycles).
 - Legacy / 24 fps fallback supported via --quality final --fps 24 (2,112 frames).
 - 100% Cross-OS relative paths via Path(__file__).resolve() (Linux Colab & Windows).
 - 100% resume-safe chunked execution with PNG header/IEND integrity audit and FFmpeg mastering.
@@ -426,7 +426,7 @@ def run_preflight(acts, fps, blender_override=None, final_dir=DEFAULT_FINAL_DIR)
 # ---------------------------------------------------------------------------
 # CHUNKED SUBPROCESS RENDERING WITH CROSS-OS RAM MONITORING
 # ---------------------------------------------------------------------------
-def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_existing=True, worker_tag=""):
+def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, engine="cycles", skip_existing=True, worker_tag=""):
     cmd = [
         blender_bin,
         "-b",
@@ -434,7 +434,7 @@ def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_exist
         act_cfg["script"],
         "--",
         "--mode", "seq",
-        "--engine", "eevee",
+        "--engine", str(engine),
         "--quality", quality,
         "--fps", str(fps),
         "--seq-fps", str(fps),
@@ -508,7 +508,7 @@ def count_completed_frames(manifest):
     return sum(1 for item in manifest if is_valid_png_fast(item["path"], item["min_bytes"]))
 
 
-def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, only_acts=None, workers=1):
+def render_all_acts(blender_bin, acts, manifest, quality, fps, engine="cycles", chunk_size=150, only_acts=None, workers=1):
     chunk_size = max(1, int(chunk_size))
     workers = max(1, int(workers))
     expected_total = len(manifest)
@@ -571,7 +571,7 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
             f"({len(missing)} missing of {len(slot)}) -> spawning fresh Blender{' ' + w_tag if w_tag else ''}..."
         )
         elapsed, peak_ws = run_blender_chunk(
-            blender_bin, act_cfg, sub_s, sub_e, quality, fps, skip_existing=True, worker_tag=w_tag
+            blender_bin, act_cfg, sub_s, sub_e, quality, fps, engine=engine, skip_existing=True, worker_tag=w_tag
         )
 
         still_missing = [
@@ -630,7 +630,7 @@ def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, o
 # ---------------------------------------------------------------------------
 # FULL FRAME PIXEL/CORRUPTION INTEGRITY AUDIT
 # ---------------------------------------------------------------------------
-def verify_all_frames_pixel_integrity(blender_bin, acts, manifest, quality, fps, expected_w, expected_h):
+def verify_all_frames_pixel_integrity(blender_bin, acts, manifest, quality, fps, expected_w, expected_h, engine="cycles"):
     from PIL import Image, ImageStat
 
     log(f"=== FULL {len(manifest)}-FRAME CORRUPT / BLANK FRAME VERIFICATION ===")
@@ -682,7 +682,7 @@ def verify_all_frames_pixel_integrity(blender_bin, acts, manifest, quality, fps,
                     os.remove(item["path"])
             except OSError:
                 pass
-            run_blender_chunk(blender_bin, act_map[item["act"]], item["fr"], item["fr"], quality, fps, skip_existing=False)
+            run_blender_chunk(blender_bin, act_map[item["act"]], item["fr"], item["fr"], quality, fps, engine=engine, skip_existing=False)
             err2 = _check_one(item)
             if err2 is not None:
                 still_bad.append((item, err2))
@@ -845,6 +845,7 @@ def main():
     global LOG_PATH, STATS_PATH
     parser = argparse.ArgumentParser(description="Cross-OS Chunked Full-Sequence Renderer & FFmpeg Masterer (Acts I-IV)")
     parser.add_argument("--quality", type=str, default="colab_final", choices=sorted(QUALITY_SPECS.keys()), help="Quality preset")
+    parser.add_argument("--engine", type=str, default="cycles", choices=("cycles", "eevee"), help="Render engine (default cycles for restored Cycles Act I-III + Colab T4 GPU)")
     parser.add_argument("--fps", type=int, default=None, help="Override FPS (default 30 for colab_preview, 60 for colab_final, 24 for legacy)")
     parser.add_argument("--out-dir", type=str, default="", help="Override base sequence output directory")
     parser.add_argument("--final-dir", type=str, default="", help="Override final video directory")
@@ -883,7 +884,7 @@ def main():
     if not args.skip_render:
         stats = render_all_acts(
             blender_bin, acts, manifest, args.quality, fps,
-            chunk_size=chunk_size, only_acts=only_acts, workers=args.workers,
+            engine=args.engine, chunk_size=chunk_size, only_acts=only_acts, workers=args.workers,
         )
 
     if only_acts is not None and not args.skip_render:
@@ -894,7 +895,7 @@ def main():
     out_w = 1920 if args.quality in ("colab_final", "final") else render_w
     out_h = 1080 if args.quality in ("colab_final", "final") else render_h
 
-    verify_all_frames_pixel_integrity(blender_bin, acts, manifest, args.quality, fps, render_w, render_h)
+    verify_all_frames_pixel_integrity(blender_bin, acts, manifest, args.quality, fps, render_w, render_h, engine=args.engine)
     stage_ordered_frames(manifest, ordered_dir)
     mkv_out, mp4_out = run_ffmpeg_mastering(ffmpeg_exe, ordered_dir, final_dir, fps, out_w, out_h, qspec["out_tag"])
     probe_results = verify_deliverables(ffprobe_exe, mkv_out, mp4_out, ordered_dir, out_w, out_h, fps)

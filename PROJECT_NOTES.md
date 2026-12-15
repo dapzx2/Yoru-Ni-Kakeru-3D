@@ -1,67 +1,44 @@
-# Yoru ni Kakeru 3D MMG - Project Notes & Master Spec
+# Yoru ni Kakeru 3D MMG - Project Notes & Master Spec (Restored Cycles Baseline)
 
-## 1. Target Render Architecture (Google Colab Linux NVIDIA T4)
-- **Primary Render Target:** Google Colab Linux with NVIDIA T4 GPU (16 GB VRAM), Blender 4.5.9 LTS, `BLENDER_EEVEE_NEXT`.
-- **Local Laptop Policy:** Laptop lokal (`C:\Users\Dava\Kuliah\LAST SEM\Remotion\_tools\blender\blender.exe`) HANYA digunakan untuk `--mode probe` dan `py_compile`. JANGAN render video atau sequence di laptop lokal.
-- **Cross-OS Path Rule:** Seluruh script wajib memakai path relatif berbasis `Path(__file__).resolve()`. Dilarang keras hardcode path Windows (`C:\...`) atau separator `\` pada logika file.
+## 1. Active Baseline & Git Branches
+- **Branch `main` (Active Production):** Restored **Request 49-50 Cycles Path-Traced Baseline (9.79/10 visual look)** for Act I-III (`world.py`, `render.py`, `act2_world.py`, `render_act2.py`, `act3_world.py`, `render_act3.py`, `act3_am_sing.py`) + surgical bugfixes ONLY (0% overhaul of room layout, lighting, shaders, or palette) + Google Colab NVIDIA T4 Cycles GPU acceleration & Act IV compatibility.
+- **Branch `backup/eevee-overhaul` (Archived Backup):** Preserves the previous EEVEE Next + 1K room + procedural iMac + Act IV overhaul (`bcbdeae`) safely for reference.
+
+## 2. Target Render Architecture (Google Colab Linux NVIDIA T4 - Cycles GPU)
+- **Primary Render Target:** Google Colab Linux with NVIDIA Tesla T4 GPU (16 GB VRAM), Blender 4.5.9 LTS, **`CYCLES` GPU** (auto-detect priority `OPTIX -> CUDA -> HIP -> ONEAPI`, disabling host CPU when GPU is present so 2-vCPU Colab never stalls T4).
+- **Local Laptop Policy:** Laptop lokal (`_tools/blender/blender.exe`) HANYA digunakan untuk `--mode probe` dan `py_compile`. JANGAN render video atau frame di laptop lokal.
+- **Cross-OS Path Rule:** Seluruh script memakai `Path(__file__).resolve()` (ZERO hardcode path Windows).
 - **Colab Render Presets (`--quality`):**
-  - `colab_preview`: `854x480`, `30 fps` (`2,640` frames), `6 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), volumetric ringan (cepat diaudit, mendukung 3-4 worker paralel via `--workers` atau `--start-frame`/`--end-frame` + auto skip-existing).
-  - `colab_final`: `1920x1080` native, `60 fps` (`5,280` frames), `40 TAA samples`, `use_raytracing = True`, `use_motion_blur = True` (`shutter = 0.45`), high-res soft shadows, GTAO/GI penuh, volumetric fog/god rays.
+  - `colab_preview`: `854x480`, `30 fps` (`2,640` frames total), `20` Cycles samples (`adaptive_threshold = 0.055`), `OPTIX` denoiser (fallback `OPENIMAGEDENOISE FAST`), `use_persistent_data = True` (GPU), `use_auto_tile = False`, `use_motion_blur = True`.
+  - `colab_final`: `1920x1080` native, `60 fps` (`5,280` frames total), `64` Cycles samples (`adaptive_threshold = 0.025`), `OPENIMAGEDENOISE ACCURATE` (`RGB_ALBEDO_NORMAL`), `use_persistent_data = True` (GPU), `use_auto_tile = False`, `use_motion_blur = True`.
+  - Parallel chunking & resume-safe: semua Act (`render.py`, `render_act2.py`, `render_act3.py`, `render_act4.py`) mendukung `--start-frame`, `--end-frame`, `--out-dir`, `--skip-existing` (default aktif, validasi header PNG + `IEND`), dan orchestrator `render_master_full.py --engine cycles --workers 2`.
 
-## 2. Hard Visual & Typography Standards
-- **Official Nina Ai / MV "Yoru ni Kakeru" Color Palette:**
-  - Coral-Pink: `#F06277`
-  - Cyan-Mint: `#5EC2C6`
-  - Deep Midnight Indigo: `#141638`
-  - Twilight Rose-Violet: `#B84B8C`, `#6F3A82`, `#FF6E94`
-  - **ZERO oranye kusam** (hindari warna langit/lampu oranye keruh kecokelatan di scene atap maupun kamar).
-- **Zero Em-Dash Rule:** Dilarang menggunakan karakter em-dash (`U+2014`) di mana pun (teks 3D, End Title, subtitle, kode, komentar, maupun dokumentasi). Gunakan tanda hubung biasa `-` atau pemisah baris.
-- **Zero DITHERED Materials:** Seluruh material transparan wajib menggunakan `BLENDED` (atau `OPAQUE` untuk objek padat) dengan shadow-ray bypass yang benar.
-- **Strict 2-Font Cap (Tracked in Git):**
-  - `blender/assets/fonts/ShipporiMincho-ExtraBold.ttf` (baris emosional / puitis / serif hero)
-  - `blender/assets/fonts/PlusJakartaSans-ExtraBold.ttf` (baris ritmis / modern / UI / subtitle)
-- **Cinema / Hollywood 3D Quality Bar:**
-  - Contact shadow nyata pada semua properti meja/lantai (jam weker, pot, kaki meja, kursi).
-  - Ambient Occlusion (GTAO/GI), refleksi metalik & kaca fisik pada teks 3D dan permukaan arsitektur.
-  - Material PBR pada aset CC0 gratis wajib memakai roughness/normal/specular map realistis (hapus kesan plastik/lilin murahan).
-  - Efek bloom/glow sinematik merata dan terkendali (AgX color management, anti-clipped glare).
-  - UV seluruh layar, kalender, dan Jumbotron wajib proporsional 1:1 sesuai aspek rasio sumber (zero stretch).
-- **Kinetic Typography & Camera Standards:**
-  - Kamera halus sinematik berbasis kurva bezier/spline easing proper (bebas patah, bebas mendongak liar, bebas menembus lantai).
-  - Efek **cahaya berjalan sinkron per-huruf / per-kata (gaya Spotify)** pada lirik 3D berbasis timestamp `words` di `data/lyrics.json`.
-  - Koreografi gerak teks 3D bervariasi antar-frasa (ZERO redundansi) dengan tetap mempertahankan kedalaman 3D latar belakang.
+## 3. Restored Original Cycles Visual Look (100% Preserved)
+- **Act I (`00:00 - 22.20s`):** Real 92k-vertex MacBook Pro YouTube Content Warning intro (cozy matte desk + glowing architect lamp) -> Official MV Stylized Bedroom (`build_hyperreal_apartment`: 45-deg pastel diagonal shader, arched-slat bed, 65" grounded OLED TV, pedestal table + white cosmos flower) -> Clean Tokyo Night Canyon + 3 permanent Shibuya MV billboards + mint butterflies -> Sakura Dawn Rooftop with dark-velvet-ink 3D lyrics.
+- **Act II (`22.20 - 40.20s`):** Seamless Dawn Rooftop -> Eclipse dive -> Calendar Rotunda -> Kanji Cathedral -> Deep Sanctuary + real Beer-Lambert refractive ruby liquid drop, splash crown, 16 droplets, and Worthington jet (`max_bounces=8, transmission=8, volume=2`).
+- **Act III (`40.20 - 67.50s`):** Apple Pro Display XDR Studio (`▶ Play` pill) -> Blazing Coral-Pink Sunset Rooftop + 2.5D Anime Plates -> Freefall Together inside 22 satin wind-ribbons (`transparent_max_bounces=12`) -> Dark-Teal Neon-Pink Arch Bedroom + 1:1 4K Apple Music Sing Wall -> Deep Violet Sanctuary + Grounded Titanium Apple Music Sing Monolith.
+- **Act IV (`67.50 - 88.00s`):** Clockwork Sanctuary -> Live Concert Arena Finale (compatible with Cycles GPU via unified `configure_render_engine`).
 
-## 3. Master Bug & Overhaul Tracker (VLC Review 00:00 - 01:28)
+## 4. Surgical Bugfixes Applied (Zero Style Change)
+1. **Act I `03.62s -> 03.88s` Exposure Jump:** Added smooth `0.28s` interior light ramp on `apt_root` lights + softer black veil fade-out (`0.78` peak).
+2. **Act I `0042-0074` Stray White "T" Object:** Removed `MVPedestalStool` in `build_hyperreal_apartment` (keeping `MVPedestalTable` + `MVBudVase` + `MVCosmosPetals` intact).
+3. **Act I `11.88s - 15.80s` Dizzying 360-deg Roll:** Replaced `-90/-180/-270/-360` upside-down camera roll with expressive anti-dizzy canted roll strictly within `[-9.5 deg, +9.0 deg]`, ending cleanly at `0.0 deg` (`orient_phrase_to_cam_lock` keeps every 3D lyric upright and razor-sharp).
+4. **Act I `17.38s - 17.72s` Blank Opaque Cream Gap:** Eliminated double-hidden zone void (`city_root` hands directly to `sky_root` at `17.46s`, early rooftop crane reveal at `17.48s`, sunrise light ramp `0.85 -> 3.80`) and toned `veil_quad` from blinding `3.80 / 0.95` to translucent rose-gold mist (`1.35 / 0.34`).
+5. **Act II Roll Seam & `31.20s - 31.45s` Dark Swoop:** Aligned Act II roll start to `0.0 deg`, clamped `L06a` cant `-15 deg -> -11 deg`, softened `25.12s` plunge veil (`0.62`), and added `31.28s` upward look midpoint onto illuminated Rotunda arches + MV Bay 14.
+6. **Act III `61.20s` Stray White Glitch Frame & Opaque Pink/Cyan Walls:** Calibrated `veil_quad` peaks across `44.80s` (`0.36` rose), `47.40s` (`0.34` rose), `52.60s` (`0.42` dark teal), and `61.20s` (`0.35` deep midnight indigo, strength `0.55`) -> ZERO blinding white flash and ZERO solid pink/cyan wall! Also refined `44.56s` Play click ripple to subtle translucent glass pulse (`0.28`) + tactile scale-down press (`0.945`).
+7. **Blender 4.5.9 LTS Compositor Glare & Em-Dash Hygiene:** Added `apply_glare_safe()` for Blender 4.5 socket API and removed all em-dashes (`U+2014`) across `blender/src/`.
+8. **Restored 1:1 Apple Music Sing Frames:** Regenerated `blender/assets/textures/am_sing_frames/` (206 frames, 2560x1440 4:4:4 JPEG) directly from `Reference/Lirik-Apple-Music.mp4` + 2000x2000 official cover art via restored `act3_am_sing.py`.
 
-### Act I (00:00 - 00:22) - Overhaul Batch 1 (Opsi A Bookend Portal)
-- `[00:00 - 00:03] Opening Studio`: Menggunakan **MacBook Pro 92k vertex CC0 asli** (`blender/assets/cc0/macbook_pro/macbook-source.glb`) dengan UV layar YouTube 1:1 proporsional (`0.00%` stretch), pancaran cahaya layar lembut ke keyboard & meja walnut, contact shadow menempel rapat (`0.000m` float), dan kamera Asymmetric Speed Graph.
-- `[00:04 - 00:08] Kamar Act I`: Desain kamar 1K Jepang dengan pencahayaan & material PBR realistis (palet indigo/coral-pink/cyan-mint), wide cinematic sweep mengalir, dan **`include_laptop=False`** agar tidak ada duplikasi laptop dengan opening (MacBook 92k yang sama muncul kembali sebagai Portal 2 Apple Music di Act III).
-- `[00:09 - 00:16] Kota Malam`: Hidupkan kembali **layar visualisasi menyala pada fasad gedung-gedung kota** (UV 1:1 proporsional), tambahkan neon bloom & volumetric atmosfer malam sesuai palet resmi MV (coral-pink `#F06277`, cyan-mint `#5EC2C6`, deep midnight indigo `#141638`). Perbaiki mesh/spacing/keterbacaan huruf `"Kimi ni"` (`00:11`) yang sebelumnya pecah, dan terapkan light sweep berjalan + koreografi 3D variatif.
-- `[00:17 - 00:22] Atap Senja`: Kunci palet senja **rose-pink / magenta / twilight violet** resmi MV (hapus oranye kusam), serta pastikan posisi, arah pandang, dan eksposur akhir `22.20s` menyambung mulus ke Act II tanpa transisi patah.
+## 5. Tracked Editorial Fonts (5 Fonts in Git for Linux Colab)
+- `blender/assets/fonts/ShipporiMincho-ExtraBold.ttf`
+- `blender/assets/fonts/ZenKakuGothicNew-Black.ttf`
+- `blender/assets/fonts/PlusJakartaSans-ExtraBold.ttf`
+- `blender/assets/fonts/CormorantGaramond-Bold.ttf`
+- `blender/assets/fonts/SF-Pro-Display-Heavy.otf`
 
-### Act II (00:22 - 00:40) - Overhaul Batch 2 (Next)
-- `[00:24] Transisi Eclipse -> Rotunda`: Perbaiki transisi patah di `00:24` agar perpindahan exposure & geometri mengalir mulus.
-- `[00:25] Kamera Masuk Rotunda`: Perbaiki jalur kamera di `00:25` yang sempat patah/mendongak liar.
-- `[00:26 - 00:32] Rotunda Kalender`: Perbaiki UV panel kalender agar 1:1 proporsional tanpa stretch, naikkan PBR & refleksi RT T4.
-- `[00:39] Makro Air`: Upgrade shader, geometri, dan refleksi RT T4 pada shot air `00:39` agar tampak seperti air sinematik nyata.
-- `[00:40] Hapus Cincin Pink`: Hapus efek cincin pink yang mengganggu pada transisi `00:40` menuju Act III.
-
-### Act III (00:40 - 01:07) - Overhaul Batch 3 (Next)
-- `[00:40 - 00:44] Apple Music UI`: Ganti keterangan ukuran file `9.5 MB` menjadi `48.2 MB` Lossless agar autentik.
-- `[00:47 - 00:52] Karakter Jatuh 2.5D`: Ganti deformasi mesh jelly/plenger pada karakter jatuh menjadi **bone/armature rig proper** agar gerak tubuh, anggota gerak, rambut, dan pakaian terasa terstruktur alami.
-- `[00:53 - 01:03] Apple Music Lyrics Panel`: Ubah lirik panel Apple Music menjadi **Romaji-only tanpa Kanji** agar tajam, bersih, dan konsisten dengan keseluruhan MV.
-- `[00:52 - 01:07] Kamar Zero-G & Sanctuary`: Upgrade lighting, volumetric, RT reflections, dan Spotify light sweep per-kata.
-
-### Act IV (01:07 - 01:28) - Overhaul Batch 4 (Next)
-- `[01:07 - 01:18] Clockwork Sanctuary`: Aktifkan full T4 raytracing reflections, volumetric god rays, Spotify light sweep per-kata, dan variasi koreografi 3D.
-- `[01:18 - 01:25] Live Arena Jumbotron`: Perbaiki UV Jumbotron agar **16:9 proporsional 1:1** (zero stretch).
-- `[01:25 - 01:28] End Title`: Hapus em-dash (`U+2014`) dari teks End Title (`YOASOBI` / `Yoru ni Kakeru`).
-
-## 4. Heavy Assets Layout for Google Colab
-Upload folder aset berat berikut SATU KALI ke Google Drive: `Drive Saya/YoruNiKakeru_Colab/assets/` (struktur mencerminkan root proyek agar tinggal di-symlink / copy ke repo hasil `git clone`):
+## 6. Heavy Assets Layout for Google Colab
+Upload folder aset berat berikut ke Google Drive (atau ekstrak `assets_colab.zip` di root repo Colab):
 - `audio/audio_v3.wav` (24.17 MB)
-- `audio/sfx/*.wav` (40.65 MB, opsional jika dipakai untuk sound design)
-- `blender/assets/cc0/` (100.85 MB - HDRI + model CC0)
+- `blender/assets/cc0/` (100.85 MB - HDRI + CC0 models including `macbook-source.glb`)
 - `blender/assets/textures/mv_clips/` (86.65 MB)
-- `blender/assets/textures/am_sing_frames/` (93.19 MB)
-- `blender/assets/textures/am_sing_lyrics/` (80.51 MB)
+- `blender/assets/textures/am_sing_frames/` (206 restored 1:1 4K Apple Music Sing frames!)
