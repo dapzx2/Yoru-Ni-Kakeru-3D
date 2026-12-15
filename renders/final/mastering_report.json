@@ -1,0 +1,225 @@
+{
+  "completed_at": "2026-12-15 13:30:26",
+  "total_pipeline_elapsed_sec": 239.89,
+  "total_frames_verified": 2112,
+  "acts_stats": {
+    "Act1": {
+      "expected_frames": 533,
+      "rendered_this_pipeline": 533,
+      "elapsed_sec": 4951.79,
+      "peak_ws_mb": 1276.4,
+      "chunks": [
+        {
+          "slot": "000-099",
+          "rendered": 100,
+          "elapsed_sec": 864.53,
+          "peak_ws_mb": 1116.9
+        },
+        {
+          "slot": "100-199",
+          "rendered": 100,
+          "elapsed_sec": 963.09,
+          "peak_ws_mb": 1234.5
+        },
+        {
+          "slot": "200-299",
+          "rendered": 100,
+          "elapsed_sec": 1515.38,
+          "peak_ws_mb": 1034.6
+        },
+        {
+          "slot": "300-399",
+          "rendered": 100,
+          "elapsed_sec": 1095.07,
+          "peak_ws_mb": 1276.4
+        },
+        {
+          "slot": "400-499",
+          "rendered": 100,
+          "elapsed_sec": 389.56,
+          "peak_ws_mb": 1053.8
+        },
+        {
+          "slot": "500-532",
+          "rendered": 33,
+          "elapsed_sec": 124.16,
+          "peak_ws_mb": 1047.6
+        }
+      ]
+    },
+    "Act2": {
+      "expected_frames": 433,
+      "rendered_this_pipeline": 433,
+      "elapsed_sec": 3849.77,
+      "peak_ws_mb": 1108.8,
+      "chunks": [
+        {
+          "slot": "000-099",
+          "rendered": 100,
+          "elapsed_sec": 462.72,
+          "peak_ws_mb": 1108.8
+        },
+        {
+          "slot": "100-199",
+          "rendered": 100,
+          "elapsed_sec": 864.75,
+          "peak_ws_mb": 785.2
+        },
+        {
+          "slot": "200-299",
+          "rendered": 100,
+          "elapsed_sec": 932.02,
+          "peak_ws_mb": 784.4
+        },
+        {
+          "slot": "300-399",
+          "rendered": 100,
+          "elapsed_sec": 968.48,
+          "peak_ws_mb": 809.4
+        },
+        {
+          "slot": "400-432",
+          "rendered": 33,
+          "elapsed_sec": 621.8,
+          "peak_ws_mb": 740.3
+        }
+      ]
+    },
+    "Act3": {
+      "expected_frames": 655,
+      "rendered_this_pipeline": 655,
+      "elapsed_sec": 4499.75,
+      "peak_ws_mb": 1207.0,
+      "chunks": [
+        {
+          "slot": "001-100",
+          "rendered": 100,
+          "elapsed_sec": 699.58,
+          "peak_ws_mb": 1174.0
+        },
+        {
+          "slot": "101-200",
+          "rendered": 100,
+          "elapsed_sec": 465.63,
+          "peak_ws_mb": 1091.3
+        },
+        {
+          "slot": "201-300",
+          "rendered": 100,
+          "elapsed_sec": 409.15,
+          "peak_ws_mb": 1067.5
+        },
+        {
+          "slot": "301-400",
+          "rendered": 100,
+          "elapsed_sec": 980.96,
+          "peak_ws_mb": 1192.1
+        },
+        {
+          "slot": "401-500",
+          "rendered": 100,
+          "elapsed_sec": 983.44,
+          "peak_ws_mb": 1030.2
+        },
+        {
+          "slot": "501-600",
+          "rendered": 100,
+          "elapsed_sec": 652.37,
+          "peak_ws_mb": 1207.0
+        },
+        {
+          "slot": "601-655",
+          "rendered": 55,
+          "elapsed_sec": 308.62,
+          "peak_ws_mb": 1057.3
+        }
+      ]
+    },
+    "Act4": {
+      "expected_frames": 491,
+      "rendered_this_pipeline": 491,
+      "elapsed_sec": 2041.06,
+      "peak_ws_mb": 1304.1,
+      "chunks": [
+        {
+          "slot": "001-100",
+          "rendered": 100,
+          "elapsed_sec": 449.77,
+          "peak_ws_mb": 1124.5
+        },
+        {
+          "slot": "101-200",
+          "rendered": 100,
+          "elapsed_sec": 460.04,
+          "peak_ws_mb": 1222.7
+        },
+        {
+          "slot": "201-300",
+          "rendered": 100,
+          "elapsed_sec": 429.61,
+          "peak_ws_mb": 1304.1
+        },
+        {
+          "slot": "301-400",
+          "rendered": 100,
+          "elapsed_sec": 385.26,
+          "peak_ws_mb": 1149.5
+        },
+        {
+          "slot": "401-491",
+          "rendered": 91,
+          "elapsed_sec": 316.38,
+          "peak_ws_mb": 1287.1
+        }
+      ]
+    }
+  },
+  "deliverables": {
+    "MKV_FLAC": {
+      "path": "C:\\Users\\Dava\\Kuliah\\LAST SEM\\Remotion\\03-Yoru-ni-Kakeru-3d\\renders\\final\\YOASOBI_Yoru_ni_Kakeru_3D_1080p_FLAC.mkv",
+      "size_mb": 108.7,
+      "duration_sec": 88.0,
+      "video": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "24/1",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "nb_frames": null
+      },
+      "audio": {
+        "codec": "flac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "bits_per_raw_sample": "24",
+        "bit_rate": null
+      }
+    },
+    "MP4_AAC": {
+      "path": "C:\\Users\\Dava\\Kuliah\\LAST SEM\\Remotion\\03-Yoru-ni-Kakeru-3d\\renders\\final\\YOASOBI_Yoru_ni_Kakeru_3D_1080p_MP4.mp4",
+      "size_mb": 94.13,
+      "duration_sec": 88.0,
+      "video": {
+        "codec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "24/1",
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_primaries": "bt709",
+        "color_transfer": "bt709",
+        "nb_frames": "2112"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": 48000,
+        "channels": 2,
+        "bits_per_raw_sample": null,
+        "bit_rate": "308778"
+      }
+    }
+  }
+}

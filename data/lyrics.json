@@ -1,0 +1,709 @@
+{
+  "titleJp": "夜に駆ける",
+  "titleRomaji": "Yoru ni Kakeru",
+  "artist": "YOASOBI",
+  "duration": 90.0,
+  "lines": [
+    {
+      "id": "L01",
+      "act": "ACT1_YOUTUBE_MV",
+      "source": "studio",
+      "jp": "君にしか見えない",
+      "romaji": "Kimi ni shika mienai",
+      "idText": "Yang hanya bisa kau lihat",
+      "start": 11.24,
+      "end": 13.78,
+      "words": [
+        {
+          "text": "Kimi",
+          "start": 11.24,
+          "end": 11.72
+        },
+        {
+          "text": "ni",
+          "start": 11.72,
+          "end": 12.04
+        },
+        {
+          "text": "shika",
+          "start": 12.04,
+          "end": 12.7
+        },
+        {
+          "text": "mienai",
+          "start": 12.7,
+          "end": 13.78
+        }
+      ]
+    },
+    {
+      "id": "L02",
+      "act": "ACT1_YOUTUBE_MV",
+      "source": "studio",
+      "jp": "何かを見つめる君が嫌いだ",
+      "romaji": "Nanika wo mitsumeru kimi ga kirai da",
+      "idText": "Aku benci dirimu yang menatap sesuatu itu",
+      "start": 14.04,
+      "end": 17.42,
+      "words": [
+        {
+          "text": "Nanika",
+          "start": 14.04,
+          "end": 14.62
+        },
+        {
+          "text": "wo",
+          "start": 14.62,
+          "end": 14.86
+        },
+        {
+          "text": "mitsumeru",
+          "start": 14.86,
+          "end": 15.76
+        },
+        {
+          "text": "kimi",
+          "start": 15.76,
+          "end": 16.1
+        },
+        {
+          "text": "ga",
+          "start": 16.1,
+          "end": 16.54
+        },
+        {
+          "text": "kirai",
+          "start": 16.54,
+          "end": 17.24
+        },
+        {
+          "text": "da",
+          "start": 17.24,
+          "end": 17.42
+        }
+      ]
+    },
+    {
+      "id": "L03",
+      "act": "ACT1_YOUTUBE_MV",
+      "source": "studio",
+      "jp": "見惚れているかのような 恋するような",
+      "romaji": "Mitorete iru ka no you na, koi suru you na",
+      "idText": "Seolah terpesona, seolah sedang jatuh cinta",
+      "start": 17.42,
+      "end": 21.92,
+      "words": [
+        {
+          "text": "Mitorete",
+          "start": 17.42,
+          "end": 18.4
+        },
+        {
+          "text": "iru",
+          "start": 18.4,
+          "end": 18.94
+        },
+        {
+          "text": "ka no",
+          "start": 18.94,
+          "end": 19.5
+        },
+        {
+          "text": "you na,",
+          "start": 19.5,
+          "end": 20.3
+        },
+        {
+          "text": "koi",
+          "start": 20.36,
+          "end": 20.76
+        },
+        {
+          "text": "suru",
+          "start": 20.76,
+          "end": 21.14
+        },
+        {
+          "text": "you na",
+          "start": 21.14,
+          "end": 21.92
+        }
+      ]
+    },
+    {
+      "id": "L04",
+      "act": "ACT1_YOUTUBE_MV",
+      "source": "studio",
+      "jp": "そんな顔が嫌いだ",
+      "romaji": "Sonna kao ga kirai da",
+      "idText": "Aku benci wajah yang seperti itu",
+      "start": 21.92,
+      "end": 24.48,
+      "words": [
+        {
+          "text": "Sonna",
+          "start": 21.92,
+          "end": 22.66
+        },
+        {
+          "text": "kao",
+          "start": 22.66,
+          "end": 23.16
+        },
+        {
+          "text": "ga",
+          "start": 23.16,
+          "end": 23.44
+        },
+        {
+          "text": "kirai",
+          "start": 23.44,
+          "end": 24.18
+        },
+        {
+          "text": "da",
+          "start": 24.18,
+          "end": 24.48
+        }
+      ]
+    },
+    {
+      "id": "L05",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "信じていたいけど信じれないこと",
+      "romaji": "Shinjite itai kedo shinjirenai koto",
+      "idText": "Hal yang ingin kupercaya namun tak bisa kupercaya",
+      "start": 25.44,
+      "end": 27.52,
+      "words": [
+        {
+          "text": "Shinjite",
+          "start": 25.44,
+          "end": 26.22
+        },
+        {
+          "text": "itai",
+          "start": 26.22,
+          "end": 26.4
+        },
+        {
+          "text": "kedo",
+          "start": 26.4,
+          "end": 26.66
+        },
+        {
+          "text": "shinjirenai",
+          "start": 26.66,
+          "end": 27.24
+        },
+        {
+          "text": "koto",
+          "start": 27.24,
+          "end": 27.52
+        }
+      ]
+    },
+    {
+      "id": "L06",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "そんなのどうしたってきっと",
+      "romaji": "Sonna no dou shitatte kitto",
+      "idText": "Hal semacam itu bagaimanapun juga pasti",
+      "start": 27.52,
+      "end": 29.16,
+      "words": [
+        {
+          "text": "Sonna",
+          "start": 27.52,
+          "end": 27.96
+        },
+        {
+          "text": "no",
+          "start": 27.96,
+          "end": 28.06
+        },
+        {
+          "text": "dou",
+          "start": 28.06,
+          "end": 28.24
+        },
+        {
+          "text": "shitatte",
+          "start": 28.24,
+          "end": 28.74
+        },
+        {
+          "text": "kitto",
+          "start": 28.74,
+          "end": 29.16
+        }
+      ]
+    },
+    {
+      "id": "L07",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "これからだっていくつもあって",
+      "romaji": "Korekara datte ikutsu mo atte",
+      "idText": "Ke depannya pun akan ada begitu banyak",
+      "start": 29.16,
+      "end": 31.04,
+      "words": [
+        {
+          "text": "Korekara",
+          "start": 29.16,
+          "end": 29.88
+        },
+        {
+          "text": "datte",
+          "start": 29.88,
+          "end": 30.28
+        },
+        {
+          "text": "ikutsu",
+          "start": 30.28,
+          "end": 30.62
+        },
+        {
+          "text": "mo",
+          "start": 30.62,
+          "end": 30.74
+        },
+        {
+          "text": "atte",
+          "start": 30.74,
+          "end": 31.04
+        }
+      ]
+    },
+    {
+      "id": "L08",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "そのたんび怒って泣いていくの",
+      "romaji": "Sono tanbi okotte naite iku no",
+      "idText": "Setiap kali itu, kau marah lalu menangis",
+      "start": 31.04,
+      "end": 32.88,
+      "words": [
+        {
+          "text": "Sono",
+          "start": 31.04,
+          "end": 31.32
+        },
+        {
+          "text": "tanbi",
+          "start": 31.32,
+          "end": 31.64
+        },
+        {
+          "text": "okotte",
+          "start": 31.64,
+          "end": 32.1
+        },
+        {
+          "text": "naite",
+          "start": 32.1,
+          "end": 32.44
+        },
+        {
+          "text": "iku no",
+          "start": 32.44,
+          "end": 32.88
+        }
+      ]
+    },
+    {
+      "id": "L09",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "それでもきっといつかはきっと 僕らはきっと",
+      "romaji": "Soredemo kitto itsuka wa kitto, bokura wa kitto",
+      "idText": "Meski begitu pasti suatu hari nanti kita pasti",
+      "start": 33.02,
+      "end": 35.86,
+      "words": [
+        {
+          "text": "Soredemo",
+          "start": 33.02,
+          "end": 33.48
+        },
+        {
+          "text": "kitto",
+          "start": 33.48,
+          "end": 33.94
+        },
+        {
+          "text": "itsuka wa",
+          "start": 33.94,
+          "end": 34.42
+        },
+        {
+          "text": "kitto,",
+          "start": 34.42,
+          "end": 34.86
+        },
+        {
+          "text": "bokura wa",
+          "start": 34.86,
+          "end": 35.36
+        },
+        {
+          "text": "kitto",
+          "start": 35.36,
+          "end": 35.86
+        }
+      ]
+    },
+    {
+      "id": "L10",
+      "act": "ACT1_CALENDAR_MV",
+      "source": "studio",
+      "jp": "分かり合えるさ 信じてるよ",
+      "romaji": "Wakariaeru sa, shinjiteru yo",
+      "idText": "Akan saling mengerti, aku percaya itu",
+      "start": 35.86,
+      "end": 39.84,
+      "words": [
+        {
+          "text": "Wakariaeru",
+          "start": 35.86,
+          "end": 37.18
+        },
+        {
+          "text": "sa,",
+          "start": 37.18,
+          "end": 37.46
+        },
+        {
+          "text": "shinjiteru",
+          "start": 37.46,
+          "end": 38.92
+        },
+        {
+          "text": "yo",
+          "start": 38.92,
+          "end": 39.84
+        }
+      ]
+    },
+    {
+      "id": "L11",
+      "act": "ACT2_APPLE_MUSIC",
+      "source": "studio",
+      "jp": "もう嫌だって疲れたんだって",
+      "romaji": "Mou iya da tte tsukareta nda tte",
+      "idText": "Sudah muak, aku lelah katamu",
+      "start": 53.62,
+      "end": 56.14,
+      "words": [
+        {
+          "text": "Mou",
+          "start": 53.62,
+          "end": 54.14
+        },
+        {
+          "text": "iya",
+          "start": 54.14,
+          "end": 54.4
+        },
+        {
+          "text": "da tte",
+          "start": 54.4,
+          "end": 54.7
+        },
+        {
+          "text": "tsukareta",
+          "start": 54.7,
+          "end": 55.28
+        },
+        {
+          "text": "nda tte",
+          "start": 55.28,
+          "end": 56.14
+        }
+      ]
+    },
+    {
+      "id": "L12",
+      "act": "ACT2_APPLE_MUSIC",
+      "source": "studio",
+      "jp": "がむしゃらに差し伸べた僕の手を振り払う君",
+      "romaji": "Gamushara ni sashinobeta boku no te wo furiharau kimi",
+      "idText": "Kau menepis tanganku yang kuulurkan sekuat tenaga",
+      "start": 56.14,
+      "end": 61.12,
+      "words": [
+        {
+          "text": "Gamushara ni",
+          "start": 56.14,
+          "end": 57.22
+        },
+        {
+          "text": "sashinobeta",
+          "start": 57.22,
+          "end": 58.36
+        },
+        {
+          "text": "boku no",
+          "start": 58.36,
+          "end": 59.16
+        },
+        {
+          "text": "te wo",
+          "start": 59.16,
+          "end": 59.64
+        },
+        {
+          "text": "furiharau",
+          "start": 59.64,
+          "end": 60.76
+        },
+        {
+          "text": "kimi",
+          "start": 60.76,
+          "end": 61.12
+        }
+      ]
+    },
+    {
+      "id": "L13",
+      "act": "ACT2_APPLE_MUSIC",
+      "source": "studio",
+      "jp": "もう嫌だって疲れたよなんて",
+      "romaji": "Mou iya da tte tsukareta yo nante",
+      "idText": "\"Aku sudah muak, aku lelah\"",
+      "start": 61.12,
+      "end": 63.5,
+      "words": [
+        {
+          "text": "Mou",
+          "start": 61.12,
+          "end": 61.56
+        },
+        {
+          "text": "iya",
+          "start": 61.56,
+          "end": 61.78
+        },
+        {
+          "text": "da tte",
+          "start": 61.78,
+          "end": 62.1
+        },
+        {
+          "text": "tsukareta",
+          "start": 62.1,
+          "end": 62.68
+        },
+        {
+          "text": "yo nante",
+          "start": 62.68,
+          "end": 63.5
+        }
+      ]
+    },
+    {
+      "id": "L14",
+      "act": "ACT2_APPLE_MUSIC",
+      "source": "studio",
+      "jp": "本当は僕も言いたいんだ",
+      "romaji": "Hontou wa boku mo iitai nda",
+      "idText": "Sejujurnya aku pun ingin mengatakan itu",
+      "start": 63.5,
+      "end": 66.84,
+      "words": [
+        {
+          "text": "Hontou",
+          "start": 63.5,
+          "end": 63.98
+        },
+        {
+          "text": "wa",
+          "start": 63.98,
+          "end": 64.74
+        },
+        {
+          "text": "boku",
+          "start": 64.74,
+          "end": 65.04
+        },
+        {
+          "text": "mo",
+          "start": 65.04,
+          "end": 65.44
+        },
+        {
+          "text": "iitai",
+          "start": 65.44,
+          "end": 66.38
+        },
+        {
+          "text": "nda",
+          "start": 66.38,
+          "end": 66.84
+        }
+      ]
+    },
+    {
+      "id": "L15",
+      "act": "ACT3_CLOCK_CLIMAX",
+      "source": "studio",
+      "jp": "ほらまたチックタックと 鳴る世界で何度だってさ",
+      "romaji": "Hora mata chikutaku to, naru sekai de nando datte sa",
+      "idText": "Lihat, di dunia yang terus berdetak ini berkali-kali",
+      "start": 68.28,
+      "end": 71.36,
+      "words": [
+        {
+          "text": "Hora",
+          "start": 68.28,
+          "end": 68.44
+        },
+        {
+          "text": "mata",
+          "start": 68.44,
+          "end": 68.68
+        },
+        {
+          "text": "chikutaku",
+          "start": 68.68,
+          "end": 69.32
+        },
+        {
+          "text": "to,",
+          "start": 69.32,
+          "end": 69.56
+        },
+        {
+          "text": "naru sekai de",
+          "start": 69.56,
+          "end": 70.48
+        },
+        {
+          "text": "nando datte sa",
+          "start": 70.48,
+          "end": 71.36
+        }
+      ]
+    },
+    {
+      "id": "L16",
+      "act": "ACT3_CLOCK_CLIMAX",
+      "source": "studio",
+      "jp": "君の為に用意した言葉 どれも届かない",
+      "romaji": "Kimi no tame ni youi shita kotoba, dore mo todokanai",
+      "idText": "Kata-kata yang kusiapkan untukmu tak satu pun sampai",
+      "start": 71.36,
+      "end": 74.7,
+      "words": [
+        {
+          "text": "Kimi no",
+          "start": 71.36,
+          "end": 71.92
+        },
+        {
+          "text": "tame ni",
+          "start": 71.92,
+          "end": 72.3
+        },
+        {
+          "text": "youi shita",
+          "start": 72.3,
+          "end": 72.92
+        },
+        {
+          "text": "kotoba,",
+          "start": 72.92,
+          "end": 73.38
+        },
+        {
+          "text": "dore mo",
+          "start": 73.58,
+          "end": 73.88
+        },
+        {
+          "text": "todokanai",
+          "start": 73.88,
+          "end": 74.7
+        }
+      ]
+    },
+    {
+      "id": "L17",
+      "act": "ACT3_CLOCK_CLIMAX",
+      "source": "studio",
+      "jp": "「終わりにしたい」だなんてさ 釣られて言葉にした時",
+      "romaji": "\"Owari ni shitai\" da nante sa, tsurarete kotoba ni shita toki",
+      "idText": "Saat aku terpancing mengucap \"ingin kuakhiri saja\"",
+      "start": 74.7,
+      "end": 78.66,
+      "words": [
+        {
+          "text": "\"Owari ni",
+          "start": 74.7,
+          "end": 75.74
+        },
+        {
+          "text": "shitai\"",
+          "start": 75.74,
+          "end": 76.3
+        },
+        {
+          "text": "da nante sa,",
+          "start": 76.3,
+          "end": 76.94
+        },
+        {
+          "text": "tsurarete",
+          "start": 77.22,
+          "end": 77.5
+        },
+        {
+          "text": "kotoba ni",
+          "start": 77.5,
+          "end": 78.08
+        },
+        {
+          "text": "shita toki",
+          "start": 78.08,
+          "end": 78.66
+        }
+      ]
+    },
+    {
+      "id": "L18",
+      "act": "ACT3_LIVE_FINALE",
+      "source": "live",
+      "jp": "君は初めて笑った",
+      "romaji": "Kimi wa hajimete waratta",
+      "idText": "Untuk pertama kalinya, kau tersenyum",
+      "start": 79.44,
+      "end": 82.66,
+      "words": [
+        {
+          "text": "Kimi",
+          "start": 79.44,
+          "end": 79.86
+        },
+        {
+          "text": "wa",
+          "start": 79.86,
+          "end": 80.4
+        },
+        {
+          "text": "hajimete",
+          "start": 80.4,
+          "end": 81.48
+        },
+        {
+          "text": "waratta",
+          "start": 81.48,
+          "end": 82.66
+        }
+      ]
+    }
+  ]
+}

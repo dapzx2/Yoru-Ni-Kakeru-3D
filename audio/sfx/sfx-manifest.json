@@ -1,0 +1,51 @@
+[
+  {
+    "file": "01_ui_click.wav",
+    "title": "Select click",
+    "duration": "00:00:01.10",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/1109/1109-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "02_whoosh_soft.wav",
+    "title": "Cinematic whoosh fast transition",
+    "duration": "00:00:01.33",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/1492/1492-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "03_whoosh_deep.wav",
+    "title": "Cinematic tunnel reverb woosh",
+    "duration": "00:00:06.75",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/1486/1486-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "04_city_night.wav",
+    "title": "Urban city ambience at night",
+    "duration": "00:02:06.33",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/2678/2678-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "05_dawn_chime.wav",
+    "title": "Relaxing bell chime",
+    "duration": "00:00:01.68",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/3109/3109-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "06_clock_tick.wav",
+    "title": "Wall clock tick tock",
+    "duration": "00:00:23.01",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/1060/1060-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  },
+  {
+    "file": "07_rooftop_wind.wav",
+    "title": "Wind blowing ambience",
+    "duration": "00:01:01.84",
+    "source_url": "https://assets.mixkit.co/active_storage/sfx/2658/2658-preview.mp3",
+    "license": "Mixkit Sound Effects Free License"
+  }
+]

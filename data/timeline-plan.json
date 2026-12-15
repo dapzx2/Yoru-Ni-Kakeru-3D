@@ -1,0 +1,71 @@
+{
+  "project": "03-Yoru-ni-Kakeru-3D-V2-PureBlender",
+  "titleJp": "夜に駆ける",
+  "titleRomaji": "Yoru ni Kakeru",
+  "artist": "YOASOBI",
+  "fps": 60,
+  "width": 1920,
+  "height": 1080,
+  "duration": 90.0,
+  "totalFrames": 5400,
+  "mvSyncOffset": 0.6985,
+  "studioMasterStart": 3.5,
+  "studioSrcStart": 109.7,
+  "studioSrcEnd": 184.96,
+  "liveMasterStart": 78.65,
+  "liveSrcStart": 327.05,
+  "liveSrcEnd": 336.95,
+  "youtubeClickAt": 2.72,
+  "applePlayClickAt": 44.6,
+  "scenes": [
+    {
+      "id": "S01_YT_INTRO",
+      "startF": 0,
+      "endF": 240,
+      "t0": 0.0,
+      "t1": 4.0
+    },
+    {
+      "id": "S02_MV_PORTAL",
+      "startF": 240,
+      "endF": 1488,
+      "t0": 4.0,
+      "t1": 24.8
+    },
+    {
+      "id": "S03_CALENDAR_MV",
+      "startF": 1488,
+      "endF": 2412,
+      "t0": 24.8,
+      "t1": 40.2
+    },
+    {
+      "id": "S04_APPLE_TRANS",
+      "startF": 2412,
+      "endF": 3204,
+      "t0": 40.2,
+      "t1": 53.4
+    },
+    {
+      "id": "S05_APPLE_LYRICS",
+      "startF": 3204,
+      "endF": 4050,
+      "t0": 53.4,
+      "t1": 67.5
+    },
+    {
+      "id": "S06_CLOCK_CLIMAX",
+      "startF": 4050,
+      "endF": 4722,
+      "t0": 67.5,
+      "t1": 78.7
+    },
+    {
+      "id": "S07_LIVE_FINALE",
+      "startF": 4722,
+      "endF": 5400,
+      "t0": 78.7,
+      "t1": 90.0
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+# Python & Blender temporary/backup files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.blend1
+*.blend2
+scratch/
+.pytest_cache/
+
+# Heavy renders, sequences, previews, and final videos
+renders/seq/
+renders/act1/
+renders/act2/
+renders/act3/
+renders/act4/
+renders/final/*.mkv
+renders/final/*.mp4
+renders/previews/
+renders/combined/full_hero/*.png
+
+# Reference media & heavy audio masters
+Reference/
+audio/*.wav
+audio/**/*.wav
+audio/*.flac
+audio/**/*.flac
+
+# Heavy texture sequences & CC0 raw libraries (uploaded once to Google Drive for Colab)
+blender/assets/textures/am_sing_frames/
+blender/assets/textures/am_sing_lyrics/
+blender/assets/textures/mv_clips/
+blender/assets/cc0/
+
+# Keep ONLY the 2 official project fonts in Git (exclude unused system/extra fonts)
+blender/assets/fonts/*
+!blender/assets/fonts/ShipporiMincho-ExtraBold.ttf
+!blender/assets/fonts/PlusJakartaSans-ExtraBold.ttf
