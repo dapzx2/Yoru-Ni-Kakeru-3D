@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """
-Master Chunked Full-Sequence Render Orchestrator & FFmpeg Mastering Pipeline
-Project: YOASOBI — "Yoru ni Kakeru" 3D MMG (Acts I–IV, 88.000s @ 24 fps = 2,112 frames)
+Cross-OS Master Chunked Full-Sequence Render Orchestrator & FFmpeg Mastering Pipeline
+Project: YOASOBI - "Yoru ni Kakeru" 3D MMG (Acts I-IV, 88.000s)
 
-Guardrails:
-- BLENDER_EEVEE_NEXT, 1280x720, 24 fps, 14 TAA samples, use_motion_blur=False, use_persistent_data=False
-- Fresh Blender subprocess per <=100 frames (WorkingSet stays < 1.5 GB on 8 GB RAM / Intel Iris Xe)
-- 100% resume-safe: validates PNG signature + IEND trailer + size threshold; skips completed frames/chunks
-- Zero duplicate/missing frames across Act I -> II -> III -> IV boundaries (exact 2,112 frames = 88.000s)
-- FFmpeg mastering:
-    1) renders/final/YOASOBI_Yoru_ni_Kakeru_3D_1080p_FLAC.mkv  (Lanczos 1080p libx264 CRF 16 bt709 + lossless 24-bit/48kHz FLAC)
-    2) renders/final/YOASOBI_Yoru_ni_Kakeru_3D_1080p_MP4.mp4   (-c:v copy from MKV + AAC 320k + faststart)
+Targets:
+- Primary (Google Colab Linux NVIDIA T4 16 GB VRAM):
+    * --quality colab_preview : 854x480  @ 60 fps (5,280 frames), 10 TAA, RT=ON, MB=ON, light volumetrics
+    * --quality colab_final   : 1920x1080 @ 60 fps (5,280 frames), 40 TAA, RT=ON, MB=ON, full shadows/GI/volumetrics
+- Legacy / 24 fps fallback supported via --quality final --fps 24 (2,112 frames).
+- 100% Cross-OS relative paths via Path(__file__).resolve() (Linux Colab & Windows).
+- 100% resume-safe chunked execution with PNG header/IEND integrity audit and FFmpeg mastering.
 """
 
 import argparse
 import ctypes
-from ctypes import wintypes
 import json
 import os
 import shutil
@@ -24,79 +22,32 @@ import sys
 import threading
 import time
 import wave
+from pathlib import Path
 
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-BLENDER_DIR = os.path.dirname(SCRIPT_DIR)
-PROJECT_ROOT = os.path.dirname(BLENDER_DIR)
-WORKSPACE_ROOT = os.path.dirname(PROJECT_ROOT)
+SCRIPT_DIR = Path(__file__).resolve().parent
+BLENDER_DIR = SCRIPT_DIR.parent
+PROJECT_ROOT = BLENDER_DIR.parent
+WORKSPACE_ROOT = PROJECT_ROOT.parent
 
-BLENDER_BIN = os.path.join(WORKSPACE_ROOT, "_tools", "blender", "blender.exe")
-AUDIO_MASTER = os.path.join(PROJECT_ROOT, "audio", "audio_v3.wav")
-SEQ_ROOT = os.path.join(PROJECT_ROOT, "renders", "seq")
-ORDERED_DIR = os.path.join(SEQ_ROOT, "ordered_2112")
-FINAL_DIR = os.path.join(PROJECT_ROOT, "renders", "final")
-STATS_PATH = os.path.join(SEQ_ROOT, "render_stats.json")
-LOG_PATH = os.path.join(SEQ_ROOT, "master_render.log")
-REPORT_PATH = os.path.join(FINAL_DIR, "mastering_report.json")
+AUDIO_MASTER = PROJECT_ROOT / "audio" / "audio_v3.wav"
+DEFAULT_SEQ_ROOT = PROJECT_ROOT / "renders" / "seq"
+DEFAULT_FINAL_DIR = PROJECT_ROOT / "renders" / "final"
 
-FPS = 24
-EXPECTED_W = 1280
-EXPECTED_H = 720
-EXPECTED_TOTAL_FRAMES = 2112
+QUALITY_SPECS = {
+    "colab_preview": {"fps": 60, "w": 854,  "h": 480,  "chunk": 180, "out_tag": "480p60_Preview"},
+    "colab_final":   {"fps": 60, "w": 1920, "h": 1080, "chunk": 150, "out_tag": "1080p60_Master"},
+    "draft":         {"fps": 24, "w": 960,  "h": 540,  "chunk": 100, "out_tag": "540p24_Draft"},
+    "preview":       {"fps": 24, "w": 1280, "h": 720,  "chunk": 100, "out_tag": "720p24_Preview"},
+    "final":         {"fps": 24, "w": 1280, "h": 720,  "chunk": 100, "out_tag": "1080p24_Final"},
+}
+
 MIN_FREE_DISK_GB = 8.0
-DEFAULT_CHUNK_SIZE = 100
-
-MKV_OUT = os.path.join(FINAL_DIR, "YOASOBI_Yoru_ni_Kakeru_3D_1080p_FLAC.mkv")
-MP4_OUT = os.path.join(FINAL_DIR, "YOASOBI_Yoru_ni_Kakeru_3D_1080p_MP4.mp4")
-
-# Exact verified Act I–IV boundary mapping at 24 fps:
-#   Act1: fr   0..532 -> 533 frames (00.0000s .. 22.1667s)
-#   Act2: fr   0..432 -> 433 frames (22.2000s .. 40.2000s) | seam dt = +0.0333s (0.8f)
-#   Act3: fr   1..655 -> 655 frames (40.2417s .. 67.4917s) | seam dt = +0.0417s (1.0f)
-#   Act4: fr   1..491 -> 491 frames (67.5417s .. 87.9583s) | seam dt = +0.0500s (1.2f)
-#   TOTAL = 533 + 433 + 655 + 491 = 2,112 frames exact = 88.000000s (max A/V drift <= 8.33 ms)
-ACTS = [
-    {
-        "act": "Act1",
-        "script": os.path.join(PROJECT_ROOT, "blender", "src", "render.py"),
-        "out_dir": os.path.join(PROJECT_ROOT, "renders", "seq", "act1"),
-        "t_start": 0.00,
-        "frame_start": 0,
-        "frame_end": 532,
-        "prefix_offset": 1,
-    },
-    {
-        "act": "Act2",
-        "script": os.path.join(PROJECT_ROOT, "blender", "src", "render_act2.py"),
-        "out_dir": os.path.join(PROJECT_ROOT, "renders", "seq", "act2"),
-        "t_start": 22.20,
-        "frame_start": 0,
-        "frame_end": 432,
-        "prefix_offset": 1,
-    },
-    {
-        "act": "Act3",
-        "script": os.path.join(PROJECT_ROOT, "blender", "src", "render_act3.py"),
-        "out_dir": os.path.join(PROJECT_ROOT, "renders", "seq", "act3"),
-        "t_start": 40.20,
-        "frame_start": 1,
-        "frame_end": 655,
-        "prefix_offset": 0,
-    },
-    {
-        "act": "Act4",
-        "script": os.path.join(PROJECT_ROOT, "blender", "src", "render_act4.py"),
-        "out_dir": os.path.join(PROJECT_ROOT, "renders", "seq", "act4"),
-        "t_start": 67.50,
-        "frame_start": 1,
-        "frame_end": 491,
-        "prefix_offset": 0,
-    },
-]
-
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 PNG_IEND = b"IEND\xaeB`\x82"
+
+LOG_PATH = DEFAULT_SEQ_ROOT / "master_render.log"
+STATS_PATH = DEFAULT_SEQ_ROOT / "render_stats.json"
 
 
 # ---------------------------------------------------------------------------
@@ -107,17 +58,17 @@ def log(msg):
     line = f"[{ts}] {msg}"
     print(line, flush=True)
     try:
-        os.makedirs(SEQ_ROOT, exist_ok=True)
-        with open(LOG_PATH, "a", encoding="utf-8") as fh:
+        LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with LOG_PATH.open("a", encoding="utf-8") as fh:
             fh.write(line + "\n")
     except OSError:
         pass
 
 
 def load_stats():
-    if os.path.isfile(STATS_PATH):
+    if STATS_PATH.is_file():
         try:
-            with open(STATS_PATH, "r", encoding="utf-8") as fh:
+            with STATS_PATH.open("r", encoding="utf-8") as fh:
                 return json.load(fh)
         except Exception:
             pass
@@ -125,76 +76,93 @@ def load_stats():
 
 
 def save_stats(stats):
-    os.makedirs(SEQ_ROOT, exist_ok=True)
-    tmp = STATS_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
+    STATS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATS_PATH.with_suffix(".json.tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
         json.dump(stats, fh, indent=2)
-    os.replace(tmp, STATS_PATH)
+    os.replace(str(tmp), str(STATS_PATH))
 
 
 # ---------------------------------------------------------------------------
-# WINDOWS PEAK WORKING SET MONITOR (ctypes GetProcessMemoryInfo)
+# CROSS-OS PEAK WORKING SET / VmHWM MEMORY SAMPLER (LINUX /proc + WINDOWS Win32)
 # ---------------------------------------------------------------------------
-class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
-    _fields_ = [
-        ("cb", wintypes.DWORD),
-        ("PageFaultCount", wintypes.DWORD),
-        ("PeakWorkingSetSize", ctypes.c_size_t),
-        ("WorkingSetSize", ctypes.c_size_t),
-        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-        ("QuotaPagedPoolUsage", ctypes.c_size_t),
-        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-        ("PagefileUsage", ctypes.c_size_t),
-        ("PeakPagefileUsage", ctypes.c_size_t),
-    ]
+if os.name == "nt":
+    from ctypes import wintypes
 
+    class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t),
+            ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t),
+            ("PeakPagefileUsage", ctypes.c_size_t),
+        ]
 
-_psapi = ctypes.WinDLL("psapi", use_last_error=True) if os.name == "nt" else None
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
-if _kernel32 is not None:
+    _psapi = ctypes.WinDLL("psapi", use_last_error=True)
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     _kernel32.OpenProcess.restype = wintypes.HANDLE
     _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     _kernel32.CloseHandle.restype = wintypes.BOOL
-if _psapi is not None:
     _psapi.GetProcessMemoryInfo.argtypes = [
         wintypes.HANDLE,
         ctypes.POINTER(PROCESS_MEMORY_COUNTERS),
         wintypes.DWORD,
     ]
     _psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+else:
+    _psapi = None
+    _kernel32 = None
 
 
 def sample_process_peak_ws_mb(pid):
-    if _kernel32 is None or _psapi is None:
-        return 0.0
-    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-    PROCESS_VM_READ = 0x0010
-    h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, int(pid))
-    if not h:
-        h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
-    if not h:
-        return 0.0
-    try:
-        pmc = PROCESS_MEMORY_COUNTERS()
-        pmc.cb = ctypes.sizeof(pmc)
-        if _psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
-            return max(pmc.PeakWorkingSetSize, pmc.WorkingSetSize) / (1024.0 * 1024.0)
-        return 0.0
-    finally:
-        _kernel32.CloseHandle(h)
+    if os.name == "nt" and _kernel32 is not None and _psapi is not None:
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        PROCESS_VM_READ = 0x0010
+        h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, int(pid))
+        if not h:
+            h = _kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not h:
+            return 0.0
+        try:
+            pmc = PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(pmc)
+            if _psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb):
+                return max(pmc.PeakWorkingSetSize, pmc.WorkingSetSize) / (1024.0 * 1024.0)
+            return 0.0
+        finally:
+            _kernel32.CloseHandle(h)
+    # Linux / Google Colab: read VmHWM (peak resident set size) from /proc/<pid>/status
+    status_p = Path(f"/proc/{int(pid)}/status")
+    if status_p.is_file():
+        try:
+            for line in status_p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith(("VmHWM:", "VmRSS:")):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        return float(parts[1]) / 1024.0
+        except OSError:
+            pass
+    return 0.0
 
 
 # ---------------------------------------------------------------------------
-# TOOL DISCOVERY (FFMPEG / FFPROBE)
+# CROSS-OS TOOL DISCOVERY (BLENDER / FFMPEG / FFPROBE)
 # ---------------------------------------------------------------------------
 def _test_exe(path, arg="-version"):
-    if not path or not os.path.isfile(path) or os.path.getsize(path) < 1024:
+    if not path:
+        return False
+    p = Path(path)
+    if not p.is_file() or p.stat().st_size < 1024:
         return False
     try:
         res = subprocess.run(
-            [path, arg],
+            [str(p), arg],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             timeout=15,
@@ -203,6 +171,29 @@ def _test_exe(path, arg="-version"):
         return res.returncode == 0
     except Exception:
         return False
+
+
+def find_blender(override=None):
+    candidates = []
+    if override:
+        candidates.append(override)
+    env_b = os.environ.get("BLENDER_BIN")
+    if env_b:
+        candidates.append(env_b)
+    w = shutil.which("blender")
+    if w:
+        candidates.append(w)
+    candidates.extend([
+        str(WORKSPACE_ROOT / "_tools" / "blender" / "blender.exe"),
+        str(WORKSPACE_ROOT / "_tools" / "blender" / "blender"),
+        "/usr/local/blender/blender",
+        "/opt/blender/blender",
+        "/usr/bin/blender",
+    ])
+    for c in candidates:
+        if _test_exe(c, arg="--version"):
+            return str(Path(c).resolve())
+    return None
 
 
 def find_ffmpeg():
@@ -216,10 +207,11 @@ def find_ffmpeg():
     except Exception:
         pass
     candidates.extend([
-        os.path.join(WORKSPACE_ROOT, "_tools", "ffmpeg", "bin", "ffmpeg.exe"),
-        os.path.join(WORKSPACE_ROOT, "_tools", "ffmpeg.exe"),
-        os.path.join(WORKSPACE_ROOT, "02-Sakihokore", "mograph", "engine", "bin", "ffmpeg.exe"),
-        os.path.join(WORKSPACE_ROOT, "01-Yoru-ni-Kakeru", "hyperframes", "node_modules", "ffmpeg-static", "ffmpeg.exe"),
+        str(WORKSPACE_ROOT / "_tools" / "ffmpeg" / "bin" / "ffmpeg.exe"),
+        str(WORKSPACE_ROOT / "_tools" / "ffmpeg.exe"),
+        str(WORKSPACE_ROOT / "02-Sakihokore" / "mograph" / "engine" / "bin" / "ffmpeg.exe"),
+        str(WORKSPACE_ROOT / "01-Yoru-ni-Kakeru" / "hyperframes" / "node_modules" / "ffmpeg-static" / "ffmpeg.exe"),
+        "/usr/bin/ffmpeg",
     ])
     for c in candidates:
         if _test_exe(c):
@@ -233,10 +225,11 @@ def find_ffprobe():
     if w:
         candidates.append(w)
     candidates.extend([
-        os.path.join(WORKSPACE_ROOT, "_tools", "ffmpeg", "bin", "ffprobe.exe"),
-        os.path.join(WORKSPACE_ROOT, "_tools", "ffprobe.exe"),
-        os.path.join(WORKSPACE_ROOT, "02-Sakihokore", "mograph", "engine", "bin", "ffprobe.exe"),
-        os.path.join(WORKSPACE_ROOT, "01-Yoru-ni-Kakeru", "hyperframes", "node_modules", "ffprobe-static", "bin", "win32", "x64", "ffprobe.exe"),
+        str(WORKSPACE_ROOT / "_tools" / "ffmpeg" / "bin" / "ffprobe.exe"),
+        str(WORKSPACE_ROOT / "_tools" / "ffprobe.exe"),
+        str(WORKSPACE_ROOT / "02-Sakihokore" / "mograph" / "engine" / "bin" / "ffprobe.exe"),
+        str(WORKSPACE_ROOT / "01-Yoru-ni-Kakeru" / "hyperframes" / "node_modules" / "ffprobe-static" / "bin" / "win32" / "x64" / "ffprobe.exe"),
+        "/usr/bin/ffprobe",
     ])
     for c in candidates:
         if _test_exe(c):
@@ -245,30 +238,74 @@ def find_ffprobe():
 
 
 # ---------------------------------------------------------------------------
-# TIMELINE & PNG VALIDATION
+# DYNAMIC EXACT BOUNDARY TIMELINE BUILDER (60 FPS = 5,280f | 24 FPS = 2,112f)
 # ---------------------------------------------------------------------------
-def expected_frame_info(act_cfg, fr):
+def build_act_specs(fps, seq_root):
+    f1_end = int(round(22.20 * fps)) - 1            # Act1: 0..1331 @60fps (0..532 @24fps)
+    f2_end = int(round((40.20 - 22.20) * fps))      # Act2: 0..1080 @60fps (0..432 @24fps)
+    f3_end = int(round((67.50 - 40.20) * fps))      # Act3: 1..1638 @60fps (1..655 @24fps)
+    f4_end = int(round((88.00 - 67.50) * fps)) - 1  # Act4: 1..1229 @60fps (1..491 @24fps)
+    return [
+        {
+            "act": "Act1",
+            "script": str(SCRIPT_DIR / "render.py"),
+            "out_dir": str(Path(seq_root) / "act1"),
+            "t_start": 0.00,
+            "frame_start": 0,
+            "frame_end": f1_end,
+            "prefix_offset": 1,
+        },
+        {
+            "act": "Act2",
+            "script": str(SCRIPT_DIR / "render_act2.py"),
+            "out_dir": str(Path(seq_root) / "act2"),
+            "t_start": 22.20,
+            "frame_start": 0,
+            "frame_end": f2_end,
+            "prefix_offset": 1,
+        },
+        {
+            "act": "Act3",
+            "script": str(SCRIPT_DIR / "render_act3.py"),
+            "out_dir": str(Path(seq_root) / "act3"),
+            "t_start": 40.20,
+            "frame_start": 1,
+            "frame_end": f3_end,
+            "prefix_offset": 0,
+        },
+        {
+            "act": "Act4",
+            "script": str(SCRIPT_DIR / "render_act4.py"),
+            "out_dir": str(Path(seq_root) / "act4"),
+            "t_start": 67.50,
+            "frame_start": 1,
+            "frame_end": f4_end,
+            "prefix_offset": 0,
+        },
+    ]
+
+
+def expected_frame_info(act_cfg, fr, fps):
     prefix = fr + act_cfg["prefix_offset"]
-    ts_s = act_cfg["t_start"] + fr / float(FPS)
+    ts_s = act_cfg["t_start"] + fr / float(fps)
     fname = f"{prefix:03d}_{ts_s:05.2f}s_f{fr:03d}.png"
-    fpath = os.path.join(act_cfg["out_dir"], fname)
-    # Final intentional fade-to-black frames (t >= 87.50s) compress heavily in PNG (<10 KB legitimately)
-    min_bytes = 2048 if ts_s >= 87.50 else 10240
+    fpath = str(Path(act_cfg["out_dir"]) / fname)
+    min_bytes = 2048 if ts_s >= 87.50 else 8192
     return fname, fpath, ts_s, min_bytes
 
 
-def build_timeline_manifest():
+def build_timeline_manifest(acts, fps):
     manifest = []
     global_idx = 0
-    for act_cfg in ACTS:
+    for act_cfg in acts:
         for fr in range(act_cfg["frame_start"], act_cfg["frame_end"] + 1):
-            fname, fpath, ts_s, min_bytes = expected_frame_info(act_cfg, fr)
+            fname, fpath, ts_s, min_bytes = expected_frame_info(act_cfg, fr, fps)
             manifest.append({
                 "global_idx": global_idx,
                 "act": act_cfg["act"],
                 "fr": fr,
                 "ts_s": ts_s,
-                "global_ts_s": global_idx / float(FPS),
+                "global_ts_s": global_idx / float(fps),
                 "fname": fname,
                 "path": fpath,
                 "min_bytes": min_bytes,
@@ -277,31 +314,31 @@ def build_timeline_manifest():
     return manifest
 
 
-def is_valid_png_fast(fpath, min_bytes=10240):
-    if not os.path.isfile(fpath):
+def is_valid_png_fast(fpath, min_bytes=8192):
+    p = Path(fpath)
+    if not p.is_file():
         return False
     try:
-        sz = os.path.getsize(fpath)
+        sz = p.stat().st_size
         if sz <= min_bytes:
             return False
-        with open(fpath, "rb") as fh:
-            head = fh.read(8)
-            if head != PNG_SIG:
+        with p.open("rb") as fh:
+            if fh.read(8) != PNG_SIG:
                 return False
             fh.seek(max(0, sz - 16))
-            tail = fh.read(16)
-            if PNG_IEND not in tail:
+            if PNG_IEND not in fh.read(16):
                 return False
         return True
     except OSError:
         return False
 
 
-def run_preflight():
+def run_preflight(acts, fps, blender_override=None, final_dir=DEFAULT_FINAL_DIR):
     log("=== PREFLIGHT & BOUNDARY INTEGRITY CHECK ===")
-    if not os.path.isfile(BLENDER_BIN):
-        raise RuntimeError(f"Blender executable not found: {BLENDER_BIN}")
-    if not os.path.isfile(AUDIO_MASTER):
+    blender_bin = find_blender(blender_override)
+    if not blender_bin:
+        raise RuntimeError("Blender executable not found in PATH, BLENDER_BIN, or _tools/blender!")
+    if not AUDIO_MASTER.is_file():
         raise RuntimeError(f"Master audio not found: {AUDIO_MASTER}")
 
     ffmpeg_exe = find_ffmpeg()
@@ -310,48 +347,40 @@ def run_preflight():
         raise RuntimeError("ffmpeg executable not found in PATH, imageio_ffmpeg, or _tools!")
     if not ffprobe_exe:
         raise RuntimeError("ffprobe executable not found in PATH or workspace tools!")
-    log(f"Blender : {BLENDER_BIN}")
+    log(f"Blender : {blender_bin}")
     log(f"FFmpeg  : {ffmpeg_exe}")
     log(f"FFprobe : {ffprobe_exe}")
 
-    # Disk space check
-    usage = shutil.disk_usage(PROJECT_ROOT)
+    usage = shutil.disk_usage(str(PROJECT_ROOT))
     free_gb = usage.free / (1024.0 ** 3)
     log(f"Free disk on drive: {free_gb:.2f} GB (required >= {MIN_FREE_DISK_GB:.1f} GB)")
     if free_gb < MIN_FREE_DISK_GB:
         raise RuntimeError(f"Insufficient disk space: {free_gb:.2f} GB < {MIN_FREE_DISK_GB:.1f} GB")
 
-    # Audio master duration check
-    with wave.open(AUDIO_MASTER, "rb") as w:
-        ch = w.getnchannels()
-        bits = w.getsampwidth() * 8
-        sr = w.getframerate()
-        n_samp = w.getnframes()
+    with wave.open(str(AUDIO_MASTER), "rb") as w:
+        ch, bits, sr, n_samp = w.getnchannels(), w.getsampwidth() * 8, w.getframerate(), w.getnframes()
     dur_s = n_samp / float(sr)
-    audio_frames_24 = int(round(dur_s * FPS))
-    log(f"Master Audio: {ch}ch {bits}-bit {sr}Hz | duration={dur_s:.6f}s | exact frames@{FPS}fps={audio_frames_24}")
-    if audio_frames_24 != EXPECTED_TOTAL_FRAMES:
-        raise RuntimeError(f"Audio frame count mismatch: {audio_frames_24} != {EXPECTED_TOTAL_FRAMES}")
+    expected_total = int(round(dur_s * fps))
+    log(f"Master Audio: {ch}ch {bits}-bit {sr}Hz | duration={dur_s:.6f}s | exact frames@{fps}fps={expected_total}")
 
-    # Script presence & CLI check
-    for ac in ACTS:
-        if not os.path.isfile(ac["script"]):
-            raise RuntimeError(f"Missing render script: {ac['script']}")
-        with open(ac["script"], "r", encoding="utf-8") as fh:
-            txt = fh.read()
-        for tok in ("--frame-start", "--frame-end", "--out-dir", "--skip-existing"):
+    for ac in acts:
+        sp = Path(ac["script"])
+        if not sp.is_file():
+            raise RuntimeError(f"Missing render script: {sp}")
+        txt = sp.read_text(encoding="utf-8")
+        for tok in ("--frame-start", "--frame-end", "--out-dir", "--skip-existing", "--quality"):
             if tok not in txt:
-                raise RuntimeError(f"Script {ac['script']} missing required CLI flag {tok}")
-        os.makedirs(ac["out_dir"], exist_ok=True)
-    os.makedirs(FINAL_DIR, exist_ok=True)
+                raise RuntimeError(f"Script {sp} missing required CLI flag {tok}")
+        Path(ac["out_dir"]).mkdir(parents=True, exist_ok=True)
+    Path(final_dir).mkdir(parents=True, exist_ok=True)
 
-    # Timeline & boundary monotonicity audit
-    manifest = build_timeline_manifest()
-    if len(manifest) != EXPECTED_TOTAL_FRAMES:
-        raise RuntimeError(f"Timeline length mismatch: {len(manifest)} != {EXPECTED_TOTAL_FRAMES}")
+    manifest = build_timeline_manifest(acts, fps)
+    if len(manifest) != expected_total:
+        raise RuntimeError(f"Timeline length mismatch: {len(manifest)} != {expected_total}")
 
     seen_paths = set()
     max_drift_ms = 0.0
+    max_dt_allowed = (1.35 / float(fps)) + 0.002
     prev = None
     for item in manifest:
         if item["path"] in seen_paths:
@@ -362,47 +391,47 @@ def run_preflight():
             max_drift_ms = drift_ms
         if prev is not None:
             dt = item["ts_s"] - prev["ts_s"]
-            if dt <= 0.005:
+            if dt <= 0.002:
                 raise RuntimeError(
                     f"Non-monotonic / overlap boundary: {prev['act']} f{prev['fr']} ({prev['ts_s']:.4f}s) "
                     f"-> {item['act']} f{item['fr']} ({item['ts_s']:.4f}s), dt={dt:.4f}s"
                 )
-            if dt > 0.055:
+            if dt > max_dt_allowed:
                 raise RuntimeError(
-                    f"Gap > 0.055s detected: {prev['act']} f{prev['fr']} ({prev['ts_s']:.4f}s) "
+                    f"Gap > {max_dt_allowed:.4f}s detected: {prev['act']} f{prev['fr']} ({prev['ts_s']:.4f}s) "
                     f"-> {item['act']} f{item['fr']} ({item['ts_s']:.4f}s), dt={dt:.4f}s"
                 )
             if prev["act"] != item["act"]:
                 log(
                     f"  Seam {prev['act']} -> {item['act']}: "
                     f"f{prev['fr']} ({prev['ts_s']:.4f}s) -> f{item['fr']} ({item['ts_s']:.4f}s) "
-                    f"| dt=+{dt:.4f}s ({dt*FPS:.2f}f) | OK"
+                    f"| dt=+{dt:.4f}s ({dt*fps:.2f}f) | OK"
                 )
         prev = item
 
-    counts = {ac["act"]: (ac["frame_end"] - ac["frame_start"] + 1) for ac in ACTS}
+    counts = {ac["act"]: (ac["frame_end"] - ac["frame_start"] + 1) for ac in acts}
     log(
         f"Timeline verified: {counts} -> TOTAL={len(manifest)} frames "
-        f"({len(manifest)/FPS:.6f}s) | max A/V drift={max_drift_ms:.2f} ms | ZERO overlaps/gaps"
+        f"({len(manifest)/float(fps):.6f}s) | max A/V drift={max_drift_ms:.2f} ms | ZERO overlaps/gaps"
     )
-    return ffmpeg_exe, ffprobe_exe, manifest
+    return blender_bin, ffmpeg_exe, ffprobe_exe, manifest
 
 
 # ---------------------------------------------------------------------------
-# CHUNKED SUBPROCESS RENDERING WITH RAM MONITORING
+# CHUNKED SUBPROCESS RENDERING WITH CROSS-OS RAM MONITORING
 # ---------------------------------------------------------------------------
-def run_blender_chunk(act_cfg, fr_s, fr_e, skip_existing=True):
+def run_blender_chunk(blender_bin, act_cfg, fr_s, fr_e, quality, fps, skip_existing=True):
     cmd = [
-        BLENDER_BIN,
+        blender_bin,
         "-b",
         "-P",
         act_cfg["script"],
         "--",
         "--mode", "seq",
         "--engine", "eevee",
-        "--preset", "final",
-        "--fps", str(FPS),
-        "--seq-fps", str(FPS),
+        "--quality", quality,
+        "--fps", str(fps),
+        "--seq-fps", str(fps),
         "--frame-start", str(fr_s),
         "--frame-end", str(fr_e),
         "--out-dir", act_cfg["out_dir"],
@@ -413,7 +442,7 @@ def run_blender_chunk(act_cfg, fr_s, fr_e, skip_existing=True):
     t0 = time.time()
     proc = subprocess.Popen(
         cmd,
-        cwd=PROJECT_ROOT,
+        cwd=str(PROJECT_ROOT),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -451,7 +480,6 @@ def run_blender_chunk(act_cfg, fr_s, fr_e, skip_existing=True):
             peak_ws_mb = ws
         time.sleep(0.25)
 
-    # Final sample before handle closes
     ws = sample_process_peak_ws_mb(proc.pid)
     if ws > peak_ws_mb:
         peak_ws_mb = ws
@@ -468,27 +496,24 @@ def run_blender_chunk(act_cfg, fr_s, fr_e, skip_existing=True):
 
 
 def count_completed_frames(manifest):
-    done = 0
-    for item in manifest:
-        if is_valid_png_fast(item["path"], item["min_bytes"]):
-            done += 1
-    return done
+    return sum(1 for item in manifest if is_valid_png_fast(item["path"], item["min_bytes"]))
 
 
-def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
-    chunk_size = max(1, min(int(chunk_size), DEFAULT_CHUNK_SIZE))
+def render_all_acts(blender_bin, acts, manifest, quality, fps, chunk_size=150, only_acts=None):
+    chunk_size = max(1, int(chunk_size))
+    expected_total = len(manifest)
     stats = load_stats()
     overall_t0 = time.time()
     session_rendered = 0
     session_render_sec = 0.0
 
-    for act_cfg in ACTS:
+    for act_cfg in acts:
         act_name = act_cfg["act"]
         if only_acts and act_name not in only_acts:
             log(f"Skipping {act_name} (excluded by --only-acts)")
             continue
 
-        os.makedirs(act_cfg["out_dir"], exist_ok=True)
+        Path(act_cfg["out_dir"]).mkdir(parents=True, exist_ok=True)
         act_stat = stats["acts"].setdefault(
             act_name,
             {
@@ -500,10 +525,9 @@ def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
             },
         )
 
-        # Clean any truncated/corrupt partial PNGs before planning chunks
         removed_bad = 0
         for fr in range(act_cfg["frame_start"], act_cfg["frame_end"] + 1):
-            _, fpath, _, min_bytes = expected_frame_info(act_cfg, fr)
+            _, fpath, _, min_bytes = expected_frame_info(act_cfg, fr, fps)
             if os.path.isfile(fpath) and not is_valid_png_fast(fpath, min_bytes):
                 try:
                     os.remove(fpath)
@@ -513,35 +537,30 @@ def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
         if removed_bad:
             log(f"[{act_name}] Removed {removed_bad} corrupt/partial PNG(s) for clean re-render")
 
-        # Build fixed <=chunk_size slots
         all_frs = list(range(act_cfg["frame_start"], act_cfg["frame_end"] + 1))
         slots = [all_frs[i : i + chunk_size] for i in range(0, len(all_frs), chunk_size)]
         log(f"=== {act_name}: {len(all_frs)} frames across {len(slots)} chunk(s) (max {chunk_size}f/proc) ===")
 
         for ci, slot in enumerate(slots, start=1):
-            missing = []
-            for fr in slot:
-                _, fpath, _, min_bytes = expected_frame_info(act_cfg, fr)
-                if not is_valid_png_fast(fpath, min_bytes):
-                    missing.append(fr)
-
+            missing = [
+                fr for fr in slot
+                if not is_valid_png_fast(expected_frame_info(act_cfg, fr, fps)[1], expected_frame_info(act_cfg, fr, fps)[3])
+            ]
             if not missing:
-                log(f"[{act_name}] Chunk {ci}/{len(slots)} [f{slot[0]:03d}..f{slot[-1]:03d}]: 100% present -> SKIP")
+                log(f"[{act_name}] Chunk {ci}/{len(slots)} [f{slot[0]:04d}..f{slot[-1]:04d}]: 100% present -> SKIP")
                 continue
 
             sub_s, sub_e = missing[0], missing[-1]
             log(
-                f"[{act_name}] Chunk {ci}/{len(slots)} [f{sub_s:03d}..f{sub_e:03d}] "
+                f"[{act_name}] Chunk {ci}/{len(slots)} [f{sub_s:04d}..f{sub_e:04d}] "
                 f"({len(missing)} missing of {len(slot)}) -> spawning fresh Blender..."
             )
-            elapsed, peak_ws = run_blender_chunk(act_cfg, sub_s, sub_e, skip_existing=True)
+            elapsed, peak_ws = run_blender_chunk(blender_bin, act_cfg, sub_s, sub_e, quality, fps, skip_existing=True)
 
-            # Verify every frame in slot is now valid
-            still_missing = []
-            for fr in slot:
-                _, fpath, _, min_bytes = expected_frame_info(act_cfg, fr)
-                if not is_valid_png_fast(fpath, min_bytes):
-                    still_missing.append(fr)
+            still_missing = [
+                fr for fr in slot
+                if not is_valid_png_fast(expected_frame_info(act_cfg, fr, fps)[1], expected_frame_info(act_cfg, fr, fps)[3])
+            ]
             if still_missing:
                 raise RuntimeError(
                     f"[{act_name}] Chunk {ci} completed but {len(still_missing)} frame(s) still missing/invalid: "
@@ -554,7 +573,7 @@ def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
             act_stat["elapsed_sec"] = round(act_stat["elapsed_sec"] + elapsed, 2)
             act_stat["peak_ws_mb"] = round(max(act_stat["peak_ws_mb"], peak_ws), 1)
             act_stat["chunks"].append({
-                "slot": f"{slot[0]:03d}-{slot[-1]:03d}",
+                "slot": f"{slot[0]:04d}-{slot[-1]:04d}",
                 "rendered": len(missing),
                 "elapsed_sec": round(elapsed, 2),
                 "peak_ws_mb": round(peak_ws, 1),
@@ -562,13 +581,13 @@ def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
             save_stats(stats)
 
             done_total = count_completed_frames(manifest)
-            rem_total = EXPECTED_TOTAL_FRAMES - done_total
+            rem_total = expected_total - done_total
             avg_spf = session_render_sec / max(1, session_rendered)
             eta_min = (rem_total * avg_spf) / 60.0
             log(
                 f"[{act_name}] Chunk {ci}/{len(slots)} DONE in {elapsed:.1f}s "
-                f"({elapsed/max(1,len(missing)):.2f}s/f) | PeakWS={peak_ws:.1f} MB | "
-                f"Progress={done_total}/{EXPECTED_TOTAL_FRAMES} ({done_total*100.0/EXPECTED_TOTAL_FRAMES:.1f}%) | "
+                f"({elapsed/max(1,len(missing)):.2f}s/f) | PeakRAM={peak_ws:.1f} MB | "
+                f"Progress={done_total}/{expected_total} ({done_total*100.0/expected_total:.1f}%) | "
                 f"ETA={eta_min:.1f}m"
             )
 
@@ -578,13 +597,13 @@ def render_all_acts(manifest, chunk_size=DEFAULT_CHUNK_SIZE, only_acts=None):
 
 
 # ---------------------------------------------------------------------------
-# FULL 2,112-FRAME PIXEL/CORRUPTION INTEGRITY AUDIT
+# FULL FRAME PIXEL/CORRUPTION INTEGRITY AUDIT
 # ---------------------------------------------------------------------------
-def verify_all_frames_pixel_integrity(manifest):
+def verify_all_frames_pixel_integrity(blender_bin, acts, manifest, quality, fps, expected_w, expected_h):
     from PIL import Image, ImageStat
 
-    log("=== FULL 2,112-FRAME CORRUPT / BLANK FRAME VERIFICATION ===")
-    act_map = {ac["act"]: ac for ac in ACTS}
+    log(f"=== FULL {len(manifest)}-FRAME CORRUPT / BLANK FRAME VERIFICATION ===")
+    act_map = {ac["act"]: ac for ac in acts}
     bad_frames = []
 
     def _check_one(item):
@@ -596,17 +615,13 @@ def verify_all_frames_pixel_integrity(manifest):
             return f"too_small({sz}B<={item['min_bytes']}B)"
         try:
             with Image.open(fp) as im:
-                if im.size != (EXPECTED_W, EXPECTED_H):
+                if im.size != (expected_w, expected_h):
                     return f"bad_res({im.size})"
                 rgb = im.convert("RGB")
                 st = ImageStat.Stat(rgb)
                 mean_luma = sum(st.mean) / 3.0
                 std_luma = sum(st.stddev) / 3.0
-                extrema = st.extrema
-                max_px = max(e[1] for e in extrema)
-                # Intentional dark beats:
-                # 1) YouTube post-spinner black buffer beat (3.44s..3.61s) before 1K apartment enters at 3.62s
-                # 2) Finale fade-to-black tail (t >= 87.40s)
+                max_px = max(e[1] for e in st.extrema)
                 is_intentional_dark = (3.44 <= item["ts_s"] <= 3.61) or (item["ts_s"] >= 87.40)
                 if not is_intentional_dark:
                     if max_px < 4 or mean_luma < 0.8:
@@ -623,10 +638,9 @@ def verify_all_frames_pixel_integrity(manifest):
         err = _check_one(item)
         if err is not None:
             bad_frames.append((item, err))
-        if (idx + 1) % 400 == 0 or idx == len(manifest) - 1:
+        if (idx + 1) % 500 == 0 or idx == len(manifest) - 1:
             log(f"  Verified {idx+1}/{len(manifest)} frames (bad so far: {len(bad_frames)})")
 
-    # Auto-heal single bad frames once before failing
     if bad_frames:
         log(f"WARNING: Found {len(bad_frames)} suspect frame(s); attempting targeted single-frame re-render...")
         still_bad = []
@@ -637,7 +651,7 @@ def verify_all_frames_pixel_integrity(manifest):
                     os.remove(item["path"])
             except OSError:
                 pass
-            run_blender_chunk(act_map[item["act"]], item["fr"], item["fr"], skip_existing=False)
+            run_blender_chunk(blender_bin, act_map[item["act"]], item["fr"], item["fr"], quality, fps, skip_existing=False)
             err2 = _check_one(item)
             if err2 is not None:
                 still_bad.append((item, err2))
@@ -645,222 +659,224 @@ def verify_all_frames_pixel_integrity(manifest):
             sample_str = "; ".join(f"{it['act']}/f{it['fr']}({e})" for it, e in still_bad[:10])
             raise RuntimeError(f"Frame integrity FAILED ({len(still_bad)} unrecoverable): {sample_str}")
 
-    log("Frame integrity PASSED: 2112/2112 frames valid (1280x720, 0 corrupt, 0 blank)!")
+    log(f"Frame integrity PASSED: {len(manifest)}/{len(manifest)} frames valid ({expected_w}x{expected_h}, 0 corrupt, 0 blank)!")
 
 
 # ---------------------------------------------------------------------------
-# ORDERED HARDLINK STAGING + FFMPEG MASTERING + FFPROBE VERIFICATION
+# ORDERED STAGING + FFMPEG MASTERING + FFPROBE VERIFICATION
 # ---------------------------------------------------------------------------
-def stage_ordered_frames(manifest):
-    if os.path.isdir(ORDERED_DIR):
-        shutil.rmtree(ORDERED_DIR)
-    os.makedirs(ORDERED_DIR, exist_ok=True)
+def stage_ordered_frames(manifest, ordered_dir):
+    ordered_p = Path(ordered_dir)
+    if ordered_p.is_dir():
+        shutil.rmtree(str(ordered_p))
+    ordered_p.mkdir(parents=True, exist_ok=True)
     for idx, item in enumerate(manifest, start=1):
-        dst = os.path.join(ORDERED_DIR, f"frame_{idx:04d}.png")
+        dst = ordered_p / f"frame_{idx:05d}.png"
         try:
-            os.link(item["path"], dst)
+            os.link(item["path"], str(dst))
         except OSError:
-            shutil.copy2(item["path"], dst)
-    staged = len(os.listdir(ORDERED_DIR))
-    if staged != EXPECTED_TOTAL_FRAMES:
-        raise RuntimeError(f"Staged frame count mismatch: {staged} != {EXPECTED_TOTAL_FRAMES}")
-    log(f"Staged {staged} ordered hardlinked frames in {ORDERED_DIR}")
+            shutil.copy2(item["path"], str(dst))
+    staged = len(list(ordered_p.iterdir()))
+    if staged != len(manifest):
+        raise RuntimeError(f"Staged frame count mismatch: {staged} != {len(manifest)}")
+    log(f"Staged {staged} ordered frames in {ordered_p}")
 
 
-def run_ffmpeg_mastering(ffmpeg_exe):
-    os.makedirs(FINAL_DIR, exist_ok=True)
-    seq_pattern = os.path.join(ORDERED_DIR, "frame_%04d.png")
+def run_ffmpeg_mastering(ffmpeg_exe, ordered_dir, final_dir, fps, out_w, out_h, out_tag):
+    final_p = Path(final_dir)
+    final_p.mkdir(parents=True, exist_ok=True)
+    mkv_out = final_p / f"YOASOBI_Yoru_ni_Kakeru_3D_{out_tag}_FLAC.mkv"
+    mp4_out = final_p / f"YOASOBI_Yoru_ni_Kakeru_3D_{out_tag}_MP4.mp4"
+    seq_pattern = str(Path(ordered_dir) / "frame_%05d.png")
 
-    # 1. Master MKV: 1080p Lanczos BT.709 H.264 CRF 16 + Lossless 24-bit/48kHz FLAC
-    log("=== FFMPEG MASTER 1/2: 1080p libx264 CRF 16 + Lossless FLAC (MKV) ===")
+    vf_chain = (
+        f"scale={out_w}:{out_h}:flags=lanczos:out_color_matrix=bt709:out_range=tv,"
+        "format=yuv420p,"
+        "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+    )
+
+    log(f"=== FFMPEG MASTER 1/2: {out_w}x{out_h}@{fps}fps libx264 CRF 16 + Lossless FLAC (MKV) ===")
     cmd_mkv = [
-        ffmpeg_exe,
-        "-y",
-        "-framerate", str(FPS),
+        ffmpeg_exe, "-y",
+        "-framerate", str(fps),
         "-i", seq_pattern,
-        "-i", AUDIO_MASTER,
-        "-map", "0:v:0",
-        "-map", "1:a:0",
-        "-vf", "scale=1920:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
-        "-c:v", "libx264",
-        "-crf", "16",
-        "-preset", "medium",
-        "-r", str(FPS),
-        "-color_range", "tv",
-        "-color_primaries", "bt709",
-        "-color_trc", "bt709",
-        "-colorspace", "bt709",
-        "-c:a", "flac",
-        "-compression_level", "8",
-        MKV_OUT,
+        "-i", str(AUDIO_MASTER),
+        "-map", "0:v:0", "-map", "1:a:0",
+        "-vf", vf_chain,
+        "-c:v", "libx264", "-crf", "16", "-preset", "medium", "-r", str(fps),
+        "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        "-c:a", "flac", "-compression_level", "8",
+        str(mkv_out),
     ]
     t0 = time.time()
     res1 = subprocess.run(cmd_mkv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     if res1.returncode != 0:
         raise RuntimeError(f"FFmpeg MKV encode failed (rc={res1.returncode}):\n{res1.stdout[-2500:]}")
-    log(f"MKV encode DONE in {time.time()-t0:.1f}s -> {MKV_OUT} ({os.path.getsize(MKV_OUT)/(1024*1024):.2f} MB)")
+    log(f"MKV encode DONE in {time.time()-t0:.1f}s -> {mkv_out} ({mkv_out.stat().st_size/(1024*1024):.2f} MB)")
 
-    # 2. Deliverable MP4: Stream-copy video (-c:v copy) from MKV + AAC 320k + faststart
     log("=== FFMPEG MASTER 2/2: Stream-Copy Video + AAC 320k + faststart (MP4) ===")
     cmd_mp4 = [
-        ffmpeg_exe,
-        "-y",
-        "-i", MKV_OUT,
-        "-map", "0:v:0",
-        "-map", "0:a:0",
+        ffmpeg_exe, "-y",
+        "-i", str(mkv_out),
+        "-map", "0:v:0", "-map", "0:a:0",
         "-c:v", "copy",
-        "-c:a", "aac",
-        "-b:a", "320k",
+        "-c:a", "aac", "-b:a", "320k",
         "-movflags", "+faststart",
-        MP4_OUT,
+        str(mp4_out),
     ]
     t1 = time.time()
     res2 = subprocess.run(cmd_mp4, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     if res2.returncode != 0:
         raise RuntimeError(f"FFmpeg MP4 mux failed (rc={res2.returncode}):\n{res2.stdout[-2500:]}")
-    log(f"MP4 mux DONE in {time.time()-t1:.1f}s -> {MP4_OUT} ({os.path.getsize(MP4_OUT)/(1024*1024):.2f} MB)")
+    log(f"MP4 mux DONE in {time.time()-t1:.1f}s -> {mp4_out} ({mp4_out.stat().st_size/(1024*1024):.2f} MB)")
+    return str(mkv_out), str(mp4_out)
 
 
 def probe_video_file(ffprobe_exe, path):
-    cmd = [
-        ffprobe_exe,
-        "-v", "error",
-        "-show_format",
-        "-show_streams",
-        "-of", "json",
-        path,
-    ]
+    cmd = [ffprobe_exe, "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)]
     res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
     if res.returncode != 0:
         raise RuntimeError(f"ffprobe failed on {path}: {res.stderr}")
     return json.loads(res.stdout)
 
 
-def verify_deliverables(ffprobe_exe):
+def verify_deliverables(ffprobe_exe, mkv_out, mp4_out, ordered_dir, expect_w, expect_h, expect_fps):
     log("=== POST-RENDER FFPROBE VERIFICATION ===")
     results = {}
 
     for label, path, expect_acodec in [
-        ("MKV_FLAC", MKV_OUT, "flac"),
-        ("MP4_AAC", MP4_OUT, "aac"),
+        ("MKV_FLAC", mkv_out, "flac"),
+        ("MP4_AAC", mp4_out, "aac"),
     ]:
-        if not os.path.isfile(path) or os.path.getsize(path) < 1024 * 1024:
+        p = Path(path)
+        if not p.is_file() or p.stat().st_size < 1024 * 1024:
             raise RuntimeError(f"{label} missing or unexpectedly tiny: {path}")
         info = probe_video_file(ffprobe_exe, path)
         v_streams = [s for s in info.get("streams", []) if s.get("codec_type") == "video"]
         a_streams = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
         if not v_streams or not a_streams:
             raise RuntimeError(f"{label} missing video or audio stream!")
-        vs = v_streams[0]
-        as_ = a_streams[0]
+        vs, as_ = v_streams[0], a_streams[0]
         fmt = info.get("format", {})
         dur = float(fmt.get("duration", 0.0))
-        w = int(vs.get("width", 0))
-        h = int(vs.get("height", 0))
+        w, h = int(vs.get("width", 0)), int(vs.get("height", 0))
         r_fps = vs.get("r_frame_rate", "")
         avg_fps_str = vs.get("avg_frame_rate", "")
+
         def _parse_fps(s):
             if "/" in s:
                 n, d = s.split("/", 1)
                 return float(n) / max(1.0, float(d))
             return float(s) if s else 0.0
+
         fps_val = _parse_fps(avg_fps_str) or _parse_fps(r_fps)
         vcodec = vs.get("codec_name", "")
         acodec = as_.get("codec_name", "")
         sr = int(as_.get("sample_rate", 0))
         ch = int(as_.get("channels", 0))
-        sz_mb = os.path.getsize(path) / (1024.0 * 1024.0)
+        sz_mb = p.stat().st_size / (1024.0 * 1024.0)
 
-        assert w == 1920 and h == 1080, f"{label} resolution {w}x{h} != 1920x1080"
-        assert abs(fps_val - 24.0) < 0.05, f"{label} fps {avg_fps_str} / {r_fps} ({fps_val:.3f}) != 24.0"
+        assert w == expect_w and h == expect_h, f"{label} resolution {w}x{h} != {expect_w}x{expect_h}"
+        assert abs(fps_val - float(expect_fps)) < 0.1, f"{label} fps {avg_fps_str}/{r_fps} ({fps_val:.3f}) != {expect_fps}"
         assert 87.90 <= dur <= 88.10, f"{label} duration {dur:.3f}s not ~88.00s"
         assert vcodec == "h264", f"{label} video codec {vcodec} != h264"
         assert acodec == expect_acodec, f"{label} audio codec {acodec} != {expect_acodec}"
         assert sr == 48000 and ch == 2, f"{label} audio {sr}Hz/{ch}ch invalid"
 
-        summary = {
-            "path": path,
+        results[label] = {
+            "path": str(p),
             "size_mb": round(sz_mb, 2),
             "duration_sec": round(dur, 4),
             "video": {
-                "codec": vcodec,
-                "width": w,
-                "height": h,
-                "r_frame_rate": r_fps,
-                "pix_fmt": vs.get("pix_fmt"),
-                "color_space": vs.get("color_space"),
-                "color_primaries": vs.get("color_primaries"),
-                "color_transfer": vs.get("color_transfer"),
+                "codec": vcodec, "width": w, "height": h, "r_frame_rate": r_fps,
+                "pix_fmt": vs.get("pix_fmt"), "color_space": vs.get("color_space"),
+                "color_primaries": vs.get("color_primaries"), "color_transfer": vs.get("color_transfer"),
                 "nb_frames": vs.get("nb_frames"),
             },
             "audio": {
-                "codec": acodec,
-                "sample_rate": sr,
-                "channels": ch,
-                "bits_per_raw_sample": as_.get("bits_per_raw_sample"),
-                "bit_rate": as_.get("bit_rate"),
+                "codec": acodec, "sample_rate": sr, "channels": ch,
+                "bits_per_raw_sample": as_.get("bits_per_raw_sample"), "bit_rate": as_.get("bit_rate"),
             },
         }
-        results[label] = summary
         log(
             f"  [PASS] {label}: {w}x{h} @ {r_fps} | {dur:.3f}s | {vcodec} ({vs.get('color_space')}) | "
-            f"audio={acodec} {sr}Hz {ch}ch (bits={as_.get('bits_per_raw_sample')}, br={as_.get('bit_rate')}) | "
-            f"{sz_mb:.2f} MB"
+            f"audio={acodec} {sr}Hz {ch}ch | {sz_mb:.2f} MB"
         )
 
-    # Cleanup temporary hardlink folder (actual PNGs remain intact in renders/seq/act1..act4)
-    if os.path.isdir(ORDERED_DIR):
-        shutil.rmtree(ORDERED_DIR, ignore_errors=True)
-        log(f"Cleaned temporary hardlink staging folder: {ORDERED_DIR}")
+    if Path(ordered_dir).is_dir():
+        shutil.rmtree(str(ordered_dir), ignore_errors=True)
+        log(f"Cleaned temporary staging folder: {ordered_dir}")
 
     return results
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Master Chunked Full-Sequence Renderer & FFmpeg Masterer (Acts I-IV)")
-    parser.add_argument("--preflight-only", action="store_true", help="Run preflight & boundary integrity checks only")
-    parser.add_argument("--skip-render", action="store_true", help="Skip Blender rendering; verify frames & run FFmpeg mastering")
+    global LOG_PATH, STATS_PATH
+    parser = argparse.ArgumentParser(description="Cross-OS Chunked Full-Sequence Renderer & FFmpeg Masterer (Acts I-IV)")
+    parser.add_argument("--quality", type=str, default="colab_final", choices=sorted(QUALITY_SPECS.keys()), help="Quality preset")
+    parser.add_argument("--fps", type=int, default=None, help="Override FPS (default 60 for colab presets, 24 for legacy)")
+    parser.add_argument("--out-dir", type=str, default="", help="Override base sequence output directory")
+    parser.add_argument("--final-dir", type=str, default="", help="Override final video directory")
+    parser.add_argument("--blender-bin", type=str, default="", help="Explicit path to Blender executable")
+    parser.add_argument("--preflight-only", action="store_true", help="Run preflight & boundary checks only")
+    parser.add_argument("--skip-render", action="store_true", help="Skip Blender rendering; verify & master directly")
     parser.add_argument("--only-acts", type=str, default="", help="Comma-separated acts to render, e.g. Act1,Act2")
-    parser.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE, help="Max frames per Blender subprocess (<=100)")
+    parser.add_argument("--chunk-size", type=int, default=None, help="Max frames per Blender subprocess")
     args = parser.parse_args()
 
+    qspec = QUALITY_SPECS[args.quality]
+    fps = args.fps if args.fps is not None else qspec["fps"]
+    chunk_size = args.chunk_size if args.chunk_size is not None else qspec["chunk"]
+    seq_root = Path(args.out_dir).resolve() if args.out_dir else (DEFAULT_SEQ_ROOT / args.quality)
+    final_dir = Path(args.final_dir).resolve() if args.final_dir else DEFAULT_FINAL_DIR
+    ordered_dir = seq_root / f"ordered_{fps}fps"
+    LOG_PATH = seq_root / "master_render.log"
+    STATS_PATH = seq_root / "render_stats.json"
+    report_path = final_dir / f"mastering_report_{args.quality}.json"
+
+    acts = build_act_specs(fps, seq_root)
     t_start_all = time.time()
-    ffmpeg_exe, ffprobe_exe, manifest = run_preflight()
+    blender_bin, ffmpeg_exe, ffprobe_exe, manifest = run_preflight(
+        acts, fps, blender_override=args.blender_bin or None, final_dir=final_dir
+    )
 
     if args.preflight_only:
         done = count_completed_frames(manifest)
-        log(f"PREFLIGHT COMPLETE. Existing valid frames: {done}/{EXPECTED_TOTAL_FRAMES}")
+        log(f"PREFLIGHT COMPLETE ({args.quality} @ {fps}fps). Existing valid frames: {done}/{len(manifest)}")
         return 0
 
     only_acts = set(x.strip() for x in args.only_acts.split(",") if x.strip()) if args.only_acts else None
 
     stats = load_stats()
     if not args.skip_render:
-        stats = render_all_acts(manifest, chunk_size=args.chunk_size, only_acts=only_acts)
+        stats = render_all_acts(blender_bin, acts, manifest, args.quality, fps, chunk_size=chunk_size, only_acts=only_acts)
 
-    # If rendering only a subset of acts, stop before full-movie mastering
     if only_acts is not None and not args.skip_render:
         log(f"Subset render complete for {sorted(only_acts)}. Run without --only-acts to assemble & master.")
         return 0
 
-    verify_all_frames_pixel_integrity(manifest)
-    stage_ordered_frames(manifest)
-    run_ffmpeg_mastering(ffmpeg_exe)
-    probe_results = verify_deliverables(ffprobe_exe)
+    render_w, render_h = qspec["w"], qspec["h"]
+    out_w = 1920 if args.quality in ("colab_final", "final") else render_w
+    out_h = 1080 if args.quality in ("colab_final", "final") else render_h
+
+    verify_all_frames_pixel_integrity(blender_bin, acts, manifest, args.quality, fps, render_w, render_h)
+    stage_ordered_frames(manifest, ordered_dir)
+    mkv_out, mp4_out = run_ffmpeg_mastering(ffmpeg_exe, ordered_dir, final_dir, fps, out_w, out_h, qspec["out_tag"])
+    probe_results = verify_deliverables(ffprobe_exe, mkv_out, mp4_out, ordered_dir, out_w, out_h, fps)
 
     total_elapsed = time.time() - t_start_all
     report = {
         "completed_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "quality": args.quality,
+        "fps": fps,
         "total_pipeline_elapsed_sec": round(total_elapsed, 2),
-        "total_frames_verified": EXPECTED_TOTAL_FRAMES,
+        "total_frames_verified": len(manifest),
         "acts_stats": stats.get("acts", {}),
         "deliverables": probe_results,
     }
-    with open(REPORT_PATH, "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2)
-
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     log("=== MASTER PIPELINE COMPLETE (ALL CHECKS PASS) ===")
-    log(f"Report saved: {REPORT_PATH}")
+    log(f"Report saved: {report_path}")
     return 0
 
 

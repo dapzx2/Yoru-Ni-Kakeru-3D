@@ -1238,7 +1238,7 @@ def animate_live_concert_arena(arena_info, t, bass=0.0):
         )
         op.rotation_euler = (0.0, math.radians(2.2 * math.sin(dt * 3.8 + ph)), 0.0)
 
-    # Floating bokeh confetti drift upward gently across arena — hide cleanly during serene End Title sky tilt (t >= 85.05s)!
+    # Floating bokeh confetti drift upward gently across arena - hide cleanly during serene End Title sky tilt (t >= 85.05s)!
     hide_cf = (t >= 85.05)
     for ci, ocf in enumerate(arena_info["confetti_groups"]):
         ocf.hide_render = hide_cf

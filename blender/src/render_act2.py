@@ -4,12 +4,13 @@ import math
 import os
 import sys
 import time
+from pathlib import Path
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from world import (
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
@@ -31,9 +32,10 @@ from act2_world import (
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = "stills"   # stills | seq | probe | qa
-ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT default for Iris Xe) | cycles (RAM-safe CPU)
+ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT) | cycles
 PRESET = "final"  # draft | preview | final
-FPS = 24
+QUALITY = "colab_final"  # colab_preview | colab_final | draft | preview | final
+FPS = None
 RES_OVERRIDE = None
 SAMPLES_OVERRIDE = None
 SEQ_FPS = None
@@ -48,7 +50,11 @@ QA_OUT   = ""
 for i, a in enumerate(argv):
     if a == "--mode" and i + 1 < len(argv): MODE = argv[i + 1]
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
-    elif a == "--preset" and i + 1 < len(argv): PRESET = argv[i + 1]
+    elif a == "--preset" and i + 1 < len(argv):
+        PRESET = argv[i + 1]
+        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
+            QUALITY = PRESET
+    elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
     elif a == "--seq-fps" and i + 1 < len(argv): SEQ_FPS = int(argv[i + 1])
     elif a == "--res" and i + 1 < len(argv):
@@ -64,23 +70,25 @@ for i, a in enumerate(argv):
         QA_TIMES = [float(x.strip()) for x in argv[i + 1].split(",") if x.strip()]
     elif a == "--qa-out" and i + 1 < len(argv):
         QA_OUT = argv[i + 1]
+if FPS is None:
+    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
 if SEQ_FPS is None:
-    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None) else 8
+    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 8
 
-BLENDER_DIR  = os.path.dirname(SCRIPT_DIR)
-PROJ         = os.path.dirname(BLENDER_DIR)
-ASSETS_D     = os.path.join(BLENDER_DIR, "assets")
-TEX_DIR      = os.path.join(ASSETS_D, "textures")
-SUB_DIR      = os.path.join(TEX_DIR, "subtitles_2d")
-CC0_DIR      = os.path.join(ASSETS_D, "cc0")
-FONT_DIR     = os.path.join(ASSETS_D, "fonts")
-MV_CLIPS_DIR = os.path.join(TEX_DIR, "mv_clips")
-WAV_PATH     = os.path.join(PROJ, "audio", "audio_v3.wav")
-RENDERS_DIR  = os.path.join(PROJ, "renders")
-HERO_DIR     = os.path.join(RENDERS_DIR, "act2", "hero")
-SEQ_DIR      = os.path.join(RENDERS_DIR, "act2", "sequence")
-COMBINED_DIR = os.path.join(RENDERS_DIR, "combined")
-FINAL_DIR    = os.path.join(RENDERS_DIR, "final")
+BLENDER_DIR  = SCRIPT_DIR.parent
+PROJ         = BLENDER_DIR.parent
+ASSETS_D     = str(BLENDER_DIR / "assets")
+TEX_DIR      = str(BLENDER_DIR / "assets" / "textures")
+SUB_DIR      = str(BLENDER_DIR / "assets" / "textures" / "subtitles_2d")
+CC0_DIR      = str(BLENDER_DIR / "assets" / "cc0")
+FONT_DIR     = str(BLENDER_DIR / "assets" / "fonts")
+MV_CLIPS_DIR = str(BLENDER_DIR / "assets" / "textures" / "mv_clips")
+WAV_PATH     = str(PROJ / "audio" / "audio_v3.wav")
+RENDERS_DIR  = str(PROJ / "renders")
+HERO_DIR     = str(PROJ / "renders" / "act2" / "hero")
+SEQ_DIR      = str(PROJ / "renders" / "act2" / "sequence")
+COMBINED_DIR = str(PROJ / "renders" / "combined")
+FINAL_DIR    = str(PROJ / "renders" / "final")
 for _d in (HERO_DIR, SEQ_DIR, COMBINED_DIR, FINAL_DIR):
     os.makedirs(_d, exist_ok=True)
 
@@ -102,7 +110,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
 RCFG = configure_render_engine(
-    scene, engine=ENGINE, preset=PRESET,
+    scene, engine=ENGINE, preset=PRESET, quality=QUALITY,
     res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE, fps=FPS
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
@@ -1096,8 +1104,8 @@ def eval_dynamic_props(fr):
     scene.render.use_motion_blur = ALLOW_MOTION_BLUR and (not in_cut_seam)
     scene.render.motion_blur_shutter = 0.38
 
-    # Selective EEVEE Raytracing ONLY on Macro Splash & Worthington Ripples (39.20s..40.25s) -> genuine mirror water reflections while keeping 98% of Act II fast!
-    if ENGINE == "eevee" and scene.render.engine == 'BLENDER_EEVEE_NEXT':
+    # Preserve global Colab T4 raytracing when enabled; otherwise enable selective RT ONLY on water macro
+    if ENGINE == "eevee" and scene.render.engine == 'BLENDER_EEVEE_NEXT' and (not RCFG.get("rt_enabled", False)):
         in_macro_water = (39.20 <= t <= 40.25)
         scene.eevee.use_raytracing = in_macro_water
         if in_macro_water:

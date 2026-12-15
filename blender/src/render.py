@@ -5,14 +5,16 @@ import math
 import os
 import sys
 import time
+from pathlib import Path
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from world import (
+    PALETTE_MV, load_lyrics_words, verify_uv_aspect_1to1,
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
     clamp_roll_rad, eval_keyed_spline, orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat, build_oled_frame,
     build_small_macos_cursor, build_youtube_spinner, build_click_ripple,
@@ -29,9 +31,10 @@ from world import (
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = "stills"   # stills | seq | probe | qa
-ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT default for Iris Xe) | cycles (RAM-safe CPU)
-PRESET = "final"  # draft | preview | final
-FPS = 24
+ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT) | cycles
+PRESET = "final"  # draft | preview | final (legacy fallback)
+QUALITY = "colab_final"  # colab_preview | colab_final | draft | preview | final
+FPS = None
 RES_OVERRIDE = None
 SAMPLES_OVERRIDE = None
 SEQ_FPS = None
@@ -46,7 +49,11 @@ QA_OUT   = ""
 for i, a in enumerate(argv):
     if a == "--mode" and i + 1 < len(argv): MODE = argv[i + 1]
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
-    elif a == "--preset" and i + 1 < len(argv): PRESET = argv[i + 1]
+    elif a == "--preset" and i + 1 < len(argv):
+        PRESET = argv[i + 1]
+        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
+            QUALITY = PRESET
+    elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
     elif a == "--seq-fps" and i + 1 < len(argv): SEQ_FPS = int(argv[i + 1])
     elif a == "--res" and i + 1 < len(argv):
@@ -62,23 +69,27 @@ for i, a in enumerate(argv):
         QA_TIMES = [float(x.strip()) for x in argv[i + 1].split(",") if x.strip()]
     elif a == "--qa-out" and i + 1 < len(argv):
         QA_OUT = argv[i + 1]
-if SEQ_FPS is None:
-    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None) else 6
 
-BLENDER_DIR = os.path.dirname(SCRIPT_DIR)
-PROJ     = os.path.dirname(BLENDER_DIR)
-ASSETS_D = os.path.join(BLENDER_DIR, "assets")
-TEX_DIR  = os.path.join(ASSETS_D, "textures")
-SUB_DIR  = os.path.join(TEX_DIR, "subtitles_2d")
-CC0_DIR  = os.path.join(ASSETS_D, "cc0")
-FONT_DIR = os.path.join(ASSETS_D, "fonts")
-MV_CLIPS_DIR = os.path.join(TEX_DIR, "mv_clips")
-WAV_PATH = os.path.join(PROJ, "audio", "audio_v3.wav")
-RENDERS_DIR  = os.path.join(PROJ, "renders")
-STILL_V5     = os.path.join(RENDERS_DIR, "act1", "hero")
-SEQ_V5       = os.path.join(RENDERS_DIR, "act1", "sequence")
-COMBINED_DIR = os.path.join(RENDERS_DIR, "combined")
-FINAL_DIR    = os.path.join(RENDERS_DIR, "final")
+if FPS is None:
+    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
+if SEQ_FPS is None:
+    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 6
+
+BLENDER_DIR = SCRIPT_DIR.parent
+PROJ        = BLENDER_DIR.parent
+ASSETS_D    = str(BLENDER_DIR / "assets")
+TEX_DIR     = str(BLENDER_DIR / "assets" / "textures")
+SUB_DIR     = str(BLENDER_DIR / "assets" / "textures" / "subtitles_2d")
+CC0_DIR     = str(BLENDER_DIR / "assets" / "cc0")
+FONT_DIR    = str(BLENDER_DIR / "assets" / "fonts")
+MV_CLIPS_DIR = str(BLENDER_DIR / "assets" / "textures" / "mv_clips")
+LYRICS_JSON = str(PROJ / "data" / "lyrics.json")
+WAV_PATH    = str(PROJ / "audio" / "audio_v3.wav")
+RENDERS_DIR = str(PROJ / "renders")
+STILL_V5    = str(PROJ / "renders" / "act1" / "hero")
+SEQ_V5      = str(PROJ / "renders" / "act1" / "sequence")
+COMBINED_DIR = str(PROJ / "renders" / "combined")
+FINAL_DIR   = str(PROJ / "renders" / "final")
 for _d in (STILL_V5, SEQ_V5, COMBINED_DIR, FINAL_DIR):
     os.makedirs(_d, exist_ok=True)
 
@@ -89,24 +100,25 @@ CLIP_COUNTS = {
     nm: len([x for x in os.listdir(os.path.join(MV_CLIPS_DIR, nm)) if x.endswith(".jpg")])
     for nm in os.listdir(MV_CLIPS_DIR)
     if os.path.isdir(os.path.join(MV_CLIPS_DIR, nm))
-}
+} if os.path.isdir(MV_CLIPS_DIR) else {}
 TOTAL_SEC = 22.20
 TOTAL_FRAMES = int(round(TOTAL_SEC * FPS))
 
 # ---------------------------------------------------------------------------
-# HARDWARE-TUNED RENDER ENGINE (BLENDER_EEVEE_NEXT default on Intel Iris Xe | RAM-safe Cycles CPU)
+# GLOBAL COLAB T4 60FPS RENDER ENGINE SETUP
 # ---------------------------------------------------------------------------
 scene = bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
 RCFG = configure_render_engine(
-    scene, engine=ENGINE, preset=PRESET,
+    scene, engine=ENGINE, preset=PRESET, quality=QUALITY,
     res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE, fps=FPS
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
 SAMPLES = RCFG["samples"]
 ALLOW_MOTION_BLUR = RCFG["allow_motion_blur"]
+SHUTTER_VAL = RCFG.get("shutter", 0.45)
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = 0.15
@@ -285,19 +297,22 @@ FONT_SF_HEAVY    = FONT_SANS
 # ---------------------------------------------------------------------------
 # BUILD ALL 4 HYPER-REALISTIC ZONES
 # ---------------------------------------------------------------------------
-# ZONE 0 (Y = 0): REAL 92K-VERTEX MACBOOK PRO 3D MODEL (MIT GLB) + REFLECTIVE OLED GLASS + SMOOTH 3-STAGE YOUTUBE CLICK!
+# ZONE 0 (Y = 0): MINIMALIST AESTHETIC STUDIO MONITOR / iMAC DESK (ZERO REDUNDANT LAPTOP!)
 yt_stage = bpy.data.objects.new("Zone0_YTStage_Root", None)
 link_obj(yt_stage, col)
-studio_info = build_youtube_intro_studio(col, CC0_DIR, yt_stage, yt_w=5.38, yt_h=3.455, tex_assets_dir=TEX_DIR)
-laptop_root = studio_info["laptop_root"]
+studio_info = build_youtube_intro_studio(col, CC0_DIR, yt_stage, yt_w=5.38, tex_assets_dir=TEX_DIR)
+monitor_root = studio_info["monitor_root"]
 screen_anchor = studio_info["screen_anchor"]
 YT_W = studio_info["screen_w"]
 YT_H = studio_info["screen_h"]
 
+yt_img_path = os.path.join(TEX_DIR, "yt_base_hd.png")
+verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="iMac_YTIntro_Display")
+
 yt_win = build_oled_frame(
-    "YTIntro", col, w=YT_W, h=YT_H, depth=0.012, radius=0.04, bezel_pad=0.0,
-    image_path=os.path.join(TEX_DIR, "yt_base_hd.png"),
-    emission_strength=1.12, physical_glass=True, skip_bezel=True, macbook_retina=True
+    "YTIntro", col, w=YT_W, h=YT_H, depth=0.012, radius=0.025, bezel_pad=0.0,
+    image_path=yt_img_path,
+    emission_strength=1.14, physical_glass=True, skip_bezel=True, macbook_retina=True
 )
 yt_win["root"].parent = screen_anchor
 yt_win["root"].location = (0.0, -0.008, 0.0)
@@ -360,50 +375,55 @@ spinner_arc.cycles.use_motion_blur = False
 cursor_obj = build_small_macos_cursor("MacCursor", col, scale=0.105)
 cursor_obj.parent = yt_win["root"]
 
-# ZONE 1 (Y = 17.6..26.0, 5.2m x 8.4m x 2.95m): UNIFIED INTIMATE JAPANESE 1K STUDIO APARTMENT!
-# Replaces oversized warehouse room + eliminates awkward wall OLED/calendar slabs & white "T" stool artifact!
-# Balcony lands at exact Y = 26.0 seamlessly meeting Tokyo Night Canyon at Y = 29.0!
+# ZONE 1 (Y = 16.8..26.0, 6.4m x 9.2m x 3.15m): HIGH-CRAFT CINEMA-WIDE JAPANESE APARTMENT (ZERO LAPTOP REDUNDANCY!)
+# Balcony sits at exact Y = 26.0 seamlessly opening onto Tokyo Night Canyon (Y = 29.0)!
 apt_info = build_japanese_1k_apartment(
     col, CC0_DIR, tex_assets_dir=TEX_DIR,
-    origin=(0.0, 17.6, -1.65), length=8.4, width=5.2, height=2.95,
-    mode='night_lonely', include_ext_skyline=False, prefix="Apt1K_A1"
+    origin=(0.0, 16.8, -1.65), length=9.2, width=6.4, height=3.15,
+    mode='night_lonely', include_ext_skyline=False, prefix="Apt1K_A1",
+    include_laptop=False, cinema_wide=True
 )
 apt_root = apt_info["root"]
 
-# ZONE 2 (Y = 29..96): Tokyo Night Canyon + 2 DISTANT OPPOSITE-BUILDING LED BILLBOARDS (blurred softly by shallow DoF!)
-# Deleted freestanding BBCrownGroup & TkyMVCalendarFacade so lyrics float cleanly over pure Tokyo night canyon!
+# ZONE 2 (Y = 29..96): VOLUMETRIC TOKYO NIGHT CANYON + 6 GLOWING 16:9 FACADE VISUALIZATION LED SCREENS!
 city_root = build_hyperreal_tokyo_canyon(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=29.0, y_end=96.0)
 
-bb_canyon_L = build_architectural_billboard(
-    "BBCanyonShibuyaL", col, w=5.2, h=2.92,
-    image_path=os.path.join(MV_CLIPS_DIR, "city_1", "f_0001.jpg"),
-    truss_style='facade_bracket', emission_strength=0.86,
-    spill_color=(0.56, 0.36, 0.96), spill_energy=135.0, parent=city_root
-)
-bb_canyon_L["root"].location = (-7.45, 56.8, 6.40)
-bb_canyon_L["root"].rotation_euler = (0.0, 0.0, math.radians(84.0))
+canyon_vis_specs = [
+    ("BBCanyonVis_L1", (-7.48, 36.5, 3.90),  70.0, "city_1", 0.0, PALETTE_MV["coral_pink"][:3],    165.0),
+    ("BBCanyonVis_R1", ( 7.48, 42.8, 3.20), -70.0, "city_2", 1.2, PALETTE_MV["cyan_mint"][:3],     165.0),
+    ("BBCanyonVis_L2", (-7.48, 50.8, 4.95),  76.0, "city_3", 2.4, PALETTE_MV["coral_pink"][:3],    175.0),
+    ("BBCanyonVis_R2", ( 7.48, 57.6, 3.70), -76.0, "city_4", 0.6, PALETTE_MV["cyan_mint"][:3],     175.0),
+    ("BBCanyonVis_L3", (-7.48, 66.2, 5.60),  80.0, "city_1", 3.1, PALETTE_MV["twilight_rose"][:3], 180.0),
+    ("BBCanyonVis_R3", ( 7.48, 74.0, 4.45), -80.0, "city_3", 1.8, PALETTE_MV["cyan_mint"][:3],     180.0),
+]
+canyon_vis_screens = []
+for _bnm, _bloc, _byaw, _bclip, _boff, _bspill, _ben in canyon_vis_specs:
+    _bimg = os.path.join(MV_CLIPS_DIR, _bclip, "f_0001.jpg")
+    _bb = build_architectural_billboard(
+        _bnm, col, w=5.60, h=3.15,
+        image_path=_bimg,
+        truss_style='facade_bracket', emission_strength=1.18,
+        spill_color=_bspill, spill_energy=_ben, parent=city_root
+    )
+    _bb["root"].location = _bloc
+    _bb["root"].rotation_euler = (0.0, 0.0, math.radians(_byaw))
+    canyon_vis_screens.append((_bb, _bclip, _boff, _bimg))
 
-bb_canyon_R = build_architectural_billboard(
-    "BBCanyonShinjukuR", col, w=5.2, h=2.92,
-    image_path=os.path.join(MV_CLIPS_DIR, "city_3", "f_0001.jpg"),
-    truss_style='facade_bracket', emission_strength=0.86,
-    spill_color=(0.30, 0.56, 1.0), spill_energy=135.0, parent=city_root
-)
-bb_canyon_R["root"].location = (7.45, 65.5, 4.25)
-bb_canyon_R["root"].rotation_euler = (0.0, 0.0, math.radians(-84.0))
+bb_canyon_L = canyon_vis_screens[2][0]
+bb_canyon_R = canyon_vis_screens[3][0]
 
-# ZONE 3 (Y = 92..135): Orange-Coral-Pink Sunset Rooftop + 2 DISTANT OPPOSITE-BUILDING LED BILLBOARDS (shallow DoF bokeh!)
+# ZONE 3 (Y = 92..135): OFFICIAL NINA AI ROSE-PINK / MAGENTA / TWILIGHT VIOLET ROOFTOP + 2 DISTANT 16:9 LED SCREENS!
 sky_root = build_hyperreal_dawn_rooftop(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0)
-mat_dawn_nb = make_pbr_mat("BBRoofNeighborMat", (0.64, 0.44, 0.52, 1.0), metallic=0.06, roughness=0.84, coat=0.0,
-                           emission=(0.86, 0.46, 0.48, 1.0), emission_str=0.28)
+mat_dawn_nb = make_pbr_mat("BBRoofNeighborMat", (0.34, 0.20, 0.44, 1.0), metallic=0.10, roughness=0.78, coat=0.0,
+                           emission=(0.82, 0.24, 0.48, 1.0), emission_str=0.26)
 
 bb_roof_left_grp = bpy.data.objects.new("BBRoofLeftGroup", None)
 link_obj(bb_roof_left_grp, col); bb_roof_left_grp.parent = sky_root
 bb_roof_left = build_architectural_billboard(
-    "BBRoofNeighborTowerL", col, w=6.2, h=3.48,
+    "BBRoofNeighborTowerL", col, w=6.40, h=3.60,
     image_path=os.path.join(MV_CLIPS_DIR, "roof_2", "f_0001.jpg"),
-    truss_style='rooftop_tower', leg_height=3.6, emission_strength=0.90,
-    spill_color=(1.0, 0.56, 0.48), spill_energy=58.0, parent=bb_roof_left_grp, palette='dawn'
+    truss_style='rooftop_tower', leg_height=3.6, emission_strength=0.98,
+    spill_color=PALETTE_MV["coral_pink"][:3], spill_energy=72.0, parent=bb_roof_left_grp, palette='dawn'
 )
 bb_roof_left["root"].location = (-16.50, 138.0, 3.60)
 bb_roof_left["root"].rotation_euler = (0.0, 0.0, math.radians(20.0))
@@ -416,14 +436,14 @@ o_nb.rotation_euler = (0.0, 0.0, math.radians(20.0))
 o_nb.data.materials.append(mat_dawn_nb)
 link_obj(o_nb, col); o_nb.parent = bb_roof_left_grp
 
-# Second Permanent Sunset Rooftop Opposite-Building LED Screen on FAR RIGHT
+# Second Permanent Sunset Rooftop Opposite-Building LED Screen on FAR RIGHT (exact 16:9 6.40 x 3.60!)
 bb_roof_right_grp = bpy.data.objects.new("BBRoofRightGroup", None)
 link_obj(bb_roof_right_grp, col); bb_roof_right_grp.parent = sky_root
 bb_roof_right = build_architectural_billboard(
-    "BBRoofNeighborTowerR", col, w=6.2, h=3.48,
+    "BBRoofNeighborTowerR", col, w=6.40, h=3.60,
     image_path=os.path.join(MV_CLIPS_DIR, "roof_4", "f_0001.jpg"),
-    truss_style='rooftop_tower', leg_height=3.8, emission_strength=0.90,
-    spill_color=(1.0, 0.58, 0.52), spill_energy=58.0, parent=bb_roof_right_grp, palette='dawn'
+    truss_style='rooftop_tower', leg_height=3.8, emission_strength=0.98,
+    spill_color=PALETTE_MV["twilight_rose"][:3], spill_energy=72.0, parent=bb_roof_right_grp, palette='dawn'
 )
 bb_roof_right["root"].location = (26.50, 136.5, 4.60)
 bb_roof_right["root"].rotation_euler = (0.0, 0.0, math.radians(-28.0))
@@ -507,10 +527,10 @@ v_scl = vnt.nodes.new("ShaderNodeVectorMath"); v_scl.operation = 'MULTIPLY'; v_s
 w_len = vnt.nodes.new("ShaderNodeVectorMath"); w_len.operation = 'LENGTH'
 v_rmp = vnt.nodes.new("ShaderNodeValToRGB")
 v_rmp.color_ramp.interpolation = 'EASE'
-v_rmp.color_ramp.elements[0].position = 0.00; v_rmp.color_ramp.elements[0].color = (1.00, 0.96, 0.78, 1.0)  # Blazing sunlit apricot-gold core!
-vr1 = v_rmp.color_ramp.elements.new(0.24);    vr1.color = (1.00, 0.56, 0.44, 1.0)                         # Radiant warm golden-coral halo!
-vr2 = v_rmp.color_ramp.elements.new(0.55);    vr2.color = (0.94, 0.38, 0.58, 1.0)                         # Electric sakura rose-magenta bloom!
-v_rmp.color_ramp.elements[-1].position = 1.00; v_rmp.color_ramp.elements[-1].color = (0.14, 0.24, 0.54, 1.0)
+v_rmp.color_ramp.elements[0].position = 0.00; v_rmp.color_ramp.elements[0].color = (1.00, 0.78, 0.88, 1.0)  # Luminous blush-rose sun core (ZERO dull orange!)
+vr1 = v_rmp.color_ramp.elements.new(0.24);    vr1.color = PALETTE_MV["coral_pink"]                           # Official Nina Ai coral-pink (#F06277)!
+vr2 = v_rmp.color_ramp.elements.new(0.55);    vr2.color = PALETTE_MV["twilight_rose"]                        # Radiant rose-magenta twilight halo!
+v_rmp.color_ramp.elements[-1].position = 1.00; v_rmp.color_ramp.elements[-1].color = PALETTE_MV["midnight_indigo"]
 
 v_cmix = vnt.nodes.new("ShaderNodeMix"); v_cmix.data_type = 'RGBA'
 v_cmix.inputs[6].default_value = (0.002, 0.002, 0.004, 1.0)
@@ -529,237 +549,207 @@ vnt.links.new(v_mx.outputs["Shader"], v_out.inputs["Surface"])
 veil_quad.data.materials.append(mat_veil)
 
 # ---------------------------------------------------------------------------
-# V8 ALTERNATING LEFT <-> RIGHT HIGH-CONTRAST 3D TYPOGRAPHY BEATS (ZERO OVERLAP, RAZOR READABILITY!)
-# Luminous pure ivory/crimson fronts + deep dark obsidian 3D sides at night; bold velvet ink/wine fronts at dawn!
+# 3D SCULPTED TYPOGRAPHY BEATS SYNCED TO EXACT data/lyrics.json WORD TIMESTAMPS!
+# Spotify-style per-letter/per-word traveling light sweep + 12 non-redundant choreographies!
 # ---------------------------------------------------------------------------
-OFF = -106.10
-def ts(ft): return round(ft + OFF, 2)
-
-# L01a..c (Balcony Window Trio: Soft Scrim + Deep Obsidian Sidewalls + Bright Porcelain -> Razor Contrast Over Window!)
 p_L01a = build_sculpted_3d_phrase(
     "L01a", typo_col,
-    words_data=[
-        {"text": "Kimi", "start": ts(117.44), "end": ts(117.92)},
-        {"text": "ni",   "start": ts(117.92), "end": ts(118.20)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L01", [0, 1]),
     font_obj=FONT_SERIF, id_text="Untukmu", font_id=FONT_SANS,
     size=0.80, id_size=0.340, extrude=0.138, bevel=0.0,
-    front_lit=(1.0, 0.995, 1.0, 1.0), front_dim=(0.90, 0.93, 1.0, 1.0),
-    side_metal_col=(0.015, 0.032, 0.115, 1.0), side_rough=0.18, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.80, add_soft_scrim=True, scrim_alpha=0.40
+    front_lit=(1.0, 0.98, 0.995, 1.0), front_dim=(0.76, 0.82, 0.96, 1.0),
+    side_metal_col=(0.045, 0.088, 0.240, 1.0), side_rough=0.14, side_metallic=0.92,
+    tracking=1.08, lit_emit_cap=1.85, add_soft_scrim=True, scrim_alpha=0.40
 )
 
 p_L01b = build_sculpted_3d_phrase(
     "L01b", typo_col,
-    words_data=[{"text": "shika", "start": ts(118.24), "end": ts(118.86)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L01", [2]),
     font_obj=FONT_SANS, id_text="yang hanya", font_id=FONT_SANS,
     size=0.76, id_size=0.340, extrude=0.136, bevel=0.0,
-    front_lit=(1.0, 0.98, 0.99, 1.0), front_dim=(0.90, 0.88, 0.96, 1.0),
-    side_metal_col=(0.200, 0.038, 0.145, 1.0), side_rough=0.16, side_metallic=0.88,
-    tracking=1.05, lit_emit_cap=1.65, add_soft_scrim=True, scrim_alpha=0.30
+    front_lit=(1.0, 0.96, 0.98, 1.0), front_dim=(0.78, 0.76, 0.92, 1.0),
+    side_metal_col=PALETTE_MV["twilight_rose"], side_rough=0.14, side_metallic=0.90,
+    tracking=1.05, lit_emit_cap=1.70, add_soft_scrim=True, scrim_alpha=0.30
 )
 
 p_L01c = build_sculpted_3d_phrase(
     "L01c", typo_col,
-    words_data=[{"text": "mienai", "start": ts(118.90), "end": ts(119.96)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L01", [3]),
     font_obj=FONT_SERIF, id_text="bisa kau lihat", font_id=FONT_SANS,
     size=0.84, id_size=0.370, extrude=0.145, bevel=0.0,
-    front_lit=(1.0, 0.995, 1.0, 1.0), front_dim=(0.90, 0.94, 1.0, 1.0),
-    side_metal_col=(0.018, 0.038, 0.135, 1.0), side_rough=0.16, side_metallic=0.92,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.76, 0.84, 0.96, 1.0),
+    side_metal_col=(0.065, 0.240, 0.300, 1.0), side_rough=0.14, side_metallic=0.92,
     tracking=1.08, lit_emit_cap=1.85, add_soft_scrim=True, scrim_alpha=0.42
 )
 
 # L02a..b: Geometric Bold Sans-Serif (Rhythmic/fast verse progression in open night canyon!)
 p_L02a = build_sculpted_3d_phrase(
     "L02a", typo_col,
-    words_data=[
-        {"text": "Nanika", "start": ts(120.24), "end": ts(120.82)},
-        {"text": "wo",     "start": ts(120.82), "end": ts(121.04)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L02", [0, 1]),
     font_obj=FONT_SANS, id_text="Menatap sesuatu", font_id=FONT_SANS,
     size=0.84, id_size=0.460, extrude=0.146, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.92, 1.0, 1.0),
-    side_metal_col=(0.032, 0.095, 0.280, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.05, word_space=0.78, lit_emit_cap=1.65
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.96, 1.0),
+    side_metal_col=PALETTE_MV["cyan_mint"], side_rough=0.14, side_metallic=0.92,
+    tracking=1.05, word_space=0.78, lit_emit_cap=1.70
 )
 
 p_L02b = build_sculpted_3d_phrase(
     "L02b", typo_col,
-    words_data=[{"text": "mitsumeru", "start": ts(121.06), "end": ts(121.94)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L02", [2]),
     font_obj=FONT_SANS, id_text="kau pandangi lekat", font_id=FONT_SANS,
     size=0.72, id_size=0.500, extrude=0.145, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.88, 0.92, 0.99, 1.0),
-    side_metal_col=(0.048, 0.110, 0.320, 1.0), side_rough=0.14, side_metallic=0.92,
+    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.76, 0.84, 0.96, 1.0),
+    side_metal_col=(0.085, 0.220, 0.360, 1.0), side_rough=0.12, side_metallic=0.94,
     chrome_front=True, tracking=1.04
 )
 
-# L02c1 & L02c2: Emotional Italic Serif in crisp Coral-Rose #FF6B8B (controlled bloom -> razor-sharp glyph edges!)
+# L02c1 & L02c2: Emotional Italic Serif in official Nina Ai Coral-Pink #F06277 family!
 p_L02c_1 = build_sculpted_3d_phrase(
     "L02c1", typo_col,
-    words_data=[
-        {"text": "kimi", "start": ts(121.96), "end": ts(122.30)},
-        {"text": "ga",   "start": ts(122.30), "end": ts(122.70)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L02", [3, 4]),
     font_obj=FONT_SERIF, id_text="dirimu itu", font_id=FONT_SANS,
     size=0.92, id_size=0.440, extrude=0.135, bevel=0.0,
-    front_lit=(1.00, 0.18, 0.30, 1.0), front_dim=(0.76, 0.12, 0.24, 1.0),
-    side_metal_col=(0.24, 0.03, 0.08, 1.0), side_rough=0.18, side_metallic=0.88,
-    tracking=1.08, lit_emit_cap=0.68, italic_shear=0.18
+    front_lit=(0.98, 0.16, 0.28, 1.0), front_dim=(0.62, 0.10, 0.22, 1.0),
+    side_metal_col=(0.24, 0.03, 0.10, 1.0), side_rough=0.15, side_metallic=0.90,
+    tracking=1.08, lit_emit_cap=0.82, italic_shear=0.18
 )
 
 p_L02c_2 = build_sculpted_3d_phrase(
     "L02c2", typo_col,
-    words_data=[
-        {"text": "kirai", "start": ts(122.74), "end": ts(123.22)},
-        {"text": "da",    "start": ts(123.22), "end": ts(123.58)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L02", [5, 6]),
     font_obj=FONT_SERIF, id_text="aku benci", font_id=FONT_SANS,
     size=0.92, id_size=0.560, extrude=0.135, bevel=0.0,
-    front_lit=(1.00, 0.24, 0.38, 1.0), front_dim=(0.86, 0.18, 0.30, 1.0),
-    side_metal_col=(0.24, 0.03, 0.08, 1.0), side_rough=0.22, side_metallic=0.84,
-    tracking=1.08, lit_emit_cap=1.12, italic_shear=0.18
+    front_lit=(1.00, 0.22, 0.36, 1.0), front_dim=(0.68, 0.14, 0.26, 1.0),
+    side_metal_col=(0.26, 0.04, 0.12, 1.0), side_rough=0.16, side_metallic=0.88,
+    tracking=1.08, lit_emit_cap=1.18, italic_shear=0.18
 )
-for _ce2c2 in p_L02c_2["chars"]:
-    _ce2c2["bsdf"].inputs["Coat Roughness"].default_value = 0.42
-    _ce2c2["bsdf"].inputs["Roughness"].default_value = 0.48
 
-# L03a..b Sunset Rooftop Beats (Bold Editorial Serif + matching Serif Italic on "you na," / "koi suru" / "you na"!)
+# L03a..b Twilight Rose-Pink / Violet Rooftop Beats (Bold Editorial Serif + matching Serif Italic!)
 p_L03a_1 = build_sculpted_3d_phrase(
     "L03a1", typo_col,
-    words_data=[{"text": "Mitorete", "start": ts(123.62), "end": ts(124.58)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L03", [0]),
     font_obj=FONT_SERIF, id_text="Seolah terpesona", font_id=FONT_SANS,
     size=0.84, id_size=0.500, extrude=0.132, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06
+    front_lit=(0.18, 0.012, 0.085, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
+    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
+    tracking=1.07, id_dark=True, lit_emit_cap=0.08
 )
 
 p_L03a_2 = build_sculpted_3d_phrase(
     "L03a2", typo_col,
-    words_data=[
-        {"text": "iru",   "start": ts(124.60), "end": ts(125.10)},
-        {"text": "ka no", "start": ts(125.10), "end": ts(125.66)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L03", [1, 2]),
     font_obj=FONT_SERIF, id_text="bagaikan sedang", font_id=FONT_SANS,
     size=0.82, id_size=0.390, extrude=0.130, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06
+    front_lit=(0.18, 0.012, 0.085, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
+    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
+    tracking=1.07, id_dark=True, lit_emit_cap=0.08
 )
 
-# Unified Editorial Serif Italic across 19.50s..22.38s ("you na," -> "koi suru" -> "you na", ZERO thin script font!)
 p_L03a_3 = build_sculpted_3d_phrase(
     "L03a3", typo_col,
-    words_data=[{"text": "you na,", "start": ts(125.70), "end": ts(126.40)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L03", [3]),
     font_obj=FONT_SERIF, id_text="terpaku indah,", font_id=FONT_SANS,
     size=0.96, id_size=0.500, extrude=0.134, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.056, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
+    front_lit=(0.18, 0.012, 0.090, 1.0), front_dim=(0.08, 0.020, 0.110, 1.0),
+    side_metal_col=(0.98, 0.86, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
+    tracking=1.06, id_dark=True, lit_emit_cap=0.08, italic_shear=0.18
 )
 
 p_L03b_1 = build_sculpted_3d_phrase(
     "L03b1", typo_col,
-    words_data=[
-        {"text": "koi",  "start": ts(126.56), "end": ts(126.94)},
-        {"text": "suru", "start": ts(126.94), "end": ts(127.32)},
-    ],
+    words_data=load_lyrics_words(LYRICS_JSON, "L03", [4, 5]),
     font_obj=FONT_SERIF, id_text="seolah sedang", font_id=FONT_SANS,
     size=0.88, id_size=0.480, extrude=0.138, bevel=0.0,
-    front_lit=(0.014, 0.070, 0.195, 1.0), front_dim=(0.024, 0.055, 0.140, 1.0),
-    side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18
+    front_lit=(0.014, 0.055, 0.185, 1.0), front_dim=(0.020, 0.042, 0.135, 1.0),
+    side_metal_col=(0.98, 0.90, 0.96, 1.0), side_rough=0.10, side_metallic=0.95,
+    tracking=1.06, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
 )
 
 p_L03b_2 = build_sculpted_3d_phrase(
     "L03b2", typo_col,
-    words_data=[{"text": "you na", "start": ts(127.34), "end": ts(128.12)}],
+    words_data=load_lyrics_words(LYRICS_JSON, "L03", [6]),
     font_obj=FONT_SERIF, id_text="jatuh cinta", font_id=FONT_SANS,
     size=1.08, id_size=0.700, extrude=0.145, bevel=0.0,
-    front_lit=(0.008, 0.068, 0.190, 1.0), front_dim=(0.018, 0.052, 0.138, 1.0),
-    side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.10, side_metallic=0.95,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18
+    front_lit=(0.010, 0.055, 0.185, 1.0), front_dim=(0.018, 0.042, 0.135, 1.0),
+    side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.09, side_metallic=0.96,
+    tracking=1.06, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
 )
 
 # ---------------------------------------------------------------------------
-# V13 CINEMA CAMERA CHOREOGRAPHY — 100% CONTINUOUS 1-FLOW ROOM + TRUE WORLD-ANCHORED 3D PARALLAX!
-# - ZERO hard cuts inside the bedroom (1 silky unbroken Steadicam S-curve from 3.64s -> 10.98s -> balcony -> night canyon!)
-# - ZERO HUD-lock LOOK_AT pinning on lyrics: CAM_LOOK flows smoothly FAR AHEAD down the 3D world so every 3D lyric
-#   moves in 100% locked perspective with the walls, balcony & skyscrapers beside it (NEVER fighting camera flow!)
-# - Centered comfortable "Nanika wo" right in mid-screen open cobalt sky + full uncropped BB L!
+# CINEMA CAMERA CHOREOGRAPHY: MINIMALIST iMAC OPENING -> WIDE FLOWING ROOM SWEEP -> VOLUMETRIC NIGHT CITY -> ROSE-VIOLET ROOF!
 # ---------------------------------------------------------------------------
 CAM_POS_KEYS = [
-    ( 0.00, ( 2.55, -11.15,  3.00), 'smooth'), # Hero 3/4 establishing soft-matte MacBook Pro + visibly lit cozy desk lamp!
-    ( 0.85, ( 1.45,  -9.80,  2.58), 'smooth'), # Smooth glide across subtle backlit QWERTY & warm matte desk
-    ( 1.92, ( _btn_world.x - 0.16, -5.20, _btn_world.z + 1.74), 'smooth'), # Smooth arrival onto YouTube button
-    ( 2.18, ( _btn_world.x - 0.16, -5.22, _btn_world.z + 1.74), 'smooth'), # Settled tactile click + translucent ripple
-    ( 2.72, ( _scr_world.x - 0.36, -6.65, _scr_world.z + 2.25), 'smooth'), # Silky 0.54s re-center framing FULL YouTube UI!
-    ( 3.24, ( _scr_world.x - 0.36, -6.55, _scr_world.z + 2.22), 'smooth'), # Settled crisp white spinner inside full YT UI!
-    ( 3.60, ( _scr_world.x - 0.14, -2.15, _scr_world.z + 0.72), 'cut'),    # Push straight into player viewport
-    # 1 UNBROKEN CONTINUOUS STEADICAM S-CURVE INSIDE UNIFIED COMPACT 1K APARTMENT (X in [-2.6,2.6], Y in [17.6,26.0], Z in [-1.65,1.30]):
-    # Showcases "さよなら" smartphone + glowing bedside lamp + rumpled bed -> bookshelf & study desk MacBook/paper calendar -> wind-blown sheer curtains!
-    ( 3.64, (-0.30,  19.35, -0.52), 'smooth'), # Enters softly framing nightstand, warm lamp & glowing "さよなら" smartphone beside rumpled bed!
-    ( 4.65, (-0.82,  19.75, -0.34), 'smooth'), # Calm intimate reveal of rumpled bed, bookshelf & night blue-violet 1K apartment!
-    ( 6.45, (-1.28,  20.90, -0.10), 'smooth'), # Sweeping S-curve past bookshelf toward study desk, glowing MacBook Pro & paper wall calendar!
-    ( 6.95, (-1.18,  21.25, -0.05), 'smooth'), # Settled hero frame showcasing study desk, MacBook, cosmos bud vase & paper wall calendar!
-    ( 8.65, (-0.58,  22.25,  0.04), 'smooth'), # Gliding down compact 1K aisle past analog wall clock toward wind-blown sheer balcony curtains!
-    ( 9.95, (-0.16,  23.05,  0.12), 'smooth'), # Framing billowing sheer balcony curtains & midnight Tokyo skyline canyon outside!
-    (11.02, ( 0.05,  23.60,  0.15), 'smooth'), # Step 0 (0 deg): Continuous forward glide through world-anchored "Kimi ni"!
-    (11.88, (-0.12,  24.30,  0.16), 'smooth'),
-    (12.30, (-0.08,  25.10,  0.18), 'smooth'), # TURN 1 (0 -> -90 deg): Gliding cleanly through open balcony door (Z=0.18 vs lintel 0.71, rail -0.53)!
-    (12.76, ( 0.02,  25.85,  0.20), 'smooth'),
-    (13.20, (-0.12,  27.15,  0.34), 'smooth'), # TURN 2 (-90 -> -180 deg): Gliding out over balcony through upside-down "mienai"!
-    (13.84, (-0.24,  28.40,  0.52), 'smooth'),
-    (14.34, ( 0.85,  32.60,  3.25), 'smooth'), # TURN 3 (-180 -> -270 deg): Open canyon corridor -> DEAD-CENTER "Nanika wo" + uncropped BB L!
-    (14.84, ( 0.55,  33.80,  3.35), 'smooth'),
-    (15.32, (-0.85,  48.80,  1.25), 'smooth'), # TURN 4 (-270 -> -360 = 0 deg!): Full 360 complete -> forward glide through "mitsumeru"!
+    # 0. Minimalist iMac / Studio Monitor Desk Establishing Glide (00:00 - 00:03.60)
+    ( 0.00, ( 2.45, -10.85,  1.85), 'smooth'), # Hero 3/4 establishing minimalist iMac, grounded clock/plant & desk lamp!
+    ( 0.90, ( 1.35,  -9.55,  1.45), 'smooth'), # Silky glide across sleek aluminum keyboard & oiled walnut desk
+    ( 1.92, ( _btn_world.x - 0.14, -5.25, _btn_world.z + 0.58), 'smooth'), # Smooth push-in onto YouTube Continue button
+    ( 2.18, ( _btn_world.x - 0.14, -5.28, _btn_world.z + 0.58), 'smooth'), # Settled tactile hover & press
+    ( 2.72, ( _scr_world.x - 0.28, -6.95, _scr_world.z + 0.78), 'smooth'), # Clean re-center framing full YouTube UI on iMac!
+    ( 3.24, ( _scr_world.x - 0.28, -6.85, _scr_world.z + 0.76), 'smooth'), # Crisp white spinner settled
+    ( 3.60, ( _scr_world.x - 0.10, -2.25, _scr_world.z + 0.24), 'cut'),    # Push straight into player viewport
+    # 1. WIDE FLOWING CINEMATIC SWEEP ACROSS ENTIRE HIGH-CRAFT ROOM (X in [-3.2,3.2], Y in [16.8,26.0], Z in [-1.65,1.50]):
+    # Wide 20mm->24mm Steadicam arc capturing sofa, rumpled bed, "さよなら" phone, bookshelf, study desk (no laptop!) & open night balcony!
+    ( 3.64, (-2.28,  18.10,  0.34), 'smooth'), # Wide rear-left establishing sweep revealing entire cozy apartment & balcony skyline!
+    ( 5.05, (-1.42,  19.75,  0.02), 'smooth'), # Flowing wide arc across lounge rug, rumpled bed & warm bedside "さよなら" phone!
+    ( 6.85, (-0.52,  21.45,  0.02), 'smooth'), # Graceful S-curve showcase of study desk, cosmos vase, paper calendar & bookshelves!
+    ( 8.75, (-0.16,  23.20,  0.10), 'smooth'), # Smooth glide past wall clock & corner plant toward billowing sheer curtains!
+    (10.05, (-0.04,  24.30,  0.15), 'smooth'), # Framing billowing sheer curtains & glowing city visualization screens outside!
+    # 2. VOLUMETRIC NIGHT CITY CORRIDOR & 6 GLOWING FACADE SCREENS (11.02..17.28s)
+    (11.02, ( 0.04,  24.85,  0.16), 'smooth'), # Step 0 (0 deg): Continuous forward glide into crisp world-anchored "Kimi ni"!
+    (11.88, (-0.10,  25.45,  0.18), 'smooth'),
+    (12.30, (-0.08,  26.10,  0.20), 'smooth'), # Gliding cleanly out through open balcony door into night air!
+    (12.76, ( 0.02,  26.85,  0.22), 'smooth'),
+    (13.20, (-0.12,  28.10,  0.38), 'smooth'), # Passing over balcony railing into glowing facade corridor ("mienai")!
+    (13.84, (-0.24,  29.40,  0.56), 'smooth'),
+    (14.34, ( 0.85,  33.20,  3.25), 'smooth'), # Open volumetric canyon -> dead-center "Nanika wo" + glowing facade LEDs!
+    (14.84, ( 0.55,  34.40,  3.35), 'smooth'),
+    (15.32, (-0.85,  48.80,  1.25), 'smooth'), # Smooth forward glide through glowing cyan/coral canyon ("mitsumeru")!
     (15.80, (-0.42,  50.55,  1.38), 'smooth'),
-    (15.98, (-2.65,  59.40,  1.48), 'smooth'), # Horizontal 65-deg lateral orbit around Ruby-Crimson "kimi ga" (+ MV Calendar facade!)
+    (15.98, (-2.65,  59.40,  1.48), 'smooth'), # Lateral orbit around Coral-Rose "kimi ga"
     (16.56, ( 2.35,  60.15,  1.48), 'smooth'),
-    (16.78, ( 1.15,  63.40,  0.28), 'smooth'), # Low-angle hero tilt-up: Crimson "kirai da" RIGHT!
+    (16.78, ( 1.15,  63.40,  0.28), 'smooth'), # Low-angle hero tilt-up: Coral-Crimson "kirai da"
     (17.16, ( 0.92,  64.25,  0.65), 'smooth'),
-    (17.28, ( 0.50,  65.40,  1.90), 'cut'),    # Seamless silhouette handoff into Sunset Rooftop (ZERO blank cream gap at 17.38..17.62s!)
-    # E. Sunset Rooftop Silhouette Emergence (17.32..22.20s): +Z Pedestal-Up Rise -> 5 Distinct Compositions!
-    (17.32, (-1.65,  86.80,  1.75), 'smooth'), # Low backlit rooftop silhouette emerging through warm coral-orange fog!
-    (17.62, (-1.35,  88.40,  4.25), 'smooth'), # +Z pedestal rise over rooftop parapet & sunset horizon!
-    (17.80, (-1.15,  89.40,  5.60), 'smooth'), # 1. High Crane Settling onto "Mitorete"
+    (17.28, ( 0.50,  65.40,  1.90), 'cut'),    # Seamless rose-magenta mist handoff into Twilight Rooftop!
+    # 3. TWILIGHT ROSE-PINK / MAGENTA / VIOLET ROOFTOP (17.32..22.20s, exact Act II seam at 22.20s!)
+    (17.32, (-1.65,  86.80,  1.75), 'smooth'),
+    (17.62, (-1.35,  88.40,  4.25), 'smooth'),
+    (17.80, (-1.15,  89.40,  5.60), 'smooth'),
     (18.06, (-0.85,  91.20,  3.15), 'smooth'),
     (18.46, (-0.88,  91.85,  3.15), 'smooth'),
-    (18.68, (-1.15,  94.80,  2.96), 'smooth'), # 2. Side-Tracking Fence Parallax ("iru ka no")
+    (18.68, (-1.15,  94.80,  2.96), 'smooth'),
     (19.50, ( 2.35,  95.80,  2.98), 'smooth'),
-    (19.74, ( 1.45,  96.80,  1.12), 'smooth'), # 3. Low-Angle Rooftop Deck Skim ("you na,")
+    (19.74, ( 1.45,  96.80,  1.12), 'smooth'),
     (20.28, ( 1.75,  98.10,  1.52), 'smooth'),
-    (20.46, ( 1.85,  99.85,  2.55), 'smooth'), # 4. 3D Diagonal Orbit settling onto "koi suru" + distant bokeh LED Tower!
+    (20.46, ( 1.85,  99.85,  2.55), 'smooth'),
     (20.78, ( 3.40, 101.10,  3.22), 'smooth'),
     (21.18, ( 3.72, 101.55,  3.30), 'smooth'),
-    (21.44, ( 3.15, 102.00,  2.68), 'smooth'), # 5. Wide Pull-Back & Skyward Tilt-Up Finale ("you na")!
+    (21.44, ( 3.15, 102.00,  2.68), 'smooth'),
     (22.20, ( 2.35,  99.40,  2.86), 'smooth'),
 ]
 
 CAM_LOOK_KEYS = [
-    ( 0.00, ( 0.00, -1.75, -0.45), 'smooth'),
-    ( 0.85, ( 0.00, -1.30, -0.34), 'smooth'),
+    ( 0.00, ( 0.15, -0.45, -0.55), 'smooth'),
+    ( 0.90, ( 0.05, -0.30, -0.35), 'smooth'),
     ( 1.92, ( _btn_world.x, _btn_world.y, _btn_world.z), 'smooth'),
     ( 2.18, ( _btn_world.x, _btn_world.y, _btn_world.z), 'smooth'),
     ( 2.72, ( _scr_world.x, _scr_world.y, _scr_world.z), 'smooth'),
     ( 3.24, ( _scr_world.x, _scr_world.y, _scr_world.z), 'smooth'),
     ( 3.60, ( _scr_world.x, _scr_world.y, _scr_world.z), 'cut'),
-    # 1 UNBROKEN CONTINUOUS S-CURVE LOOK PATH INSIDE UNIFIED 1K ROOM ("さよなら" Phone/Bed -> Study Desk MacBook/Calendar -> Balcony!)
-    ( 3.64, ( 2.02, 20.82, -0.94), 'smooth'),
-    ( 4.65, ( 1.62, 21.65, -0.78), 'smooth'),
-    ( 6.45, ( 1.98, 23.82, -0.46), 'smooth'),
-    ( 6.95, ( 1.88, 23.92, -0.40), 'smooth'),
-    ( 8.65, ( 0.15, 25.80,  0.00), 'smooth'),
-    ( 9.95, (-0.06, 28.50,  0.16), 'smooth'),
-    # CONTINUOUS +Y VERSE EYE-TRACE SIGHTLINES (NO 180-deg flip, upright anti-dizzy framing!)
-    (11.02, (-0.12, 30.80,  0.20), 'smooth'),
-    (11.88, (-0.05, 33.00,  0.22), 'smooth'),
-    (12.30, ( 0.10, 35.40,  0.26), 'smooth'),
-    (12.76, ( 0.12, 37.80,  0.30), 'smooth'),
-    (13.20, (-0.20, 40.50,  0.55), 'smooth'),
-    (13.84, (-0.28, 43.20,  0.75), 'smooth'),
-    (14.34, (-1.85, 51.40,  4.45), 'smooth'),
-    (14.84, (-1.95, 52.60,  4.55), 'smooth'),
+    # WIDE FLOWING ROOM SIGHTLINE (captures whole room -> bed/phone -> desk/bookshelf -> open glowing balcony!)
+    ( 3.64, ( 0.85, 22.80, -0.42), 'smooth'),
+    ( 5.05, ( 1.25, 22.40, -0.55), 'smooth'),
+    ( 6.85, ( 0.95, 23.85, -0.22), 'smooth'),
+    ( 8.75, ( 0.05, 27.20,  0.04), 'smooth'),
+    (10.05, (-0.04, 30.20,  0.18), 'smooth'),
+    # CONTINUOUS +Y VERSE EYE-TRACE SIGHTLINES (anti-dizzy, zero 180-deg flip!)
+    (11.02, (-0.10, 32.00,  0.22), 'smooth'),
+    (11.88, (-0.05, 34.00,  0.24), 'smooth'),
+    (12.30, ( 0.08, 36.20,  0.28), 'smooth'),
+    (12.76, ( 0.10, 38.40,  0.32), 'smooth'),
+    (13.20, (-0.18, 41.20,  0.56), 'smooth'),
+    (13.84, (-0.26, 44.00,  0.76), 'smooth'),
+    (14.34, (-1.85, 51.80,  4.45), 'smooth'),
+    (14.84, (-1.95, 53.00,  4.55), 'smooth'),
     (15.32, ( 0.75, 62.00,  2.05), 'smooth'),
     (15.80, ( 0.85, 64.50,  2.15), 'smooth'),
     (15.98, ( 0.10, 65.40,  1.52), 'smooth'),
@@ -767,7 +757,7 @@ CAM_LOOK_KEYS = [
     (16.78, ( 0.10, 72.50,  2.08), 'smooth'),
     (17.16, ( 0.10, 74.00,  2.18), 'smooth'),
     (17.28, ( 0.00, 75.00,  3.20), 'cut'),
-    # Backlit Sunset Rooftop Silhouette Emergence (17.32s -> 17.62s -> 17.80s: ZERO blank cream frame!)
+    # Backlit Rose-Violet Twilight Rooftop Emergence (17.32s -> 22.20s exact Act II seam!)
     (17.32, (-0.60, 102.00, 2.20), 'smooth'),
     (17.62, (-1.10, 100.50, 2.55), 'smooth'),
     (17.80, (-1.50,  99.00, 2.75), 'smooth'),
@@ -784,43 +774,43 @@ CAM_LOOK_KEYS = [
     (22.20, ( 3.60, 109.20, 7.55), 'smooth'),
 ]
 
-# ANTI-DIZZY DUTCH ROLL CLAMPED STRICTLY WITHIN [-12.0 deg, +12.0 deg] ([-0.2094, +0.2094] rad)!
+# ANTI-DIZZY DUTCH ROLL CLAMPED STRICTLY WITHIN [-12.0 deg, +12.0 deg]!
 CAM_ROLL_KEYS = [
-    ( 0.00,   -2.0, 'smooth'),
-    ( 0.85,    0.0, 'smooth'),
+    ( 0.00,   -1.8, 'smooth'),
+    ( 0.90,    0.0, 'smooth'),
     ( 1.92,    0.0, 'smooth'),
     ( 3.60,    0.0, 'cut'),
     ( 3.64,    0.0, 'smooth'),
     (11.02,    0.0, 'smooth'),
-    (11.88,    0.0, 'smooth'),  # Level upright ("Kimi ni")
-    (12.30,   -7.5, 'smooth'),  # Gentle expressive Dutch cant (-7.5 deg, "shika")
+    (11.88,    0.0, 'smooth'),
+    (12.30,   -7.5, 'smooth'),
     (12.76,   -7.5, 'smooth'),
-    (13.20,    8.5, 'smooth'),  # Gentle opposing cant (+8.5 deg, "mienai")
+    (13.20,    8.5, 'smooth'),
     (13.84,    8.5, 'smooth'),
-    (14.34,   -9.0, 'smooth'),  # Dramatic canyon cant (-9.0 deg, "Nanika wo")
+    (14.34,   -9.0, 'smooth'),
     (14.84,   -9.0, 'smooth'),
-    (15.32,    0.0, 'smooth'),  # Crisp 0.0 deg level ("mitsumeru" onward!)
+    (15.32,    0.0, 'smooth'),
     (17.28,    0.0, 'cut'),
     (17.32,    0.0, 'smooth'),
     (22.20,    0.0, 'smooth'),
 ]
 
 CAM_LENS_KEYS = [
-    ( 0.00, 34.0, 'smooth'),
-    ( 0.85, 36.0, 'smooth'),
+    ( 0.00, 35.0, 'smooth'),
+    ( 0.90, 37.0, 'smooth'),
     ( 1.92, 54.0, 'smooth'),
     ( 2.18, 54.0, 'smooth'),
-    ( 2.72, 38.0, 'smooth'),
-    ( 3.24, 38.5, 'smooth'),
+    ( 2.72, 39.0, 'smooth'),
+    ( 3.24, 39.5, 'smooth'),
     ( 3.60, 52.0, 'cut'),
-    ( 3.64, 26.0, 'smooth'),
-    ( 4.65, 26.0, 'smooth'),
-    ( 6.45, 23.5, 'smooth'),
-    ( 6.95, 23.5, 'smooth'),
-    ( 8.65, 26.0, 'smooth'),
-    ( 9.95, 29.0, 'smooth'),
-    (11.02, 31.0, 'smooth'),
-    (13.84, 30.0, 'smooth'),
+    # Wide architectural room sweep lens (20.5mm -> 24mm -> 28mm into balcony!)
+    ( 3.64, 20.5, 'smooth'),
+    ( 5.05, 21.5, 'smooth'),
+    ( 6.85, 22.5, 'smooth'),
+    ( 8.75, 24.5, 'smooth'),
+    (10.05, 27.5, 'smooth'),
+    (11.02, 30.0, 'smooth'),
+    (13.84, 29.0, 'smooth'),
     (14.34, 24.0, 'smooth'),
     (14.84, 24.0, 'smooth'),
     (15.32, 26.0, 'smooth'),
@@ -874,19 +864,20 @@ for _pe, _th, _d, _or, _ou, _ey, _ep in _phrase_hold_specs:
     _place_act1_phrase(_pe, _th, _d, _or, _ou, _ey, _ep)
 bpy.context.view_layer.update()
 
+# 12 DISTINCT NON-REDUNDANT 3D CHOREOGRAPHIES (ZERO consecutive duplicates!)
 ACT1_BEAT_SPECS = [
-    ("L01a",  p_L01a,   10.98, 12.10, 'hinge_flip',    0.42, 0.18),
-    ("L01b",  p_L01b,   12.10, 12.78, 'wave_cascade',  0.34, 0.16),
-    ("L01c",  p_L01c,   12.78, 13.94, 'slam_drop',     0.40, 0.20),
-    ("L02a",  p_L02a,   13.94, 14.94, 'slam_drop',     0.40, 0.18),
-    ("L02b",  p_L02b,   14.94, 15.84, 'depth_rush',    0.40, 0.18),
-    ("L02c1", p_L02c_1, 15.84, 16.60, 'wave_cascade',  0.34, 0.16),
-    ("L02c2", p_L02c_2, 16.60, 17.28, 'ribbon_arc',    0.36, 0.18),
-    ("L03a1", p_L03a_1, 17.70, 18.48, 'monolith_rise', 0.40, 0.16),
-    ("L03a2", p_L03a_2, 18.48, 19.56, 'hinge_flip',    0.42, 0.18),
-    ("L03a3", p_L03a_3, 19.56, 20.36, 'monolith_rise', 0.36, 0.16),
-    ("L03b1", p_L03b_1, 20.36, 21.24, 'ribbon_arc',    0.38, 0.16),
-    ("L03b2", p_L03b_2, 21.24, 22.35, 'monolith_rise', 0.44, 0.22),
+    ("L01a",  p_L01a,   10.98, 12.10, 'hinge_flip',      0.42, 0.18),
+    ("L01b",  p_L01b,   12.10, 12.78, 'parallax_split',  0.34, 0.16),
+    ("L01c",  p_L01c,   12.78, 13.94, 'editorial_wipe',  0.40, 0.20),
+    ("L02a",  p_L02a,   13.94, 14.94, 'gravity_settle',  0.40, 0.18),
+    ("L02b",  p_L02b,   14.94, 15.84, 'depth_converge',  0.40, 0.18),
+    ("L02c1", p_L02c_1, 15.84, 16.60, 'spiral_unfurl',   0.34, 0.16),
+    ("L02c2", p_L02c_2, 16.60, 17.28, 'orbital_arc',     0.36, 0.18),
+    ("L03a1", p_L03a_1, 17.70, 18.48, 'horizon_ascend',  0.40, 0.16),
+    ("L03a2", p_L03a_2, 18.48, 19.56, 'fan_spread',      0.42, 0.18),
+    ("L03a3", p_L03a_3, 19.56, 20.36, 'ribbon_arc',      0.36, 0.16),
+    ("L03b1", p_L03b_1, 20.36, 21.24, 'kinetic_cascade', 0.38, 0.16),
+    ("L03b2", p_L03b_2, 21.24, 22.35, 'monolith_rise',   0.44, 0.22),
 ]
 
 # Precompute World Bounding-Box Centers for Cam_Focus_Anchor & Figure-8 Eye-Leading Butterflies!
@@ -898,7 +889,9 @@ for _sk, _pe, _, _, _, _, _ in ACT1_BEAT_SPECS:
     _act1_phrase_widths[_sk]  = _w_v
 
 _phone_center = get_object_world_bbox_center(apt_info["phone_root"])
-_mbp_center   = get_object_world_bbox_center(apt_info["macbook"]["laptop_root"])
+_desk_anchor_obj = apt_info["macbook"].get("laptop_root")
+_mbp_center   = get_object_world_bbox_center(_desk_anchor_obj) if _desk_anchor_obj else (apt_info["origin"] + apt_info["desk_local"])
+_room_wide_pt = apt_info["origin"] + Vector((0.35, 5.20, 1.15))
 _bfly_canyon_pt = Vector((0.0, 29.0, 0.35))
 
 # Figure-8 eye-leading butterfly paths bridging exit of phrase i -> entrance of phrase i+1!
@@ -942,16 +935,16 @@ setup_cinema_camera_fcurves(
     hold_windows=ACT1_HOLD_WINDOWS,
     noise_ranges=[(3.68, 10.95), (17.40, 22.15)],
     cut_times=[3.60, 17.28],
+    floor_z_min=-1.25,
 )
 
-# Attach Cam_Focus_Anchor Empty + DAMPED_TRACK (influence=0.75 on phone/desk/lyrics, 0.0 on YT UI & transition cuts!)
+# Attach Cam_Focus_Anchor Empty + DAMPED_TRACK (wide room sweep stays free/low-influence so camera sweeps whole room cleanly!)
 ACT1_ANCHOR_KEYS = [
     ( 0.00, _scr_world, 'smooth'),
     ( 3.60, _scr_world, 'cut'),
-    ( 3.64, _phone_center, 'smooth'),
-    ( 4.85, _phone_center, 'smooth'),
-    ( 6.45, _mbp_center, 'smooth'),
-    ( 7.20, _mbp_center, 'smooth'),
+    ( 3.64, _room_wide_pt, 'smooth'),
+    ( 5.20, _phone_center, 'smooth'),
+    ( 6.85, _mbp_center, 'smooth'),
     ( 9.50, _bfly_canyon_pt, 'smooth'),
     (11.45, _act1_phrase_centers["L01a"], 'smooth'),
     (12.50, _act1_phrase_centers["L01b"], 'smooth'),
@@ -970,7 +963,7 @@ ACT1_ANCHOR_KEYS = [
     (22.20, _act1_phrase_centers["L03b2"], 'smooth'),
 ]
 ACT1_ANCHOR_INF = [
-    ( 0.00, 0.00), ( 3.60, 0.00), ( 3.72, 0.75), ( 9.80, 0.75),
+    ( 0.00, 0.00), ( 3.60, 0.00), ( 3.72, 0.18), ( 9.80, 0.28),
     (10.95, 0.75), (17.18, 0.75), (17.26, 0.00), (17.65, 0.00),
     (17.85, 0.75), (21.95, 0.75), (22.20, 0.00),
 ]
@@ -995,7 +988,7 @@ def eval_dynamic_props(fr):
     in_cut_seam = (3.58 <= t <= 3.68) or (17.24 <= t <= 17.34)
     in_spinner_hold = (2.60 <= t <= 3.32)
     scene.render.use_motion_blur = ALLOW_MOTION_BLUR and (not in_cut_seam) and (not in_spinner_hold)
-    scene.render.motion_blur_shutter = 0.38
+    scene.render.motion_blur_shutter = SHUTTER_VAL
 
     # Dynamic Shallow DoF locked LIVE to active 3D text center with fstop >= 2.2 (100% tack-sharp "shika" & all lyrics!)
     cam_data.dof.use_dof = True
@@ -1057,11 +1050,11 @@ def eval_dynamic_props(fr):
     L_WORLD_MOON.data.energy = 2.4 * u_ms
     L_WORLD_MOON.data.color = (0.58, 0.64, 1.0)
 
-    # Sunset Rooftop Sun ramps in gently from 17.25s..17.75s so 17.38..17.62s silhouette glows warmly!
+    # Twilight Rose-Pink / Magenta Sun ramps in smoothly from 17.25s..17.75s (ZERO dull orange!)
     u_sun_in = smootherstep((t - 17.25) / 0.50) if t >= 17.25 else 0.0
     L_WORLD_DAWN_SUN.hide_render = (t < 17.25)
-    L_WORLD_DAWN_SUN.data.energy = lerp(0.55, 3.8, u_sun_in)
-    L_WORLD_DAWN_SUN.data.color = (1.0, 0.60, 0.42)
+    L_WORLD_DAWN_SUN.data.energy = lerp(0.65, 4.1, u_sun_in)
+    L_WORLD_DAWN_SUN.data.color = (1.00, 0.54, 0.68)
 
     u_bal = 1.0 - smootherstep((t - 12.75) / 0.50)
     L_TYPO_KEY.location = vlerp((-3.8, 3.2, -2.2), (-1.10, 0.95, -2.95), u_bal)
@@ -1070,12 +1063,12 @@ def eval_dynamic_props(fr):
     L_TYPO_KEY.data.size_y = lerp(0.90, 0.65, u_bal)
     L_TYPO_RIM.location = vlerp((4.6, 0.4, -4.4), (1.35, -0.35, -3.85), u_bal)
     if t >= 17.32:
-        L_TYPO_KEY.data.energy = 95.0;  L_TYPO_KEY.data.color = (1.0, 0.80, 0.68)
-        L_TYPO_RIM.data.energy = 55.0;  L_TYPO_RIM.data.color = (1.0, 0.48, 0.62)
+        L_TYPO_KEY.data.energy = 105.0; L_TYPO_KEY.data.color = (1.00, 0.78, 0.88)
+        L_TYPO_RIM.data.energy = 68.0;  L_TYPO_RIM.data.color = PALETTE_MV["coral_pink"][:3]
         L_TYPO_WARM.data.energy = 0.0
     else:
-        L_TYPO_KEY.data.energy = lerp(420.0, 145.0, u_bal) * u_tl; L_TYPO_KEY.data.color = (0.88, 0.92, 1.0)
-        L_TYPO_RIM.data.energy = lerp(75.0,   30.0, u_bal) * u_tl; L_TYPO_RIM.data.color = (0.68, 0.34, 1.0)
+        L_TYPO_KEY.data.energy = lerp(420.0, 165.0, u_bal) * u_tl; L_TYPO_KEY.data.color = (0.90, 0.96, 1.0)
+        L_TYPO_RIM.data.energy = lerp(90.0,   42.0, u_bal) * u_tl; L_TYPO_RIM.data.color = PALETTE_MV["coral_pink"][:3]
         L_TYPO_WARM.data.energy = 0.0
 
     # 100% PERMANENT PHYSICAL ENVIRONMENTS (sky_root enters early at 17.25s -> ZERO blank cream gap at 17.38..17.62s!)
@@ -1102,33 +1095,35 @@ def eval_dynamic_props(fr):
         bg_cam.inputs["Strength"].default_value = 0.85
     elif t < 17.25:
         mix_studio.inputs["Fac"].default_value = 0.0
-        bg_ref_n.inputs["Strength"].default_value = 1.15
+        bg_ref_n.inputs["Strength"].default_value = 1.25
         mix_ref.inputs["Fac"].default_value = 0.0
-        rmp_sky.color_ramp.elements[0].color = (0.042, 0.046, 0.255, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.022, 0.024, 0.145, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.007, 0.008, 0.052, 1.0)
-        cld_mix.inputs[7].default_value = (0.28, 0.16, 0.44, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.18 if (10.95 <= t <= 14.00) else 1.28
+        # Official Nina Ai Deep Midnight Indigo (#141638) night gradient with delicate coral-violet horizon glow
+        rmp_sky.color_ramp.elements[0].color = (0.068, 0.036, 0.195, 1.0)
+        rmp_sky.color_ramp.elements[1].color = (0.024, 0.028, 0.135, 1.0)
+        rmp_sky.color_ramp.elements[2].color = (0.008, 0.010, 0.052, 1.0)
+        cld_mix.inputs[7].default_value = (0.42, 0.22, 0.48, 1.0)
+        bg_cam.inputs["Strength"].default_value = 1.24 if (10.95 <= t <= 14.00) else 1.32
     elif t < 17.75:
-        # Smooth sunset silhouette fog/exposure ramp across 17.25s..17.75s (ZERO blank cream frame at 17.50s!)
+        # Smooth Rose-Pink / Magenta / Twilight Violet emergence (ZERO dull orange!)
         mix_studio.inputs["Fac"].default_value = 0.0
         u_sw = smootherstep((t - 17.25) / 0.50)
         mix_ref.inputs["Fac"].default_value = lerp(0.35, 1.0, u_sw)
-        rmp_sky.color_ramp.elements[0].color = (lerp(0.68, 1.00, u_sw), lerp(0.22, 0.36, u_sw), lerp(0.22, 0.24, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[1].color = (lerp(0.45, 1.00, u_sw), lerp(0.18, 0.44, u_sw), lerp(0.36, 0.54, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[2].color = (lerp(0.12, 0.28, u_sw), lerp(0.08, 0.22, u_sw), lerp(0.32, 0.56, u_sw), 1.0)
-        cld_mix.inputs[7].default_value = (1.0, 0.68, 0.54, 1.0)
-        bg_cam.inputs["Strength"].default_value = lerp(0.95, 1.62, u_sw)
+        rmp_sky.color_ramp.elements[0].color = (lerp(0.64, 0.94, u_sw), lerp(0.14, 0.22, u_sw), lerp(0.32, 0.42, u_sw), 1.0)
+        rmp_sky.color_ramp.elements[1].color = (lerp(0.42, 0.68, u_sw), lerp(0.10, 0.16, u_sw), lerp(0.44, 0.56, u_sw), 1.0)
+        rmp_sky.color_ramp.elements[2].color = (lerp(0.08, 0.16, u_sw), lerp(0.05, 0.09, u_sw), lerp(0.28, 0.44, u_sw), 1.0)
+        cld_mix.inputs[7].default_value = (1.00, 0.58, 0.78, 1.0)
+        bg_cam.inputs["Strength"].default_value = lerp(1.05, 1.66, u_sw)
     else:
+        # Locked Official Nina Ai Rose-Pink (#F06277) -> Magenta (#D84A84) -> Twilight Violet (#5E327C) Sunset!
         mix_studio.inputs["Fac"].default_value = 0.0
         mix_ref.inputs["Fac"].default_value = 1.0
-        rmp_sky.color_ramp.elements[0].color = (1.00, 0.36, 0.24, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (1.00, 0.44, 0.54, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.28, 0.22, 0.56, 1.0)
-        cld_mix.inputs[7].default_value = (1.00, 0.78, 0.62, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.62
+        rmp_sky.color_ramp.elements[0].color = (0.94, 0.22, 0.42, 1.0)
+        rmp_sky.color_ramp.elements[1].color = (0.68, 0.16, 0.56, 1.0)
+        rmp_sky.color_ramp.elements[2].color = (0.16, 0.09, 0.44, 1.0)
+        cld_mix.inputs[7].default_value = (1.00, 0.62, 0.80, 1.0)
+        bg_cam.inputs["Strength"].default_value = 1.66
 
-    # Camera Veil (subtle aperture breath at 3.55s & delicate warm sunset mist at 17.26s..17.64s — NEVER opaque cream!)
+    # Camera Veil (subtle aperture breath at 3.55s & delicate rose-magenta twilight mist at 17.26s..17.64s, NEVER opaque!)
     if 3.52 <= t <= 3.74:
         va = smootherstep((t - 3.52) / 0.08) * (1.0 - smootherstep((t - 3.60) / 0.14)) * 0.52
         v_rad_on.outputs[0].default_value = 0.0
@@ -1199,12 +1194,12 @@ def eval_dynamic_props(fr):
         spinner_root.scale = (sp_sc, sp_sc, sp_sc)
         spinner_root.rotation_euler = (0.0, -t * 3.0, 0.0)
 
-    # LIVE WIND-BLOWN SHEER CURTAINS + POWERLINE WIND SWAY (13.00s..17.25s) + DISTANT MV LED PLAYBACK
+    # LIVE WIND-BLOWN SHEER CURTAINS + POWERLINE WIND SWAY + ALL 6 GLOWING CITY FACADE VISUALIZATION SCREENS!
     if 3.62 <= t < 14.05:
         animate_wind_curtains(apt_info, t, wind_amp=0.22, wind_speed=2.4)
     if 3.62 <= t < 17.30:
-        set_clip_tex(bb_canyon_L, "city_1" if t < 14.40 else "city_2", max(0.0, t - 10.00))
-        set_clip_tex(bb_canyon_R, "city_3" if t < 15.40 else "city_4", max(0.0, t - 11.00))
+        for _bb_vis, _bclip_nm, _boff_s, _ in canyon_vis_screens:
+            set_clip_tex(_bb_vis, _bclip_nm, max(0.0, t - 3.60 + _boff_s))
         if 12.80 <= t <= 17.30:
             animate_powerlines_wind(city_root, t)
     if t >= 17.25:
@@ -1322,7 +1317,7 @@ elif MODE == "seq":
     print(f"V8_SEQ_DONE (rendered={rendered_n}, skipped={skipped_n}) in {(time.time()-t0)/60:.2f}m", flush=True)
 
 elif MODE == "probe":
-    print("=== ACT I REFACTOR MATHEMATICAL 3D ROOM, BILLBOARD & LYRIC PROBE ===", flush=True)
+    print("=== ACT I COLAB T4 60FPS MATHEMATICAL FRAMING, MESH, UV & ANTI-DITHER PROBE ===", flush=True)
     def _wverts(root_obj):
         pts = []
         def _rec(o):
@@ -1332,25 +1327,63 @@ elif MODE == "probe":
             for ch in o.children: _rec(ch)
         _rec(root_obj)
         return pts
-    probe_targets = [
-        ( 4.10, "03 Apt1K_Bed",  None,     apt_info["macbook"]["laptop_root"]),
-        ( 6.60, "04 Apt1K_Desk", None,     apt_info["macbook"]["laptop_root"]),
-        (11.30, "05 L01a",       p_L01a,   None),
-        (12.35, "06 L01b",       p_L01b,   None),
-        (13.45, "07 L01c",       p_L01c,   None),
-        (14.55, "08 L02a",       p_L02a,   bb_canyon_L["root"]),
-        (16.95, "09 L02c2",      p_L02c_2, None),
-        (18.22, "10 L03a1",      p_L03a_1, bb_roof_left["root"]),
-        (20.92, "11 L03b1",      p_L03b_1, bb_roof_right["root"]),
-        (21.75, "12 L03b2",      p_L03b_2, None),
+
+    # 1. Audit ZERO DITHERED translucent materials
+    dither_bad = [
+        m.name for m in bpy.data.materials
+        if getattr(m, "surface_render_method", "") == 'DITHERED'
+        and not m.name.startswith(("CharF_", "FrontMat_", "SideMetal_", "ID_"))
+        and m.use_nodes and any(
+            n.type == 'BSDF_TRANSPARENT' or (n.type == 'BSDF_PRINCIPLED' and n.inputs["Alpha"].default_value < 0.995)
+            for n in m.node_tree.nodes
+        )
     ]
-    all_ok = True
+    print(f"[DITHER_AUDIT] translucent DITHERED count={len(dither_bad)} ({dither_bad})", flush=True)
+
+    # 2. Audit 3D glyph mesh integrity (especially "Kimi ni" L01a!) -> zero cracked/zero-front glyphs!
+    mesh_ok = True
+    for _sk, _pe, _, _, _, _, _ in ACT1_BEAT_SPECS:
+        for _ce in _pe["chars"]:
+            _m = _ce["obj"].data
+            _n_front = sum(1 for p in _m.polygons if p.material_index == 0)
+            _n_side  = sum(1 for p in _m.polygons if p.material_index == 1)
+            if _n_front == 0 or _n_side == 0 or len(_m.vertices) < 12:
+                print(f"[GLYPH_AUDIT] WARN {_sk}/{_ce['obj'].name}: verts={len(_m.vertices)} front={_n_front} side={_n_side}", flush=True)
+                mesh_ok = False
+    print(f"[GLYPH_AUDIT] 12 Act I sculpted phrases mesh integrity: {'PASS' if mesh_ok else 'WARN'}", flush=True)
+
+    # 3. Audit 1:1 UV proportion on iMac opening display + all 6 glowing city facade screens + 2 rooftop screens!
+    uv_ok = True
+    _ok_imac, _, _ = verify_uv_aspect_1to1(YT_W, YT_H, yt_img_path, label="iMac_Display")
+    uv_ok = uv_ok and _ok_imac
+    for _idx_v, (_bb_v, _, _, _bimg_v) in enumerate(canyon_vis_screens):
+        _ok_v, _, _ = verify_uv_aspect_1to1(5.60, 3.15, _bimg_v, label=f"CityVis_{_idx_v}")
+        uv_ok = uv_ok and _ok_v
+    _ok_rl, _, _ = verify_uv_aspect_1to1(6.40, 3.60, os.path.join(MV_CLIPS_DIR, "roof_2", "f_0001.jpg"), label="RoofBB_L")
+    _ok_rr, _, _ = verify_uv_aspect_1to1(6.40, 3.60, os.path.join(MV_CLIPS_DIR, "roof_4", "f_0001.jpg"), label="RoofBB_R")
+    uv_ok = uv_ok and _ok_rl and _ok_rr
+    print(f"[UV_AUDIT] All Act I screens 1:1 UV aspect: {'PASS' if uv_ok else 'WARN'}", flush=True)
+
+    probe_targets = [
+        ( 0.45, "01 iMacOpen",  None,     monitor_root),
+        ( 4.10, "03 WideRoomA", None,     apt_info["phone_root"]),
+        ( 6.85, "04 WideRoomB", None,     apt_info["macbook"]["laptop_root"]),
+        (11.45, "05 L01a",      p_L01a,   None),
+        (12.50, "06 L01b",      p_L01b,   None),
+        (13.45, "07 L01c",      p_L01c,   None),
+        (14.55, "08 L02a",      p_L02a,   bb_canyon_L["root"]),
+        (16.95, "09 L02c2",     p_L02c_2, None),
+        (18.22, "10 L03a1",     p_L03a_1, bb_roof_left["root"]),
+        (20.92, "11 L03b1",     p_L03b_1, bb_roof_right["root"]),
+        (21.75, "12 L03b2",     p_L03b_2, None),
+    ]
+    all_ok = (len(dither_bad) == 0) and mesh_ok and uv_ok
     for ts_s, lbl, p_ent, extra_obj in probe_targets:
         fr = int(round(ts_s * FPS))
         eval_dynamic_props(fr)
         bpy.context.view_layer.update()
         cp = cam_obj.location
-        msg = f"[{lbl:12s} t={ts_s:5.2f}s f/{cam_data.dof.aperture_fstop:.1f} fd={cam_data.dof.focus_distance:4.1f}m cam=({cp.x:.2f},{cp.y:.2f},{cp.z:.2f})]"
+        msg = f"[{lbl:12s} t={ts_s:5.2f}s lens={cam_data.lens:4.1f}mm f/{cam_data.dof.aperture_fstop:.1f} cam=({cp.x:.2f},{cp.y:.2f},{cp.z:.2f})]"
         if p_ent is not None:
             rpts = []
             for ce in p_ent["chars"]: rpts.extend(_wverts(ce["obj"]))

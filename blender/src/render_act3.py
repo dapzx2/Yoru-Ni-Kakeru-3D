@@ -4,12 +4,13 @@ import math
 import os
 import sys
 import time
+from pathlib import Path
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from world import (
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
@@ -31,9 +32,10 @@ from act3_world import (
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = "stills"   # stills | seq | probe | qa
-ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT default for Iris Xe) | cycles (RAM-safe CPU)
+ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT) | cycles
 PRESET = "final"  # draft | preview | final
-FPS = 24
+QUALITY = "colab_final"  # colab_preview | colab_final | draft | preview | final
+FPS = None
 RES_OVERRIDE = None
 SAMPLES_OVERRIDE = None
 SEQ_FPS = None
@@ -48,7 +50,11 @@ QA_OUT   = ""
 for i, a in enumerate(argv):
     if a == "--mode" and i + 1 < len(argv): MODE = argv[i + 1]
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
-    elif a == "--preset" and i + 1 < len(argv): PRESET = argv[i + 1]
+    elif a == "--preset" and i + 1 < len(argv):
+        PRESET = argv[i + 1]
+        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
+            QUALITY = PRESET
+    elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
     elif a == "--seq-fps" and i + 1 < len(argv): SEQ_FPS = int(argv[i + 1])
     elif a == "--res" and i + 1 < len(argv):
@@ -64,25 +70,27 @@ for i, a in enumerate(argv):
         QA_TIMES = [float(x.strip()) for x in argv[i + 1].split(",") if x.strip()]
     elif a == "--qa-out" and i + 1 < len(argv):
         QA_OUT = argv[i + 1]
+if FPS is None:
+    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
 if SEQ_FPS is None:
-    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None) else 8
+    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None or QUALITY in ("colab_preview", "colab_final")) else 8
 
-BLENDER_DIR  = os.path.dirname(SCRIPT_DIR)
-PROJ         = os.path.dirname(BLENDER_DIR)
-ASSETS_D     = os.path.join(BLENDER_DIR, "assets")
-TEX_DIR      = os.path.join(ASSETS_D, "textures")
-SUB_DIR      = os.path.join(TEX_DIR, "subtitles_2d")
-CC0_DIR      = os.path.join(ASSETS_D, "cc0")
-FONT_DIR     = os.path.join(ASSETS_D, "fonts")
-MV_CLIPS_DIR = os.path.join(TEX_DIR, "mv_clips")
-AM_SING_DIR  = os.path.join(TEX_DIR, "am_sing_frames")
-AM_LYR_DIR   = os.path.join(TEX_DIR, "am_sing_lyrics")
-WAV_PATH     = os.path.join(PROJ, "audio", "audio_v3.wav")
-RENDERS_DIR  = os.path.join(PROJ, "renders")
-HERO_DIR     = os.path.join(RENDERS_DIR, "act3", "hero")
-SEQ_DIR      = os.path.join(RENDERS_DIR, "act3", "sequence")
-COMBINED_DIR = os.path.join(RENDERS_DIR, "combined")
-FINAL_DIR    = os.path.join(RENDERS_DIR, "final")
+BLENDER_DIR  = SCRIPT_DIR.parent
+PROJ         = BLENDER_DIR.parent
+ASSETS_D     = str(BLENDER_DIR / "assets")
+TEX_DIR      = str(BLENDER_DIR / "assets" / "textures")
+SUB_DIR      = str(BLENDER_DIR / "assets" / "textures" / "subtitles_2d")
+CC0_DIR      = str(BLENDER_DIR / "assets" / "cc0")
+FONT_DIR     = str(BLENDER_DIR / "assets" / "fonts")
+MV_CLIPS_DIR = str(BLENDER_DIR / "assets" / "textures" / "mv_clips")
+AM_SING_DIR  = str(BLENDER_DIR / "assets" / "textures" / "am_sing_frames")
+AM_LYR_DIR   = str(BLENDER_DIR / "assets" / "textures" / "am_sing_lyrics")
+WAV_PATH     = str(PROJ / "audio" / "audio_v3.wav")
+RENDERS_DIR  = str(PROJ / "renders")
+HERO_DIR     = str(PROJ / "renders" / "act3" / "hero")
+SEQ_DIR      = str(PROJ / "renders" / "act3" / "sequence")
+COMBINED_DIR = str(PROJ / "renders" / "combined")
+FINAL_DIR    = str(PROJ / "renders" / "final")
 for _d in (HERO_DIR, SEQ_DIR, COMBINED_DIR, FINAL_DIR):
     os.makedirs(_d, exist_ok=True)
 
@@ -115,7 +123,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
 RCFG = configure_render_engine(
-    scene, engine=ENGINE, preset=PRESET,
+    scene, engine=ENGINE, preset=PRESET, quality=QUALITY,
     res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE, fps=FPS
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
@@ -471,7 +479,7 @@ CAM_POS_KEYS = [
     (46.28, _t3(_dz_mid),   'smooth'),                                              # Vertigo mid:   lens=50.0mm, background compresses behind Girl!
     (47.00, _t3(_dz_end),   'smooth'),                                              # Vertigo end:   lens=65.0mm, dramatic telephoto compression!
     (47.38, (-0.90, 100.80,  1.65), 'cut'),
-    # 3. Zone 7B: Iconic 3D Freefall Together — Organic Swaying Parallax Orbit around Living 2.5D Couple (anti-dizzy, zero foot crop!)
+    # 3. Zone 7B: Iconic 3D Freefall Together - Organic Swaying Parallax Orbit around Living 2.5D Couple (anti-dizzy, zero foot crop!)
     (47.44, (-1.65, 211.35,  0.36), 'smooth'),
     (48.35, (-1.15, 211.50,  0.14), 'smooth'),
     (49.45, ( 0.05, 211.75, -0.14), 'smooth'),
@@ -491,7 +499,7 @@ CAM_POS_KEYS = [
     (59.65, ( 0.48, 363.95,  1.46), 'smooth'),
     (59.95, ( 0.28, 364.45,  1.48), 'smooth'),
     (61.18, ( 0.05, 365.40,  1.54), 'cut'),
-    # 6. Zone 8B: Midnight Blue + Neon Magenta Cloud Sanctuary — TRUE 3D Glass Monolith (+10 deg yaw + gentle lateral camera parallax!)
+    # 6. Zone 8B: Midnight Blue + Neon Magenta Cloud Sanctuary - TRUE 3D Glass Monolith (+10 deg yaw + gentle lateral camera parallax!)
     (61.20, (-2.10, 440.15,  2.76), 'smooth'),
     (62.45, (-1.52, 440.25,  2.86), 'smooth'), # HERO 38: Natural 3D perspective angle revealing slim chamfered glass thickness + crisp PIL lyrics!
     (63.48, (-0.82, 440.75,  2.88), 'smooth'),
@@ -985,7 +993,7 @@ def eval_dynamic_props(fr):
         vcol = (0.86, 0.36, 0.44, 1.0)
         vstr = 0.82
     elif 61.08 <= t <= 61.32:
-        # Deep controlled indigo seam — strictly low luminance so ZERO white frame/glare EVER occurs at 61.20s!
+        # Deep controlled indigo seam - strictly low luminance so ZERO white frame/glare EVER occurs at 61.20s!
         va = smootherstep((t - 61.08) / 0.10) * (1.0 - smootherstep((t - 61.19) / 0.13)) * 0.34
         vcol = (0.010, 0.015, 0.062, 1.0)
         vstr = 0.42

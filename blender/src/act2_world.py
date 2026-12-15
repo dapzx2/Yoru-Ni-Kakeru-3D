@@ -1205,7 +1205,7 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
         for idx, d0 in enumerate(drop_dirs):
             nx, ny, nz = d0.x, d0.y, d0.z
             ang = math.atan2(ny, nx)
-            # Organic fluid wobble harmonics (smooth liquid surface tension — zero sharp points!)
+            # Organic fluid wobble harmonics (smooth liquid surface tension - zero sharp points!)
             y20 = 0.055 * (3.0 * nz * nz - 1.0) * math.sin(wob_t)
             y32 = 0.032 * (1.0 - nz * nz) * nz * math.cos(2.0 * ang + wob_t * 0.78)
             y33 = 0.024 * ((1.0 - nz * nz) ** 1.5) * math.sin(3.0 * ang - wob_t * 0.64)

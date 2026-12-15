@@ -2,7 +2,7 @@
 Apple Music Sing Dual-Layer High-Resolution Generator (Act III Frames 34 & 38):
 - Layer 1 (`am_sing_frames/am_XXXX.jpg`, 2560x1440):
     * Left player column (0..51.5%): 100% authentic Apple Music Windows UI (4K official cover art,
-      '夜に駆ける', 'YOASOBI — 夜に駆ける - Single', Lossless badge, scrub bar, 6 transport icons).
+      '夜に駆ける', 'YOASOBI - 夜に駆ける - Single', Lossless badge, scrub bar, 6 transport icons).
     * Right lyric backdrop (51.5%..100%): Clean swirling mesh gradient smoothly painted over the old
       low-res H.264 baked lyrics so ZERO blurry/ghosted legacy text remains behind the crisp layer!
 - Layer 2 (`am_sing_lyrics/lyr_XXXX.png`, 1280x1280 RGBA transparent overlay):
@@ -19,30 +19,30 @@ import shutil
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import imageio_ffmpeg
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-BLENDER_DIR = os.path.dirname(SCRIPT_DIR)
-PROJ_DIR = os.path.dirname(BLENDER_DIR)
-REF_VIDEO = os.path.join(PROJ_DIR, "Reference", "Lirik-Apple-Music.mp4")
-LYRICS_JSON = os.path.join(PROJ_DIR, "data", "lyrics.json")
-FONT_DIR = os.path.join(BLENDER_DIR, "assets", "fonts")
-FONT_JP_PATH = os.path.join(FONT_DIR, "ShipporiMincho-ExtraBold.ttf")
-FONT_ROM_PATH = os.path.join(FONT_DIR, "PlusJakartaSans-ExtraBold.ttf")
-COVER_PATH = os.path.join(
-    os.path.dirname(PROJ_DIR),
-    "01-Yoru-ni-Kakeru", "celesta", "assets", "cover", "yoru-ni-kakeru-official.jpg",
+SCRIPT_DIR = Path(__file__).resolve().parent
+BLENDER_DIR = SCRIPT_DIR.parent
+PROJ_DIR = BLENDER_DIR.parent
+REF_VIDEO = str(PROJ_DIR / "Reference" / "Lirik-Apple-Music.mp4")
+LYRICS_JSON = str(PROJ_DIR / "data" / "lyrics.json")
+FONT_DIR = str(BLENDER_DIR / "assets" / "fonts")
+FONT_JP_PATH = str(BLENDER_DIR / "assets" / "fonts" / "ShipporiMincho-ExtraBold.ttf")
+FONT_ROM_PATH = str(BLENDER_DIR / "assets" / "fonts" / "PlusJakartaSans-ExtraBold.ttf")
+COVER_PATH = str(
+    PROJ_DIR.parent / "01-Yoru-ni-Kakeru" / "celesta" / "assets" / "cover" / "yoru-ni-kakeru-official.jpg"
 )
-OUT_DIR = os.path.join(BLENDER_DIR, "assets", "textures", "am_sing_frames")
-LYR_OUT_DIR = os.path.join(BLENDER_DIR, "assets", "textures", "am_sing_lyrics")
+OUT_DIR = str(BLENDER_DIR / "assets" / "textures" / "am_sing_frames")
+LYR_OUT_DIR = str(BLENDER_DIR / "assets" / "textures" / "am_sing_lyrics")
 
 REF_OFFSET_SEC = 2.7580  # v3_t = ref_t + 2.7580 => ref_t = v3_t - 2.7580
 
 KEY_RANGES = [
-    (1260, 1380),  # 52.50s..57.50s (Zone 8A Bedroom AM Wall — Frame 34 @ 54.85s, k=1316)
-    (1464, 1548),  # 61.00s..64.50s (Zone 8B Sanctuary 3D Monolith — Frame 38 @ 62.45s, k=1499)
+    (1260, 1380),  # 52.50s..57.50s (Zone 8A Bedroom AM Wall - Frame 34 @ 54.85s, k=1316)
+    (1464, 1548),  # 61.00s..64.50s (Zone 8B Sanctuary 3D Monolith - Frame 38 @ 62.45s, k=1499)
 ]
 
 # Authentic chronological lyrics blocks matching Apple Music Sing + data/lyrics.json word timings
@@ -224,7 +224,7 @@ class AppleMusicSingRemaster:
 
             is_act = (i == act_idx)
             if not is_act:
-                # Crisp, un-blurred, legible inactive lines — strictly cull any row that would clip at top/bottom edge!
+                # Crisp, un-blurred, legible inactive lines - strictly cull any row that would clip at top/bottom edge!
                 dist_blk = abs(i - act_idx)
                 a_jp = 152 if dist_blk == 1 else 108
                 a_rm = 136 if dist_blk == 1 else 96

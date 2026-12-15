@@ -5,12 +5,13 @@ import os
 import shutil
 import sys
 import time
+from pathlib import Path
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
 from world import (
     clamp01, lerp, vlerp, smootherstep,
@@ -34,9 +35,10 @@ from act4_world import (
 # ---------------------------------------------------------------------------
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 MODE = "hero"     # probe | hero | stills | seq | qa
-ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT default for Iris Xe) | cycles (RAM-safe CPU)
+ENGINE = "eevee"  # eevee (BLENDER_EEVEE_NEXT) | cycles
 PRESET = "final"  # draft | preview | final
-FPS = 24
+QUALITY = "colab_final"  # colab_preview | colab_final | draft | preview | final
+FPS = None
 RES_OVERRIDE = None
 SAMPLES_OVERRIDE = None
 SEQ_FPS = None
@@ -51,7 +53,11 @@ QA_OUT   = ""
 for i, a in enumerate(argv):
     if a == "--mode" and i + 1 < len(argv): MODE = argv[i + 1]
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
-    elif a == "--preset" and i + 1 < len(argv): PRESET = argv[i + 1]
+    elif a == "--preset" and i + 1 < len(argv):
+        PRESET = argv[i + 1]
+        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
+            QUALITY = PRESET
+    elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
     elif a == "--seq-fps" and i + 1 < len(argv): SEQ_FPS = int(argv[i + 1])
     elif a == "--res" and i + 1 < len(argv):
@@ -68,26 +74,28 @@ for i, a in enumerate(argv):
     elif a == "--qa-out" and i + 1 < len(argv):
         QA_OUT = argv[i + 1]
 
+if FPS is None:
+    FPS = 60 if QUALITY in ("colab_preview", "colab_final") else 24
 if SEQ_FPS is None:
-    SEQ_FPS = FPS if (FRAME_START is not None or FRAME_END is not None) else 24
+    SEQ_FPS = FPS
 
-BLENDER_DIR  = os.path.dirname(SCRIPT_DIR)
-PROJ         = os.path.dirname(BLENDER_DIR)
-ASSETS_D     = os.path.join(BLENDER_DIR, "assets")
-TEX_DIR      = os.path.join(ASSETS_D, "textures")
-SUB_DIR      = os.path.join(TEX_DIR, "subtitles_2d")
-CC0_DIR      = os.path.join(ASSETS_D, "cc0")
-HDRI_PATH    = os.path.join(CC0_DIR, "hdris", "modern_buildings_night_2k.exr")
-FONT_DIR     = os.path.join(ASSETS_D, "fonts")
-MV_CLIPS_DIR = os.path.join(TEX_DIR, "mv_clips")
-WAV_PATH     = os.path.join(PROJ, "audio", "audio_v3.wav")
-RENDERS_DIR  = os.path.join(PROJ, "renders")
-HERO_DIR     = os.path.join(RENDERS_DIR, "act4", "hero")
-SEQ_DIR      = os.path.join(RENDERS_DIR, "act4", "sequence")
-COMBINED_DIR = os.path.join(RENDERS_DIR, "combined")
-FULL_HERO_D  = os.path.join(COMBINED_DIR, "full_hero")
-CS_DIR       = os.path.join(COMBINED_DIR, "contact_sheets")
-FINAL_DIR    = os.path.join(RENDERS_DIR, "final")
+BLENDER_DIR  = SCRIPT_DIR.parent
+PROJ         = BLENDER_DIR.parent
+ASSETS_D     = str(BLENDER_DIR / "assets")
+TEX_DIR      = str(BLENDER_DIR / "assets" / "textures")
+SUB_DIR      = str(BLENDER_DIR / "assets" / "textures" / "subtitles_2d")
+CC0_DIR      = str(BLENDER_DIR / "assets" / "cc0")
+HDRI_PATH    = str(BLENDER_DIR / "assets" / "cc0" / "hdris" / "modern_buildings_night_2k.exr")
+FONT_DIR     = str(BLENDER_DIR / "assets" / "fonts")
+MV_CLIPS_DIR = str(BLENDER_DIR / "assets" / "textures" / "mv_clips")
+WAV_PATH     = str(PROJ / "audio" / "audio_v3.wav")
+RENDERS_DIR  = str(PROJ / "renders")
+HERO_DIR     = str(PROJ / "renders" / "act4" / "hero")
+SEQ_DIR      = str(PROJ / "renders" / "act4" / "sequence")
+COMBINED_DIR = str(PROJ / "renders" / "combined")
+FULL_HERO_D  = str(PROJ / "renders" / "combined" / "full_hero")
+CS_DIR       = str(PROJ / "renders" / "combined" / "contact_sheets")
+FINAL_DIR    = str(PROJ / "renders" / "final")
 for _d in (HERO_DIR, SEQ_DIR, COMBINED_DIR, FULL_HERO_D, CS_DIR, FINAL_DIR):
     os.makedirs(_d, exist_ok=True)
 
@@ -109,7 +117,7 @@ bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
 RCFG = configure_render_engine(
-    scene, engine=ENGINE, preset=PRESET,
+    scene, engine=ENGINE, preset=PRESET, quality=QUALITY,
     res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE, fps=FPS
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
@@ -610,7 +618,7 @@ p_L18b = build_multiline_phrase("L18b", [
     },
 ], line_gap=0.0)
 
-# END_TITLE (84.80..87.15s): Minimalist Cinema End-Title Card ("YOASOBI" / "夜に駆ける — Yoru ni Kakeru")
+# END_TITLE (84.80..87.15s): Minimalist Cinema End-Title Card ("YOASOBI" / "夜に駆ける - Yoru ni Kakeru")
 p_END = build_multiline_phrase("END_TITLE", [
     {
         "words": [{"text": "YOASOBI", "start": 84.85, "end": 85.40}],
@@ -620,7 +628,7 @@ p_END = build_multiline_phrase("END_TITLE", [
         "front_emit_hi": 1.32, "front_emit_lo": 1.12, "tracking": 1.48,
     },
     {
-        "words": [{"text": "夜に駆ける — Yoru ni Kakeru", "start": 85.15, "end": 86.20}],
+        "words": [{"text": "夜に駆ける - Yoru ni Kakeru", "start": 85.15, "end": 86.20}],
         "font": FONT_SERIF, "size": 0.48, "extrude": 0.056,
         "front_lit": (1.00, 0.99, 0.98, 1.0), "front_dim": (0.92, 0.91, 0.94, 1.0),
         "side_col": (0.16, 0.14, 0.28, 1.0), "side_emit_rgb": (0.42, 0.36, 0.72), "side_emit_str": 0.14,

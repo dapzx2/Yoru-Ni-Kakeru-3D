@@ -159,7 +159,7 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
 
     blink_v = nt.nodes.new("ShaderNodeValue"); blink_v.outputs[0].default_value = 0.0
     if vg_mode == 'fall_couple':
-        # Upside-down couple plate: eyes are closed/tiny profile — NEVER paint standing eye_uv=(0.50, 0.78) blink oval onto girl's mint skirt between ankles!
+        # Upside-down couple plate: eyes are closed/tiny profile - NEVER paint standing eye_uv=(0.50, 0.78) blink oval onto girl's mint skirt between ankles!
         final_col_sock = tex.outputs["Color"]
     else:
         blink_m = nt.nodes.new("ShaderNodeMath"); blink_m.operation = 'MULTIPLY'; blink_m.use_clamp = True
@@ -695,7 +695,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     - Part 7A (at (0, 100, 0)): Blazing Coral-Salmon Sunset Rooftop + -26 deg 3D Diagonal Diamond Chainlink Fence
       + TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (Girl standing OUTSIDE fence on parapet ledge, Boy reaching INSIDE fence!)
       ZERO mannequin dolls, ZERO UFO clouds, ZERO stray bottom-right blue spheres!
-    - Part 7B (at (0, 220, 0)): Iconic 3D Freefall Together — Razor-clean 9.9/10 Official MV Embracing Couple ('mv_fall_couple_hd.png')
+    - Part 7B (at (0, 220, 0)): Iconic 3D Freefall Together - Razor-clean 9.9/10 Official MV Embracing Couple ('mv_fall_couple_hd.png')
       floating weightlessly inside 22 silky wide translucent satin 3D wind-ribbon banners (Mint-Aqua, Coral-Sakura, Slate-Teal, Hot-Crimson)
       strictly orbiting OUTSIDE a 3.8m clear safety cylinder (ZERO ribbon slicing across couple's legs!).
     """
@@ -829,7 +829,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     mat_rib_fg_c  = _make_silky_wind_ribbon_mat("FallSilkFGCoral", (1.00, 0.50, 0.68), emit_str=0.98, max_alpha=0.36)
 
     fg_specs = [
-        # (bx, by, w_rib, amp, freq, spd) — geometrically guaranteed |X_proj| > 2.65m clear of couple & faces at all X_cam!
+        # (bx, by, w_rib, amp, freq, spd) - geometrically guaranteed |X_proj| > 2.65m clear of couple & faces at all X_cam!
         (-2.98, -1.65, 0.19, 0.25, 0.36, 19.0),
         ( 3.02, -1.65, 0.19, 0.25, 0.38, 20.5),
         (-3.42, -2.25, 0.23, 0.28, 0.34, 22.0),
@@ -1280,7 +1280,7 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     # Soft Layered BLENDED 3D Midnight-Blue & Neon-Magenta Clouds!
     sanc_clouds = _build_soft_night_clouds(col, sanc_root, rng)
 
-    # TRUE 3D CHAMFERED SMOKED-GLASS MONOLITH (Frame 38 — 62.45s):
+    # TRUE 3D CHAMFERED SMOKED-GLASS MONOLITH (Frame 38 - 62.45s):
     # - Real 0.088m 3D chamfered glass slab + slim 0.024m machined brushed metallic-glass perimeter edge (ZERO thick blurry white 2D halo!)
     # - Natural +10.0 deg 3D yaw perspective angle + atmospheric rose-magenta & cool-indigo glow spill onto nearby Sanctuary clouds & floor!
     # - Separated Layer 1 (clean dark smoked backdrop + left UI) + Opaque 4K Cover Art + Layer 2 (1280x1280 crisp PIL lyrics overlay)!

@@ -1,10 +1,252 @@
 import bpy
 import bmesh
 import glob
+import json
 import math
 import os
 import random
+from pathlib import Path
 from mathutils import Vector, Matrix
+
+# ---------------------------------------------------------------------------
+# OFFICIAL MV "YORU NI KAKERU" (NINA AI) PALETTE & CROSS-OS HELPERS
+# ---------------------------------------------------------------------------
+def hex_to_linear_rgba(hex_str, alpha=1.0):
+    h = hex_str.lstrip("#")
+    r = int(h[0:2], 16) / 255.0
+    g = int(h[2:4], 16) / 255.0
+    b = int(h[4:6], 16) / 255.0
+    def _s2l(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return (_s2l(r), _s2l(g), _s2l(b), float(alpha))
+
+
+PALETTE_MV = {
+    "coral_pink":       hex_to_linear_rgba("#F06277"),
+    "cyan_mint":        hex_to_linear_rgba("#5EC2C6"),
+    "midnight_indigo":  hex_to_linear_rgba("#141638"),
+    "twilight_rose":    hex_to_linear_rgba("#D84A84"),
+    "twilight_violet":  hex_to_linear_rgba("#5E327C"),
+    "twilight_plum":    hex_to_linear_rgba("#2B1A52"),
+    "blush_highlight":  hex_to_linear_rgba("#FF8EA3"),
+    "cream_ivory":      hex_to_linear_rgba("#FAF4F7"),
+    "obsidian_ink":     hex_to_linear_rgba("#0E1026"),
+}
+
+
+def load_lyrics_words(lyrics_json_path, line_id, word_indices=None):
+    """Loads exact word timestamps from data/lyrics.json for Spotify-style per-word/per-letter light sweep."""
+    p = Path(lyrics_json_path)
+    with p.open("r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    for line in data.get("lines", []):
+        if line.get("id") == line_id:
+            words = line.get("words", [])
+            if word_indices is None:
+                return [{"text": w["text"], "start": float(w["start"]), "end": float(w["end"])} for w in words]
+            return [
+                {"text": words[i]["text"], "start": float(words[i]["start"]), "end": float(words[i]["end"])}
+                for i in word_indices if 0 <= i < len(words)
+            ]
+    raise KeyError(f"Line id '{line_id}' not found in {lyrics_json_path}")
+
+
+def get_image_aspect_ratio(image_path, fallback=16.0 / 9.0):
+    """Returns exact native width/height aspect ratio of an image for 1:1 zero-stretch UV quads."""
+    p = Path(image_path) if image_path else None
+    if not p or not p.is_file():
+        return float(fallback)
+    try:
+        img = bpy.data.images.load(str(p), check_existing=True)
+        w, h = img.size[0], img.size[1]
+        if w > 0 and h > 0:
+            return float(w) / float(h)
+    except Exception:
+        pass
+    return float(fallback)
+
+
+def verify_uv_aspect_1to1(mesh_w, mesh_h, image_path, label="Screen", tol=0.05):
+    """Audits 1:1 UV proportion between 3D screen quad and source image aspect ratio."""
+    src_ar = get_image_aspect_ratio(image_path, fallback=mesh_w / max(1e-5, mesh_h))
+    dst_ar = float(mesh_w) / max(1e-5, float(mesh_h))
+    ratio_err = abs(dst_ar - src_ar) / max(1e-5, src_ar)
+    ok = (ratio_err <= tol)
+    if not ok:
+        print(f"[UV_AUDIT] WARN {label}: mesh_ar={dst_ar:.4f} vs img_ar={src_ar:.4f} (err={ratio_err*100:.1f}%)", flush=True)
+    return ok, dst_ar, src_ar
+
+
+def add_contact_shadow_disc(name, col, location, sx, sy, strength=0.68, parent=None, z_offset=0.003):
+    """Creates a clean BLENDED radial contact-occlusion grounding pad beneath tabletop/floor props."""
+    mat_name = f"ContactAO_{int(round(strength * 100))}"
+    mat = bpy.data.materials.get(mat_name)
+    if mat is None:
+        mat = bpy.data.materials.new(mat_name)
+        mat.use_nodes = True
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = 'BLENDED'
+        nt = mat.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+        em = nt.nodes.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = (0.003, 0.003, 0.008, 1.0)
+        em.inputs["Strength"].default_value = 0.0
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        mp = nt.nodes.new("ShaderNodeMapping")
+        mp.inputs["Location"].default_value = (-1.0, -1.0, 0.0)
+        mp.inputs["Scale"].default_value = (2.0, 2.0, 1.0)
+        gr = nt.nodes.new("ShaderNodeTexGradient")
+        gr.gradient_type = 'QUADRATIC_SPHERE'
+        pw = nt.nodes.new("ShaderNodeMath")
+        pw.operation = 'POWER'
+        pw.inputs[1].default_value = 1.35
+        ml = nt.nodes.new("ShaderNodeMath")
+        ml.operation = 'MULTIPLY'
+        ml.inputs[1].default_value = float(strength)
+        mx = nt.nodes.new("ShaderNodeMixShader")
+        lp = nt.nodes.new("ShaderNodeLightPath")
+        sh_mx = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+        nt.links.new(mp.outputs["Vector"], gr.inputs["Vector"])
+        nt.links.new(gr.outputs["Fac"], pw.inputs[0])
+        nt.links.new(pw.outputs["Value"], ml.inputs[0])
+        nt.links.new(ml.outputs["Value"], mx.inputs["Fac"])
+        nt.links.new(tr.outputs["BSDF"], mx.inputs[1])
+        nt.links.new(em.outputs["Emission"], mx.inputs[2])
+        nt.links.new(lp.outputs["Is Shadow Ray"], sh_mx.inputs["Fac"])
+        nt.links.new(mx.outputs["Shader"], sh_mx.inputs[1])
+        nt.links.new(tr.outputs["BSDF"], sh_mx.inputs[2])
+        nt.links.new(sh_mx.outputs["Shader"], out.inputs["Surface"])
+
+    bm = bmesh.new()
+    uv_l = bm.loops.layers.uv.new("UVMap")
+    vs = [
+        bm.verts.new((-sx * 0.5, -sy * 0.5, 0.0)),
+        bm.verts.new(( sx * 0.5, -sy * 0.5, 0.0)),
+        bm.verts.new(( sx * 0.5,  sy * 0.5, 0.0)),
+        bm.verts.new((-sx * 0.5,  sy * 0.5, 0.0)),
+    ]
+    fc = bm.faces.new(vs)
+    for loop_p, uvc in zip(fc.loops, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))):
+        loop_p[uv_l].uv = uvc
+    m = bpy.data.meshes.new(f"{name}M")
+    bm.to_mesh(m)
+    bm.free()
+    o = bpy.data.objects.new(name, m)
+    o.location = (location[0], location[1], location[2] + z_offset)
+    o.data.materials.append(mat)
+    o.visible_shadow = False
+    o.visible_glossy = False
+    link_obj(o, col)
+    if parent is not None:
+        o.parent = parent
+    return o
+
+
+def build_volumetric_fog_box(name, col, location, size, color=(0.05, 0.07, 0.22, 1.0),
+                             density=0.0065, anisotropy=0.62,
+                             emission_col=None, emission_str=0.0, parent=None):
+    """
+    Bounded Principled Volume fog domain for EEVEE Next T4 volumetric atmosphere & god rays.
+    Never blocks sky or washes out distant blacks because density stays strictly bounded inside the box.
+    """
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= size[0]
+        v.co.y *= size[1]
+        v.co.z *= size[2]
+    m = bpy.data.meshes.new(f"{name}M")
+    bm.to_mesh(m)
+    bm.free()
+    o = bpy.data.objects.new(name, m)
+    o.location = location
+    o.visible_shadow = False
+
+    mat = bpy.data.materials.new(f"{name}Mat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    vol = nt.nodes.new("ShaderNodeVolumePrincipled")
+    vol.inputs["Color"].default_value = color
+    vol.inputs["Density"].default_value = float(density)
+    vol.inputs["Anisotropy"].default_value = float(anisotropy)
+    if emission_col is not None and emission_str > 0.0:
+        vol.inputs["Emission Color"].default_value = emission_col
+        vol.inputs["Emission Strength"].default_value = float(emission_str)
+    nt.links.new(vol.outputs["Volume"], out.inputs["Volume"])
+    o.data.materials.append(mat)
+    link_obj(o, col)
+    if parent is not None:
+        o.parent = parent
+    return o, vol
+
+
+def optimize_cc0_materials(root_obj, ao_strength=0.38, spec_level=0.52):
+    """
+    Upgrades imported Poly Haven CC0 glTF PBR materials for Hollywood cinema realism under EEVEE Next RT:
+    - Guarantees Non-Color colorspace on normal/roughness/ARM maps (eliminates waxy specular artifacts).
+    - Injects subtle ShaderNodeAmbientOcclusion crevice darkening into Base Color for physical contact depth.
+    - Prevents flat 0.0/1.0 roughness plastic look while preserving metallic/glass fidelity.
+    """
+    if root_obj is None:
+        return
+    visited_mats = set()
+    objs = [root_obj] + list(root_obj.children_recursive)
+    for o in objs:
+        if o.type != 'MESH' or not o.data:
+            continue
+        for mat in o.data.materials:
+            if mat is None or not mat.use_nodes or mat.name in visited_mats:
+                continue
+            visited_mats.add(mat.name)
+            nt = mat.node_tree
+            bsdf = nt.nodes.get("Principled BSDF")
+            if bsdf is None:
+                continue
+            # Ensure data maps are strictly Non-Color
+            for n in nt.nodes:
+                if n.type == 'TEX_IMAGE' and n.image is not None:
+                    nm_l = (n.image.name + " " + n.image.filepath).lower()
+                    if any(k in nm_l for k in ("_nor", "_rough", "_arm", "_metal", "_ao", "_disp", "normal")):
+                        try:
+                            n.image.colorspace_settings.name = 'Non-Color'
+                        except Exception:
+                            pass
+            # Calibrate Specular IOR Level away from flat plastic defaults
+            if "Specular IOR Level" in bsdf.inputs and not bsdf.inputs["Specular IOR Level"].is_linked:
+                bsdf.inputs["Specular IOR Level"].default_value = min(0.62, max(0.32, spec_level))
+            # Avoid pure wax/chalk unmapped roughness
+            if not bsdf.inputs["Roughness"].is_linked:
+                rv = bsdf.inputs["Roughness"].default_value
+                bsdf.inputs["Roughness"].default_value = max(0.16, min(0.88, rv))
+            # Inject subtle AO crevice multiply into Base Color once
+            if ao_strength > 0.01 and not any(n.type == 'AMBIENT_OCCLUSION' for n in nt.nodes):
+                bc_in = bsdf.inputs["Base Color"]
+                ao_n = nt.nodes.new("ShaderNodeAmbientOcclusion")
+                ao_n.samples = 8
+                ao_n.inputs["Distance"].default_value = 0.28
+                ao_rmp = nt.nodes.new("ShaderNodeValToRGB")
+                ao_rmp.color_ramp.elements[0].position = 0.10
+                ao_rmp.color_ramp.elements[0].color = (1.0 - ao_strength, 1.0 - ao_strength, 1.0 - ao_strength, 1.0)
+                ao_rmp.color_ramp.elements[1].position = 0.92
+                ao_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+                nt.links.new(ao_n.outputs["AO"], ao_rmp.inputs["Fac"])
+                mx = nt.nodes.new("ShaderNodeMix")
+                mx.data_type = 'RGBA'
+                mx.blend_type = 'MULTIPLY'
+                mx.inputs[0].default_value = 1.0
+                if bc_in.is_linked:
+                    src_s = bc_in.links[0].from_socket
+                    nt.links.remove(bc_in.links[0])
+                    nt.links.new(src_s, mx.inputs[6])
+                else:
+                    mx.inputs[6].default_value = tuple(bc_in.default_value)
+                nt.links.new(ao_rmp.outputs["Color"], mx.inputs[7])
+                nt.links.new(mx.outputs[2], bc_in)
 
 # ---------------------------------------------------------------------------
 # SMOOTH CURVES & SPLINE INTERPOLATION
@@ -236,7 +478,7 @@ def enforce_eevee_no_dither(scene=None):
             continue
         if m.surface_render_method == 'BLENDED':
             continue
-        if m.name.startswith(("CharF_", "SideMetal_", "ID_")):
+        if m.name.startswith(("CharF_", "FrontMat_", "SideMetal_", "ID_")):
             continue
         nt = m.node_tree
         has_trans = any(n.type == 'BSDF_TRANSPARENT' for n in nt.nodes)
@@ -303,7 +545,23 @@ def make_cc0_pbr_mat(name, tex_dir, scale=(2.0, 2.0, 2.0), tint=None, tint_fac=0
             hsv.inputs["Value"].default_value = val_boost
             nt.links.new(col_sock, hsv.inputs["Color"])
             col_sock = hsv.outputs["Color"]
-        nt.links.new(col_sock, bsdf.inputs["Base Color"])
+        # Inject physical Ambient Occlusion crevice depth for cinema-grade realism under EEVEE Next RT
+        ao_n = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao_n.samples = 8
+        ao_n.inputs["Distance"].default_value = 0.45
+        ao_rmp = nt.nodes.new("ShaderNodeValToRGB")
+        ao_rmp.color_ramp.elements[0].position = 0.08
+        ao_rmp.color_ramp.elements[0].color = (0.52, 0.52, 0.56, 1.0)
+        ao_rmp.color_ramp.elements[1].position = 0.92
+        ao_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+        nt.links.new(ao_n.outputs["AO"], ao_rmp.inputs["Fac"])
+        ao_mx = nt.nodes.new("ShaderNodeMix")
+        ao_mx.data_type = 'RGBA'
+        ao_mx.blend_type = 'MULTIPLY'
+        ao_mx.inputs[0].default_value = 0.72
+        nt.links.new(col_sock, ao_mx.inputs[6])
+        nt.links.new(ao_rmp.outputs["Color"], ao_mx.inputs[7])
+        nt.links.new(ao_mx.outputs[2], bsdf.inputs["Base Color"])
     if t_rgh:
         m_r = nt.nodes.new("ShaderNodeMath")
         m_r.operation = 'MULTIPLY_ADD'
@@ -851,6 +1109,7 @@ def import_cc0_model(name, model_dir, col, parent=None, location=(0,0,0), rotati
     holder.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
     if parent:
         holder.parent = parent
+    optimize_cc0_materials(holder)
     return holder
 
 def clone_hierarchy_linked(src_root, new_name, col, parent=None, location=(0,0,0), rotation=(0,0,0), scale=1.0):
@@ -1328,40 +1587,48 @@ def build_draped_linen_curtain(name, col, x_center, y_pos, z_center, width, heig
 # Eliminates bare pitch-black void: curved dark midnight-teal studio backdrop
 # catching soft Sakura-Coral & Aqua-Mint rim light + stand + OOF desk props & bokeh!
 # ---------------------------------------------------------------------------
-def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_assets_dir=None):
+def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.6316, tex_assets_dir=None):
     """
-    V12 APPLE COMMERCIAL-GRADE 92K-VERTEX MACBOOK PRO 3D STUDIO:
-    - ZERO overblown white keycap gap glow (MBPKeyUnderGlow deleted; ONLY sculpted 3D QWERTY legends on Object_10
-      emit subtle authentic 0.52 Apple backlit glow; Object_66 speaker grilles stay pure matte black!)
-    - Real CNC micro-bead-blasted Space Gray anodized aluminum (fine micro-grain bump + crisp metallic sheen, ZERO candle wax!)
-    - Real lived-in Tokyo late-night walnut desk studio with warm glowing architect desk lamp, fluted timber wall,
-      floating oak shelf with books & framed MV print (ZERO pitch-black void, ZERO cheesy floating bokeh dots!)
+    CINEMA MINIMALIST AESTHETIC STUDIO MONITOR / iMAC DESK OPENING (00:00 - 00:03):
+    - Replaces redundant MacBook laptop with a clean minimalist CNC anodized silver iMac / Studio Monitor.
+    - Exact 1:1 display aspect matching yt_base_hd.png (2714x1832 -> zero UV stretch!).
+    - Grounded contact shadows (real EEVEE Next soft shadows + contact AO pads) on alarm clock, plant,
+      wireless keyboard, mouse, monitor L-stand, notebook, and camera on oiled walnut desk.
+    - Minimalist aesthetic wall backdrop with understated Nina Ai indigo/coral/cyan ambient mood (NOT alay).
     """
     mod_dir = os.path.join(cc0_dir, "models")
     tex_dir = os.path.join(cc0_dir, "textures")
-    rng = random.Random(20260410)
 
-    # Real MacBook Pro GLB exact screen dimensions & tilt (measured directly from Object_123 vertices)
-    mbp_glb = os.path.join(cc0_dir, "macbook_pro", "macbook-source.glb")
-    mbp_scale = yt_w / 34.385
-    scr_h_real = 22.120 * mbp_scale
-    scr_cy = 16.9330 * mbp_scale
-    scr_cz = 11.6865 * mbp_scale
-    z_mbp_bot = (-1.0662 * mbp_scale) - scr_cz
-    z_desk = z_mbp_bot - 0.022
+    yt_img = os.path.join(tex_assets_dir, "yt_base_hd.png") if tex_assets_dir else None
+    yt_ar = get_image_aspect_ratio(yt_img, fallback=2714.0 / 1832.0)
+    scr_w_real = float(yt_w)
+    scr_h_real = scr_w_real / yt_ar
+
+    # Ergonomic minimalist monitor geometry dimensions (screen center sits cleanly at origin (0,0,0))
+    tilt_deg = -6.5
+    bezel_side = 0.095
+    bezel_top = 0.105
+    chin_h = 0.36
+    body_w = scr_w_real + bezel_side * 2.0
+    body_h = scr_h_real + bezel_top + chin_h
+    body_d = 0.095
+    body_cz = (bezel_top - chin_h) * 0.5
+    stand_drop = 0.88
+    z_desk = body_cz - body_h * 0.5 - stand_drop
 
     def sbox(nm, loc, scl, mt, bev=0.0, rot=(0, 0, 0), prt=parent):
         bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
-        for v in bm.verts: v.co.x *= scl[0]; v.co.y *= scl[1]; v.co.z *= scl[2]
+        for v in bm.verts:
+            v.co.x *= scl[0]; v.co.y *= scl[1]; v.co.z *= scl[2]
         m = bpy.data.meshes.new(nm); bm.to_mesh(m); bm.free()
         o = bpy.data.objects.new(nm, m); o.location = loc; o.rotation_euler = rot
         o.data.materials.append(mt)
         if bev > 0:
-            bv = o.modifiers.new("B", 'BEVEL'); bv.width = bev; bv.segments = 2; set_smooth(m)
+            bv = o.modifiers.new("B", 'BEVEL'); bv.width = bev; bv.segments = 3; set_smooth(m)
         link_obj(o, col); o.parent = prt
         return o
 
-    def rounded_slab(nm, loc, w_s, d_s, h_s, rad, mt, prt=parent, segs=8):
+    def rounded_slab(nm, loc, w_s, d_s, h_s, rad, mt, prt=parent, segs=10, rot=(0, 0, 0)):
         pts = build_rounded_rect_pts(w_s, d_s, rad, segs=segs)
         m = bpy.data.meshes.new(nm); bm = bmesh.new()
         tv = [bm.verts.new((px, py,  h_s * 0.5)) for px, py in pts]
@@ -1373,16 +1640,30 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
             bm.faces.new((bv[i], bv[j], tv[j], tv[i]))
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(m); bm.free(); set_smooth(m)
-        o = bpy.data.objects.new(nm, m); o.location = loc; o.data.materials.append(mt)
-        bv_m = o.modifiers.new("Chamfer", 'BEVEL'); bv_m.width = min(0.018, h_s * 0.22); bv_m.segments = 2
+        o = bpy.data.objects.new(nm, m); o.location = loc; o.rotation_euler = rot
+        o.data.materials.append(mt)
+        bv_m = o.modifiers.new("Chamfer", 'BEVEL'); bv_m.width = min(0.016, h_s * 0.22); bv_m.segments = 2
         link_obj(o, col); o.parent = prt
         return o
 
-    # 1. Velvety Soft Matte Oiled Walnut Wood Desk (ZERO shiny glare!) + Ultra-Matte Wool Felt Desk Mat!
+    def add_anodized_micrograin(nt, bsdf, scale=460.0, bump_str=0.010):
+        tc_g = nt.nodes.new("ShaderNodeTexCoord")
+        ns_g = nt.nodes.new("ShaderNodeTexNoise")
+        ns_g.inputs["Scale"].default_value = scale
+        ns_g.inputs["Detail"].default_value = 8.0
+        ns_g.inputs["Roughness"].default_value = 0.62
+        bp_g = nt.nodes.new("ShaderNodeBump")
+        bp_g.inputs["Strength"].default_value = bump_str
+        bp_g.inputs["Distance"].default_value = 0.002
+        nt.links.new(tc_g.outputs["Object"], ns_g.inputs["Vector"])
+        nt.links.new(ns_g.outputs["Fac"], bp_g.inputs["Height"])
+        nt.links.new(bp_g.outputs["Normal"], bsdf.inputs["Normal"])
+
+    # 1. Satin Oiled Walnut Desk (real 2K PBR + T4 Raytraced Reflections + Reflection Plane fallback)
     mat_desk = make_cc0_pbr_mat(
         "YTStudioDesk", os.path.join(tex_dir, "plank_flooring_02"),
-        scale=(0.38, 0.38, 0.38), tint=(0.155, 0.095, 0.058, 1.0), tint_fac=0.68,
-        rough_mult=1.05, rough_add=0.26, normal_str=0.80, coat=0.0, coat_rough=0.60
+        scale=(0.36, 0.36, 0.36), tint=(0.18, 0.115, 0.072, 1.0), tint_fac=0.62,
+        rough_mult=0.72, rough_add=0.14, normal_str=0.75, coat=0.28, coat_rough=0.22
     )
     bm_dk = bmesh.new(); bmesh.ops.create_grid(bm_dk, x_segments=1, y_segments=1, size=1.0)
     m_dk = bpy.data.meshes.new("YTDeskM"); bm_dk.to_mesh(m_dk); bm_dk.free()
@@ -1391,247 +1672,166 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     o_dk.scale = (24.0, 15.0, 1.0)
     o_dk.data.materials.append(mat_desk)
     link_obj(o_dk, col); o_dk.parent = parent
+    add_reflection_plane("YTDeskReflPlane", col, (0.0, -0.6, z_desk), 18.0, 11.0, parent=parent, influence_dist=2.2)
 
-    # Ultra-soft charcoal-wool desk mat with subtle procedural micro-felt grain (ZERO glossy glare!)
+    # Ultra-Matte Charcoal Merino Wool Desk Mat
     mat_deskmat = bpy.data.materials.new("YTDeskMatWool")
     mat_deskmat.use_nodes = True
     dm_nt = mat_deskmat.node_tree
     dm_bsdf = dm_nt.nodes["Principled BSDF"]
-    dm_bsdf.inputs["Base Color"].default_value = (0.044, 0.050, 0.064, 1.0)
-    dm_bsdf.inputs["Roughness"].default_value = 0.97
-    dm_bsdf.inputs["Sheen Weight"].default_value = 0.68
-    dm_bsdf.inputs["Specular IOR Level"].default_value = 0.05
+    dm_bsdf.inputs["Base Color"].default_value = (0.036, 0.042, 0.058, 1.0)
+    dm_bsdf.inputs["Roughness"].default_value = 0.96
+    dm_bsdf.inputs["Sheen Weight"].default_value = 0.72
+    dm_bsdf.inputs["Specular IOR Level"].default_value = 0.06
     dm_tc = dm_nt.nodes.new("ShaderNodeTexCoord")
-    dm_ns = dm_nt.nodes.new("ShaderNodeTexNoise"); dm_ns.inputs["Scale"].default_value = 220.0; dm_ns.inputs["Detail"].default_value = 10.0
-    dm_bp = dm_nt.nodes.new("ShaderNodeBump"); dm_bp.inputs["Strength"].default_value = 0.22; dm_bp.inputs["Distance"].default_value = 0.004
+    dm_ns = dm_nt.nodes.new("ShaderNodeTexNoise"); dm_ns.inputs["Scale"].default_value = 240.0; dm_ns.inputs["Detail"].default_value = 10.0
+    dm_bp = dm_nt.nodes.new("ShaderNodeBump"); dm_bp.inputs["Strength"].default_value = 0.20; dm_bp.inputs["Distance"].default_value = 0.004
     dm_nt.links.new(dm_tc.outputs["Object"], dm_ns.inputs["Vector"])
     dm_nt.links.new(dm_ns.outputs["Fac"], dm_bp.inputs["Height"])
     dm_nt.links.new(dm_bp.outputs["Normal"], dm_bsdf.inputs["Normal"])
-    rounded_slab("YTDeskMat", (0.45, -2.15, z_desk + 0.011), 10.40, 5.80, 0.022, 0.24, mat_deskmat, prt=parent)
+    rounded_slab("YTDeskMat", (0.15, -1.95, z_desk + 0.011), 9.60, 4.90, 0.022, 0.22, mat_deskmat, prt=parent)
+    add_contact_shadow_disc("YTDeskMatAO", col, (0.15, -1.95, z_desk), 9.85, 5.15, strength=0.45, parent=parent, z_offset=0.002)
 
-    # 2. Lived-In Tokyo Midnight Bedroom Wall: Warm-Lit Architectural Slate Plaster + Walnut Acoustic Slats + Floating Shelf!
+    # 2. Refined Minimalist Backdrop Wall (Deep Midnight Indigo Plaster + Walnut Slats + Subtle Floating Shelf)
     mat_bgwall = make_cc0_pbr_mat(
         "YTStudioWall", os.path.join(tex_dir, "painted_plaster_wall"),
-        scale=(0.35, 0.35, 0.35), tint=(0.075, 0.105, 0.165, 1.0), tint_fac=0.86,
-        rough_mult=0.95, rough_add=0.08, normal_str=0.88, coat=0.0
+        scale=(0.35, 0.35, 0.35), tint=PALETTE_MV["midnight_indigo"], tint_fac=0.84,
+        rough_mult=0.92, rough_add=0.08, normal_str=0.82, coat=0.0, val_boost=1.45
     )
-    sbox("YTBackWall", (0.0, 4.8, 1.2), (28.0, 0.3, 14.0), mat_bgwall)
+    sbox("YTBackWall", (0.0, 4.9, 1.2), (28.0, 0.3, 14.0), mat_bgwall)
     mat_slat = make_cc0_pbr_mat(
         "YTSlatWalnut", os.path.join(tex_dir, "plank_flooring_02"),
-        scale=(0.45, 0.45, 0.45), tint=(0.12, 0.072, 0.045, 1.0), tint_fac=0.74,
-        rough_mult=0.78, normal_str=0.70, coat=0.05
+        scale=(0.45, 0.45, 0.45), tint=(0.13, 0.080, 0.052, 1.0), tint_fac=0.72,
+        rough_mult=0.76, normal_str=0.68, coat=0.08
     )
     for sx_i in range(-12, 13):
-        sbox(f"YTSlat_{sx_i}", (sx_i * 0.56, 4.62, 1.2), (0.20, 0.09, 11.5), mat_slat, bev=0.010)
-    # Floating dark-walnut desk wall shelf + curated Japanese books & framed Official MV art (natural depth, ZERO floating bokeh dots!)
-    sbox("YTWallShelf", (0.0, 4.05, 2.35), (13.6, 0.95, 0.14), mat_slat, bev=0.014)
-    mat_shelf_led = make_pbr_mat("YTShelfBiasLED", (1.0, 0.78, 0.64, 1.0), 0.0, 0.2, 0.0,
-                                 emission=(1.0, 0.76, 0.58, 1.0), emission_str=3.4)
-    sbox("YTShelfLEDStrip", (0.0, 4.48, 2.26), (12.8, 0.04, 0.03), mat_shelf_led)
+        sbox(f"YTSlat_{sx_i}", (sx_i * 0.56, 4.72, 1.2), (0.19, 0.08, 11.5), mat_slat, bev=0.009)
+    sbox("YTWallShelf", (0.0, 4.15, 2.55), (12.8, 0.88, 0.13), mat_slat, bev=0.014)
+    mat_shelf_led = make_pbr_mat("YTShelfBiasLED", (1.0, 0.86, 0.88, 1.0), 0.0, 0.2, 0.0,
+                                 emission=(0.98, 0.68, 0.76, 1.0), emission_str=2.6)
+    sbox("YTShelfLEDStrip", (0.0, 4.56, 2.47), (11.8, 0.035, 0.025), mat_shelf_led)
     import_cc0_model("YTShelfBooksL", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=parent,
-                     location=(-4.65, 4.00, 2.42), rotation=(0.0, 0.0, math.radians(8.0)), scale=3.85)
+                     location=(-4.45, 4.10, 2.615), rotation=(0.0, 0.0, math.radians(8.0)), scale=3.65)
     import_cc0_model("YTShelfVaseR", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=parent,
-                     location=( 4.55, 3.98, 2.42), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.10)
-    if tex_assets_dir:
-        fp_yt_art = os.path.join(tex_assets_dir, "mv_clips", "poster_0_title.jpg")
-        if os.path.exists(fp_yt_art):
-            sh_art = build_oled_frame(
-                "YTShelfMVPrint", col, w=2.55, h=1.44, depth=0.055, radius=0.02, bezel_pad=0.06,
-                image_path=fp_yt_art, bezel_color=(0.08, 0.09, 0.11, 1.0), bezel_rough=0.35, bezel_metal=0.65,
-                emission_strength=0.22
-            )
-            sh_art["root"].location = (3.45, 4.28, 3.18)
-            sh_art["root"].rotation_euler = (math.radians(-6.0), 0.0, math.radians(-8.0))
-            sh_art["root"].parent = parent
+                     location=( 4.35, 4.08, 2.615), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.00)
 
-    # 3. IMPORT REAL 92K-VERTEX MACBOOK PRO 3D MODEL (ALIGNED WITH SCREEN CENTER AT ORIGIN!)
-    laptop_root = bpy.data.objects.new("YTLaptop_Root", None)
-    link_obj(laptop_root, col)
-    laptop_root.parent = parent
-    laptop_root.location = (0.0, 0.0, 0.0)
-    laptop_root.rotation_euler = (0.0, 0.0, math.radians(-4.0))
+    # 3. BESPOKE MINIMALIST AESTHETIC iMAC / STUDIO DISPLAY (ZERO REDUNDANT LAPTOP!)
+    monitor_root = bpy.data.objects.new("YTiMac_Root", None)
+    link_obj(monitor_root, col)
+    monitor_root.parent = parent
+    monitor_root.location = (0.0, 0.0, 0.0)
+    monitor_root.rotation_euler = (0.0, 0.0, math.radians(-3.5))
 
-    mbp_holder = bpy.data.objects.new("RealMacBookPro_Holder", None)
-    link_obj(mbp_holder, col)
-    mbp_holder.parent = laptop_root
-    mbp_holder.location = (0.0, -scr_cy, -scr_cz)
-    mbp_holder.scale = (mbp_scale, mbp_scale, mbp_scale)
+    # CNC Bead-Blasted Silver Anodized Aluminum (sleek Apple industrial minimalism)
+    mat_imac_alum = make_pbr_mat(
+        "iMacSilverAlum", (0.64, 0.67, 0.72, 1.0),
+        metallic=0.88, roughness=0.24, coat=0.22, coat_rough=0.12, spec=0.58
+    )
+    add_anodized_micrograin(mat_imac_alum.node_tree, mat_imac_alum.node_tree.nodes["Principled BSDF"], scale=480.0, bump_str=0.008)
 
-    # Dedicated Cycles Light-Linking Collection for MacBook Pro aluminum chassis (crisp speculars, ZERO OLED screen glare!)
-    mbp_body_col = bpy.data.collections.new("MacBookChassisCol")
-    bpy.context.scene.collection.children.link(mbp_body_col)
+    mat_imac_chin = make_pbr_mat(
+        "iMacSoftSilverChin", (0.52, 0.56, 0.64, 1.0),
+        metallic=0.82, roughness=0.28, coat=0.32, coat_rough=0.10, spec=0.55
+    )
+    add_anodized_micrograin(mat_imac_chin.node_tree, mat_imac_chin.node_tree.nodes["Principled BSDF"], scale=520.0, bump_str=0.006)
 
-    before_objs = set(bpy.data.objects)
-    before_mats = set(bpy.data.materials)
-    if os.path.exists(mbp_glb):
-        bpy.ops.import_scene.gltf(filepath=mbp_glb)
-    new_mbp_objs = [o for o in bpy.data.objects if o not in before_objs]
-    new_mbp_mats = [m for m in bpy.data.materials if m not in before_mats]
+    mat_imac_glass_frame = make_pbr_mat(
+        "iMacBlackGlassBezel", (0.008, 0.010, 0.014, 1.0),
+        metallic=0.04, roughness=0.06, coat=1.0, coat_rough=0.03, spec=0.65
+    )
+    mat_imac_dark_trim = make_pbr_mat(
+        "iMacDarkTrim", (0.045, 0.050, 0.062, 1.0),
+        metallic=0.35, roughness=0.42, coat=0.08, spec=0.36
+    )
 
-    mat_scr_back = make_pbr_mat("MBPScreenObsidianBack", (0.003, 0.004, 0.006, 1.0), metallic=0.0, roughness=0.55, coat=0.0, spec=0.04)
-    # Subtle authentic Apple white LED keycap legend glow (ONLY assigned to sculpted QWERTY glyph polys on Object_10!)
-    mat_kb_legend = make_pbr_mat("MBPKeyLegendBacklit", (0.94, 0.96, 1.0, 1.0), metallic=0.0, roughness=0.38, coat=0.0,
-                                 emission=(0.94, 0.97, 1.0, 1.0), emission_str=0.52)
-
-    for o in new_mbp_objs:
-        link_obj(o, col)
-        if o.name not in mbp_body_col.objects:
-            mbp_body_col.objects.link(o)
-        if o.parent is None or o.parent not in new_mbp_objs:
-            o.parent = mbp_holder
-        if o.name.startswith("Object_123") and o.type == 'MESH':
-            o.data.materials.clear()
-            o.data.materials.append(mat_scr_back)
-
-    # Assign subtle backlit glow EXCLUSIVELY to sculpted 3D QWERTY legend faces on Object_10 (ZERO nuclear white key gaps!)
-    bpy.context.view_layer.update()
-    for o in new_mbp_objs:
-        if o.name.startswith("Object_10") and o.type == 'MESH':
-            o.data.materials.append(mat_kb_legend)
-            leg_slot = len(o.data.materials) - 1
-            # Use local mesh coordinates (verified exact native GLB keycap top bounds: X[-13.7,13.7], Y[-1.3,9.7], Z[0.335,0.375])
-            mw_rel = mbp_holder.matrix_world.inverted() @ o.matrix_world
-            n_leg = 0
-            for poly in o.data.polygons:
-                c_loc = mw_rel @ poly.center
-                if -13.7 <= c_loc.x <= 13.7 and -1.3 <= c_loc.y <= 9.7 and 0.335 <= c_loc.z <= 0.375:
-                    poly.material_index = leg_slot
-                    n_leg += 1
-            print(f"[MBP_V12] Assigned subtle backlit glow to {n_leg} sculpted QWERTY legend polygons on {o.name}", flush=True)
-
-    # Helper to add authentic CNC micro-bead-blasted anodized aluminum grain (eliminates candle-wax denoiser smoothing!)
-    def add_anodized_micrograin(nt, bsdf, scale=420.0, bump_str=0.015):
-        tc_g = nt.nodes.new("ShaderNodeTexCoord")
-        ns_g = nt.nodes.new("ShaderNodeTexNoise")
-        ns_g.inputs["Scale"].default_value = scale
-        ns_g.inputs["Detail"].default_value = 8.0
-        ns_g.inputs["Roughness"].default_value = 0.65
-        bp_g = nt.nodes.new("ShaderNodeBump")
-        bp_g.inputs["Strength"].default_value = bump_str
-        bp_g.inputs["Distance"].default_value = 0.002
-        nt.links.new(tc_g.outputs["Object"], ns_g.inputs["Vector"])
-        nt.links.new(ns_g.outputs["Fac"], bp_g.inputs["Height"])
-        n_in = bsdf.inputs["Normal"]
-        if n_in.is_linked:
-            old_n = n_in.links[0].from_socket
-            nt.links.remove(n_in.links[0])
-            nt.links.new(old_n, bp_g.inputs["Normal"])
-        nt.links.new(bp_g.outputs["Normal"], n_in)
-
-    # Refine aluminum, trackpad glass, matte keycaps & speaker grilles (ZERO wax, ZERO nuclear glow!)
-    preserve_mats = {"WnHKXHhScfUbJQi", "eJObPwhgFzvfaoZ", "JvMFZolVCdpPqjj", "sfCQkHOWyrsLmor", "fNHiBfcxHUJCahl", "iyDJFXmHelnMTbD"}
-    for m in new_mbp_mats:
-        if not m.use_nodes:
-            continue
-        nt = m.node_tree
-        bsdf = nt.nodes.get("Principled BSDF")
-        if not bsdf:
-            continue
-        base_mname = m.name.split(".")[0]
-        if base_mname == "WnHKXHhScfUbJQi":
-            # Crisp matte-doff PBT black Apple chiclet keycaps with realistic subtle edge sheen
-            bsdf.inputs["Base Color"].default_value = (0.012, 0.013, 0.016, 1.0)
-            if bsdf.inputs["Metallic"].is_linked: nt.links.remove(bsdf.inputs["Metallic"].links[0])
-            bsdf.inputs["Metallic"].default_value = 0.0
-            if bsdf.inputs["Roughness"].is_linked: nt.links.remove(bsdf.inputs["Roughness"].links[0])
-            bsdf.inputs["Roughness"].default_value = 0.54
-            bsdf.inputs["Specular IOR Level"].default_value = 0.28
-            if "Coat Weight" in bsdf.inputs: bsdf.inputs["Coat Weight"].default_value = 0.0
-            continue
-        if base_mname == "fNHiBfcxHUJCahl":
-            # Speaker grille perforations (Object_66): pure matte recessed obsidian holes, ZERO emission!
-            bsdf.inputs["Emission Strength"].default_value = 0.0
-            bsdf.inputs["Metallic"].default_value = 0.0
-            bsdf.inputs["Roughness"].default_value = 0.85
-            continue
-        if base_mname == "iyDJFXmHelnMTbD":
-            # Force-Touch Trackpad (Object_32): dark satin frosted anodized glass contrasting cleanly against aluminum!
-            if bsdf.inputs["Metallic"].is_linked: nt.links.remove(bsdf.inputs["Metallic"].links[0])
-            if bsdf.inputs["Roughness"].is_linked: nt.links.remove(bsdf.inputs["Roughness"].links[0])
-            bsdf.inputs["Base Color"].default_value = (0.14, 0.15, 0.18, 1.0)
-            bsdf.inputs["Metallic"].default_value = 0.14
-            bsdf.inputs["Roughness"].default_value = 0.36
-            bsdf.inputs["Specular IOR Level"].default_value = 0.28
-            if "Coat Weight" in bsdf.inputs:
-                bsdf.inputs["Coat Weight"].default_value = 0.0
-            continue
-        if base_mname in preserve_mats:
-            continue
-        # Velvety Soft Bead-Blasted Matte Apple Space Gray Aluminum (ZERO glowing white bezel rim, ZERO shiny glare!)
-        bc_in = bsdf.inputs["Base Color"]
-        if bc_in.is_linked:
-            src_sock = bc_in.links[0].from_socket
-            nt.links.remove(bc_in.links[0])
-            mx_sg = nt.nodes.new("ShaderNodeMix")
-            mx_sg.data_type = 'RGBA'
-            mx_sg.blend_type = 'MULTIPLY'
-            mx_sg.inputs[0].default_value = 1.0
-            mx_sg.inputs[7].default_value = (0.52, 0.55, 0.62, 1.0)
-            nt.links.new(src_sock, mx_sg.inputs[6])
-            nt.links.new(mx_sg.outputs[2], bc_in)
-        else:
-            c = bc_in.default_value
-            bc_in.default_value = (max(0.20, c[0] * 0.56), max(0.21, c[1] * 0.58), max(0.24, c[2] * 0.64), 1.0)
-        m_in = bsdf.inputs["Metallic"]
-        if not m_in.is_linked:
-            m_in.default_value = 0.74
-        else:
-            src_m = m_in.links[0].from_socket
-            nt.links.remove(m_in.links[0])
-            mr_m = nt.nodes.new("ShaderNodeMapRange"); mr_m.clamp = True
-            mr_m.inputs["From Min"].default_value = 0.0; mr_m.inputs["From Max"].default_value = 1.0
-            mr_m.inputs["To Min"].default_value = 0.22; mr_m.inputs["To Max"].default_value = 0.74
-            nt.links.new(src_m, mr_m.inputs["Value"])
-            nt.links.new(mr_m.outputs["Result"], m_in)
-        r_in = bsdf.inputs["Roughness"]
-        if not r_in.is_linked:
-            r_in.default_value = max(0.38, min(0.46, r_in.default_value))
-        else:
-            src_r = r_in.links[0].from_socket
-            nt.links.remove(r_in.links[0])
-            mr_r = nt.nodes.new("ShaderNodeMapRange"); mr_r.clamp = True
-            mr_r.inputs["From Min"].default_value = 0.0; mr_r.inputs["From Max"].default_value = 1.0
-            mr_r.inputs["To Min"].default_value = 0.38; mr_r.inputs["To Max"].default_value = 0.46
-            nt.links.new(src_r, mr_r.inputs["Value"])
-            nt.links.new(mr_r.outputs["Result"], r_in)
-        if "Coat Weight" in bsdf.inputs:
-            bsdf.inputs["Coat Weight"].default_value = 0.0
-        bsdf.inputs["Specular IOR Level"].default_value = 0.28
-        add_anodized_micrograin(nt, bsdf, scale=420.0, bump_str=0.012)
-
-    # Exact screen plane anchor aligned to the real MacBook Pro tilted display (-19.98 deg)!
-    screen_anchor = bpy.data.objects.new("MBPScreen_Anchor", None)
+    # Display head pivot anchored cleanly at screen center (0,0,0) with ergonomic -6.5 deg tilt
+    screen_anchor = bpy.data.objects.new("iMacScreen_Anchor", None)
     link_obj(screen_anchor, col)
-    screen_anchor.parent = laptop_root
+    screen_anchor.parent = monitor_root
     screen_anchor.location = (0.0, 0.0, 0.0)
-    screen_anchor.rotation_euler = (math.radians(-19.98), 0.0, 0.0)
+    screen_anchor.rotation_euler = (math.radians(tilt_deg), 0.0, 0.0)
 
-    # Sleek Soft-Matte Apple Magic Mouse (ZERO glossy glare!)
-    mat_mb_body = make_pbr_mat("MBPMouseAlum", (0.16, 0.17, 0.20, 1.0), metallic=0.72, roughness=0.40, coat=0.0, spec=0.28)
+    # Rear aluminum unibody shell + slim front optical black glass bezel + iconic minimalist silver chin
+    sbox("iMacRearAlumShell", (0.0, body_d * 0.5 + 0.010, body_cz), (body_w, body_d, body_h), mat_imac_alum, bev=0.022, prt=screen_anchor)
+    # Full flush black glass bezel around active display area (sits directly behind yt_win OLED plane)
+    glass_h = scr_h_real + bezel_top + 0.02
+    glass_cz = (bezel_top - 0.02) * 0.5
+    sbox("iMacFrontBlackBezel", (0.0, 0.006, glass_cz), (body_w - 0.016, 0.016, glass_h), mat_imac_glass_frame, bev=0.008, prt=screen_anchor)
+    # Clean minimalist anodized aluminum lower chin (sits flush beneath glass bezel)
+    chin_cz = -scr_h_real * 0.5 - chin_h * 0.5 - 0.01
+    sbox("iMacFrontChin", (0.0, 0.002, chin_cz), (body_w - 0.016, 0.020, chin_h), mat_imac_chin, bev=0.008, prt=screen_anchor)
+    # Subtle micro webcam dot centered in top bezel + tiny machined status indicator dot
+    sbox("iMacWebcamLens", (0.0, -0.004, scr_h_real * 0.5 + bezel_top * 0.48), (0.042, 0.006, 0.042), mat_imac_dark_trim, bev=0.012, prt=screen_anchor)
+
+    # Minimalist Cantilevered CNC Aluminum L-Stand (hinge neck -> vertical tapered spine -> flat chamfered foot!)
+    stand_z_top = body_cz + 0.12
+    stand_h = stand_z_top - (z_desk + 0.055)
+    stand_y = 0.24
+    # Hinge bar connecting rear shell to stand spine
+    sbox("iMacStandHinge", (0.0, 0.14, body_cz - 0.06), (0.64, 0.22, 0.14), mat_imac_dark_trim, bev=0.012, prt=monitor_root)
+    # Slim vertical CNC aluminum stand leg (slight 7-deg backward ergonomic cant)
+    sbox("iMacStandSpine", (0.0, stand_y + 0.12, z_desk + 0.045 + stand_h * 0.5),
+         (0.84, 0.065, stand_h), mat_imac_alum, bev=0.010, rot=(math.radians(7.0), 0.0, 0.0), prt=monitor_root)
+    # Flat precision aluminum base plate resting flush on desk mat
+    rounded_slab("iMacStandFoot", (0.0, stand_y - 0.14, z_desk + 0.042), 1.38, 1.18, 0.042, 0.09, mat_imac_alum, prt=monitor_root, segs=8)
+    add_contact_shadow_disc("iMacStandFootAO", col, (0.0, stand_y - 0.14, z_desk + 0.022), 1.66, 1.44, strength=0.76, parent=monitor_root, z_offset=0.002)
+
+    # Minimalist Low-Profile Wireless Aluminum Keyboard (slim wedge + discrete matte slate keycaps, ZERO overblown glow!)
+    kb_root = bpy.data.objects.new("MinimalWirelessKB", None)
+    link_obj(kb_root, col); kb_root.parent = parent
+    kb_root.location = (-0.20, -2.55, z_desk + 0.024)
+    kb_root.rotation_euler = (0.0, 0.0, math.radians(-2.5))
+    rounded_slab("KBChassis", (0.0, 0.0, 0.022), 2.58, 0.88, 0.042, 0.06, mat_imac_alum, prt=kb_root, segs=6)
+    mat_kb_cap = make_pbr_mat("MinimalKeycap", (0.048, 0.054, 0.072, 1.0), metallic=0.04, roughness=0.46, coat=0.08, spec=0.34)
+    bm_kc = bmesh.new()
+    rows_k = [(-0.28, 14, 0.148), (-0.12, 14, 0.148), (0.04, 13, 0.156), (0.20, 12, 0.162)]
+    for ry_k, n_k, kw_k in rows_k:
+        span_x = (n_k - 1) * (kw_k + 0.022)
+        for ki in range(n_k):
+            kx = -span_x * 0.5 + ki * (kw_k + 0.022)
+            r_k = bmesh.ops.create_cube(bm_kc, size=1.0)
+            for v in r_k["verts"]:
+                v.co.x = v.co.x * kw_k + kx
+                v.co.y = v.co.y * 0.125 + ry_k
+                v.co.z = v.co.z * 0.018 + 0.050
+    # Spacebar row
+    r_sb = bmesh.ops.create_cube(bm_kc, size=1.0)
+    for v in r_sb["verts"]:
+        v.co.x = v.co.x * 0.88
+        v.co.y = v.co.y * 0.125 + 0.34
+        v.co.z = v.co.z * 0.018 + 0.050
+    m_kc = bpy.data.meshes.new("MinimalKeycapsM"); bm_kc.to_mesh(m_kc); bm_kc.free()
+    o_kc = bpy.data.objects.new("MinimalKeycaps", m_kc); o_kc.data.materials.append(mat_kb_cap)
+    link_obj(o_kc, col); o_kc.parent = kb_root
+    add_contact_shadow_disc("MinimalKBAO", col, (0.0, 0.0, 0.0), 2.74, 1.04, strength=0.68, parent=kb_root, z_offset=0.002)
+
+    # Sleek Minimalist Wireless Mouse (satin dark-glass dome + anodized silver base + grounded contact AO)
     bm_ms = bmesh.new()
     bmesh.ops.create_uvsphere(bm_ms, u_segments=36, v_segments=20, radius=1.0)
     for v in bm_ms.verts:
-        v.co.x *= 0.29; v.co.y *= 0.58; v.co.z = max(0.0, v.co.z) * 0.135
-    m_ms = bpy.data.meshes.new("MagicMouseTopM"); bm_ms.to_mesh(m_ms); bm_ms.free(); set_smooth(m_ms)
-    o_ms = bpy.data.objects.new("MagicMouse", m_ms)
-    o_ms.location = (3.92, -3.05, z_desk + 0.036)
-    o_ms.rotation_euler = (0.0, 0.0, math.radians(-10.0))
-    o_ms.data.materials.append(make_pbr_mat("MagicMouseGlass", (0.042, 0.046, 0.058, 1.0), metallic=0.06, roughness=0.38, coat=0.0, spec=0.22))
+        v.co.x *= 0.27; v.co.y *= 0.54; v.co.z = max(0.0, v.co.z) * 0.130
+    m_ms = bpy.data.meshes.new("MinimalMouseTopM"); bm_ms.to_mesh(m_ms); bm_ms.free(); set_smooth(m_ms)
+    o_ms = bpy.data.objects.new("MinimalMouse", m_ms)
+    o_ms.location = (2.18, -2.58, z_desk + 0.036)
+    o_ms.rotation_euler = (0.0, 0.0, math.radians(-8.0))
+    o_ms.data.materials.append(make_pbr_mat("MinimalMouseGlass", (0.042, 0.048, 0.064, 1.0), metallic=0.08, roughness=0.22, coat=0.65, coat_rough=0.06, spec=0.42))
     ss_ms = o_ms.modifiers.new("SmoothSub", 'SUBSURF'); ss_ms.levels = 2; ss_ms.render_levels = 2
     link_obj(o_ms, col); o_ms.parent = parent
-    rounded_slab("MagicMouseBase", (3.92, -3.05, z_desk + 0.029), 0.52, 1.06, 0.016, 0.24, mat_mb_body, prt=parent, segs=6)
+    rounded_slab("MinimalMouseBase", (2.18, -2.58, z_desk + 0.029), 0.48, 0.98, 0.016, 0.22, mat_imac_alum, prt=parent, segs=6)
+    add_contact_shadow_disc("MinimalMouseAO", col, (2.18, -2.58, z_desk + 0.022), 0.72, 1.24, strength=0.70, parent=parent, z_offset=0.002)
 
-    # 4. CURATED TOKYO DESK PROPS — ARCHITECT LAMP VISIBLY TURNED ON WITH WARM GLOWING INNER SHADE CAVITY!
+    # 4. CURATED TOKYO DESK PROPS WITH REAL CONTACT SHADOWS (Lamp, Alarm Clock, Potted Plant, Notebook, Camera!)
     lamp_o = import_cc0_model("YTDeskLamp", os.path.join(mod_dir, "desk_lamp_arm_01"), col, parent=parent,
-                              location=(-4.75, -1.15, z_desk), rotation=(0.0, 0.0, math.radians(-135.0)), scale=4.15)
-    b_cw = Vector((-4.19, -1.78, z_desk + 3.24))
+                              location=(-4.65, -0.95, z_desk), rotation=(0.0, 0.0, math.radians(-135.0)), scale=4.15)
+    add_contact_shadow_disc("YTDeskLampAO", col, (-4.65, -0.95, z_desk), 1.35, 1.35, strength=0.74, parent=parent, z_offset=0.003)
+    b_cw = Vector((-4.09, -1.58, z_desk + 3.24))
     open_dir = Vector((0.51, -0.21, -0.83)).normalized()
     if lamp_o:
-        mat_lamp_doff = make_pbr_mat("YTLampDoffSteel", (0.055, 0.060, 0.072, 1.0), metallic=0.55, roughness=0.52, coat=0.0)
-        mat_lamp_bulb = make_pbr_mat("YTLampWarmBulb",  (1.0, 0.88, 0.66, 1.0), 0.0, 0.3, 0.0,
-                                     emission=(1.0, 0.84, 0.60, 1.0), emission_str=16.0)
-        mat_lamp_inner = make_pbr_mat("YTLampInnerEnamel", (1.0, 0.90, 0.72, 1.0), metallic=0.0, roughness=0.58, coat=0.0,
-                                      emission=(1.0, 0.78, 0.48, 1.0), emission_str=5.2)
+        mat_lamp_doff = make_pbr_mat("YTLampDoffSteel", (0.055, 0.060, 0.074, 1.0), metallic=0.62, roughness=0.42, coat=0.10)
+        mat_lamp_bulb = make_pbr_mat("YTLampWarmBulb",  (1.0, 0.88, 0.72, 1.0), 0.0, 0.3, 0.0,
+                                     emission=(1.0, 0.84, 0.68, 1.0), emission_str=14.0)
+        mat_lamp_inner = make_pbr_mat("YTLampInnerEnamel", (1.0, 0.90, 0.78, 1.0), metallic=0.0, roughness=0.54, coat=0.0,
+                                      emission=(1.0, 0.78, 0.58, 1.0), emission_str=4.8)
         lamp_mesh_objs = []
         def _recolor_lamp(obj):
             if obj.type == 'MESH' and obj.data:
@@ -1647,7 +1847,6 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
             for ch in obj.children:
                 _recolor_lamp(ch)
         _recolor_lamp(lamp_o)
-        # Collect ALL raycast-verified inner-shade cavity indices BEFORE materials.append() (avoids Blender 4.5 iterator truncation!)
         bpy.context.view_layer.update()
         if lamp_mesh_objs:
             lm_obj = lamp_mesh_objs[0]
@@ -1691,42 +1890,40 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
                         esc_dirs.append((mw.to_3x3() @ dk).normalized())
                 if esc_dirs:
                     open_dir = sum(esc_dirs, Vector((0.0, 0.0, 0.0))).normalized()
-                print(f"[LAMP_V13E] inner_enamel_faces={len(inner_poly_idxs)}, open_dir={tuple(round(x,3) for x in open_dir)}", flush=True)
-    import_cc0_model("YTDeskNotebook", os.path.join(mod_dir, "binder_notebook"), col, parent=parent,
-                     location=(-4.85, -3.80, z_desk), rotation=(0.0, 0.0, math.radians(24.0)), scale=3.65)
-    import_cc0_model("YTDeskCassette", os.path.join(mod_dir, "cassette_player"), col, parent=parent,
-                     location=(-3.95, -2.55, z_desk), rotation=(0.0, 0.0, math.radians(38.0)), scale=3.80)
-    import_cc0_model("YTDeskPlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=parent,
-                     location=(5.40, -0.55, z_desk), rotation=(0.0, 0.0, math.radians(-22.0)), scale=4.85)
-    o_yt_clk = import_cc0_model("YTDeskClock", os.path.join(mod_dir, "alarm_clock_01"), col, parent=parent,
-                                location=(4.25, -0.85, z_desk), rotation=(0.0, 0.0, math.radians(-28.0)), scale=4.35)
-    fix_alarm_clock_glass(o_yt_clk)
-    import_cc0_model("YTDeskCam", os.path.join(mod_dir, "Camera_01"), col, parent=parent,
-                     location=(5.05, -3.70, z_desk), rotation=(0.0, 0.0, math.radians(-32.0)), scale=4.05)
 
-    # 5. ALL-SOFT VELVETY COZY DESK LIGHTING (key shadows ONLY on lamp/desk key; fills use_shadow=False -> clean & fast!)
-    def add_yt_light(nm, loc, rot, sx, sy, energy, rgb, cast_shadow=False):
+    import_cc0_model("YTDeskNotebook", os.path.join(mod_dir, "binder_notebook"), col, parent=parent,
+                     location=(-4.60, -3.20, z_desk), rotation=(0.0, 0.0, math.radians(18.0)), scale=3.40)
+    add_contact_shadow_disc("YTDeskNotebookAO", col, (-4.60, -3.20, z_desk), 1.65, 1.95, strength=0.66, parent=parent, z_offset=0.003)
+
+    import_cc0_model("YTDeskPlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=parent,
+                     location=(5.05, -0.55, z_desk), rotation=(0.0, 0.0, math.radians(-22.0)), scale=4.70)
+    add_contact_shadow_disc("YTDeskPlantAO", col, (5.05, -0.55, z_desk), 1.55, 1.55, strength=0.78, parent=parent, z_offset=0.003)
+
+    o_yt_clk = import_cc0_model("YTDeskClock", os.path.join(mod_dir, "alarm_clock_01"), col, parent=parent,
+                                location=(3.85, -0.95, z_desk), rotation=(0.0, 0.0, math.radians(-24.0)), scale=4.20)
+    fix_alarm_clock_glass(o_yt_clk)
+    add_contact_shadow_disc("YTDeskClockAO", col, (3.85, -0.95, z_desk), 1.05, 0.95, strength=0.80, parent=parent, z_offset=0.003)
+
+    import_cc0_model("YTDeskCam", os.path.join(mod_dir, "Camera_01"), col, parent=parent,
+                     location=(4.65, -3.25, z_desk), rotation=(0.0, 0.0, math.radians(-30.0)), scale=3.80)
+    add_contact_shadow_disc("YTDeskCamAO", col, (4.65, -3.25, z_desk), 1.20, 1.05, strength=0.74, parent=parent, z_offset=0.003)
+
+    # 5. CINEMA SOFT STUDIO DESK LIGHTING (real high-res soft shadows on lamp & key light -> crisp grounded contact!)
+    def add_yt_light(nm, loc, rot, sx, sy, energy, rgb, cast_shadow=False, vis_glossy=False):
         ld = bpy.data.lights.new(nm, type='AREA')
         ld.shape = 'RECTANGLE'; ld.size = sx; ld.size_y = sy
         ld.energy = energy; ld.color = rgb
         ld.use_shadow = cast_shadow
         lo = bpy.data.objects.new(nm, ld)
         lo.location = loc; lo.rotation_euler = rot
+        lo.visible_camera = False; lo.visible_glossy = vis_glossy
         link_obj(lo, col); lo.parent = parent
         return lo
 
-    # 1. Ultra-soft wide low-glare chassis fill exclusively for MacBook matte body (metallic Fresnel catchlight ON!)
-    ch_top = add_yt_light("YTChassisSoftTop", ( 0.0, -5.60, 2.55), (math.radians( 42.0), 0.0, 0.0), 9.5, 4.80, 135.0, (0.94, 0.96, 1.00), cast_shadow=False)
-    ch_rim = add_yt_light("YTChassisRimL",    (-4.6, -5.00, 1.95), (math.radians( 52.0), math.radians(-28.0), math.radians(-20.0)), 4.6, 3.00, 140.0, (1.0, 0.88, 0.74), cast_shadow=False)
-    ch_r   = add_yt_light("YTChassisRimR",    ( 5.0, -4.80, 1.85), (math.radians( 50.0), math.radians( 26.0), math.radians( 18.0)), 4.6, 3.00,  72.0, (0.78, 0.88, 1.0), cast_shadow=False)
-    for _cl in (ch_top, ch_rim, ch_r):
-        _cl.light_linking.receiver_collection = mbp_body_col
-        _cl.visible_camera = False
-
-    # 2. Ultra-Soft Diffused Warm Desk Lamp Pool + Cozy Inner Cavity Glow aligned strictly to physical cone axis!
+    # Warm soft desk lamp pool casting genuine soft shadows across clock, keyboard & walnut desk
     ld_spot = bpy.data.lights.new("YTDeskLampSpot", type='SPOT')
-    ld_spot.energy = 420.0; ld_spot.shadow_soft_size = 0.88; ld_spot.color = (1.0, 0.80, 0.54)
-    ld_spot.spot_size = math.radians(94.0); ld_spot.spot_blend = 0.92
+    ld_spot.energy = 460.0; ld_spot.shadow_soft_size = 0.72; ld_spot.color = (1.0, 0.84, 0.68)
+    ld_spot.spot_size = math.radians(98.0); ld_spot.spot_blend = 0.88
     ld_spot.use_shadow = True
     lo_spot = bpy.data.objects.new("YTDeskLampSpot", ld_spot)
     lo_spot.location = b_cw + open_dir * 0.36
@@ -1735,27 +1932,26 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     link_obj(lo_spot, col); lo_spot.parent = parent
 
     ld_bpt = bpy.data.lights.new("YTLampSoftHalo", type='POINT')
-    ld_bpt.energy = 95.0; ld_bpt.shadow_soft_size = 0.45; ld_bpt.color = (1.0, 0.80, 0.54)
+    ld_bpt.energy = 85.0; ld_bpt.shadow_soft_size = 0.42; ld_bpt.color = (1.0, 0.82, 0.66)
     ld_bpt.use_shadow = False
     lo_bpt = bpy.data.objects.new("YTLampSoftHalo", ld_bpt)
     lo_bpt.location = b_cw + open_dir * 0.28
     lo_bpt.visible_glossy = False
     link_obj(lo_bpt, col); lo_bpt.parent = parent
 
-    # 3. Balanced Soft Desk & Fluted Wall Fill (desk_k visible_glossy=False -> ZERO hard rectangular grey glare quad across YouTube modal on Frame 01!)
-    desk_k = add_yt_light("YTDeskKeyL",   (-5.2, -5.80, 2.45), (math.radians(46.0), math.radians(-24.0), math.radians(-24.0)), 5.4, 3.6, 165.0, (1.0, 0.88, 0.74), cast_shadow=True)
-    desk_r = add_yt_light("YTDeskFillR",  ( 5.4, -5.20, 2.15), (math.radians(42.0), math.radians( 22.0), math.radians( 28.0)), 4.6, 3.0, 140.0, (0.76, 0.88, 1.0), cast_shadow=False)
-    wall_l = add_yt_light("YTWallWashL",  (-3.8,  2.40, 1.45), (math.radians(-86.0), 0.0, math.radians( 18.0)), 5.4, 3.4, 285.0, (1.0, 0.76, 0.64), cast_shadow=False)
-    wall_r = add_yt_light("YTWallWashR",  ( 3.8,  2.40, 1.45), (math.radians(-86.0), 0.0, math.radians(-18.0)), 5.4, 3.4, 250.0, (0.50, 0.76, 1.0), cast_shadow=False)
-    for _sl in (desk_k, desk_r, wall_l, wall_r):
-        _sl.visible_glossy = False
-        _sl.visible_camera = False
+    # Balanced editorial studio key + Nina Ai cyan-mint & rose-blush rim/wall washes (clean reflections on aluminum!)
+    add_yt_light("YTDeskKeyL",   (-5.0, -5.60, 2.75), (math.radians(48.0), math.radians(-24.0), math.radians(-22.0)), 4.6, 3.2, 210.0, (1.00, 0.92, 0.86), cast_shadow=True,  vis_glossy=False)
+    add_yt_light("YTDeskFillR",  ( 5.2, -5.00, 2.45), (math.radians(44.0), math.radians( 22.0), math.radians( 26.0)), 4.2, 2.8, 155.0, (0.68, 0.88, 0.96), cast_shadow=True,  vis_glossy=False)
+    add_yt_light("YTiMacRimTop", ( 0.0, -2.80, 4.45), (math.radians(24.0), 0.0, 0.0),                                 7.2, 1.4, 145.0, (0.94, 0.96, 1.00), cast_shadow=False, vis_glossy=True)
+    add_yt_light("YTWallWashL",  (-3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians( 18.0)),                5.4, 3.4, 240.0, (0.96, 0.48, 0.60), cast_shadow=False, vis_glossy=False)
+    add_yt_light("YTWallWashR",  ( 3.8,  2.40, 1.55), (math.radians(-86.0), 0.0, math.radians(-18.0)),                5.4, 3.4, 225.0, (0.38, 0.78, 0.84), cast_shadow=False, vis_glossy=False)
 
     return {
-        "laptop_root": laptop_root,
+        "monitor_root": monitor_root,
+        "laptop_root": monitor_root,
         "screen_anchor": screen_anchor,
-        "screen_w": yt_w - 0.02,
-        "screen_h": scr_h_real - 0.02,
+        "screen_w": scr_w_real,
+        "screen_h": scr_h_real,
     }
 
 def build_wind_sheer_curtain(name, col, x_center, y_pos, z_bot, width, height, side_sign, mat, parent):
@@ -1950,6 +2146,8 @@ def build_japanese_1k_apartment(
     phone_screen_img=None,
     include_ext_skyline=False,
     prefix="Apt1K",
+    include_laptop=True,
+    cinema_wide=False,
 ):
     is_sunset = (mode == 'sunset_zero_g')
     root = bpy.data.objects.new(f"{prefix}_Root", None)
@@ -1996,8 +2194,8 @@ def build_japanese_1k_apartment(
     mat_wood_lt  = make_pbr_mat(f"{prefix}_WoodLt",  (0.42, 0.29, 0.20, 1.0), metallic=0.0, roughness=0.60, coat=0.04, spec=0.20)
     mat_duvet    = make_pbr_mat(f"{prefix}_Duvet",   duvet_col, metallic=0.0, roughness=0.92, coat=0.0, spec=0.06)
     mat_sheet    = make_pbr_mat(f"{prefix}_Sheet",   (0.86, 0.88, 0.94, 1.0), metallic=0.0, roughness=0.90, coat=0.0, spec=0.06)
-    mat_pil_a    = make_pbr_mat(f"{prefix}_PilA",    (0.74, 0.36, 0.50, 1.0), metallic=0.0, roughness=0.90, coat=0.0)
-    mat_pil_b    = make_pbr_mat(f"{prefix}_PilB",    (0.24, 0.38, 0.62, 1.0), metallic=0.0, roughness=0.90, coat=0.0)
+    mat_pil_a    = make_pbr_mat(f"{prefix}_PilA",    PALETTE_MV["coral_pink"], metallic=0.0, roughness=0.90, coat=0.0)
+    mat_pil_b    = make_pbr_mat(f"{prefix}_PilB",    PALETTE_MV["cyan_mint"],  metallic=0.0, roughness=0.90, coat=0.0)
     mat_brass    = make_pbr_mat(f"{prefix}_Brass",   (0.82, 0.68, 0.42, 1.0), metallic=0.86, roughness=0.32)
     mat_door     = make_pbr_mat(f"{prefix}_Door",    (0.16, 0.20, 0.30, 1.0), metallic=0.0, roughness=0.72)
     mat_rug      = make_woven_rug_mat(f"{prefix}_Rug")
@@ -2103,9 +2301,9 @@ def build_japanese_1k_apartment(
             "drift_y": drift_y,
         })
 
-    # 1. COMPACT INTIMATE JAPANESE 1K STUDIO SHELL (5.2m x 8.4m x 2.95m — ZERO warehouse echo!)
+    # 1. COMPACT INTIMATE JAPANESE 1K STUDIO SHELL (ZERO warehouse echo!)
     box("Floor",    (0.0, y_mid, z_fl - 0.10),         (width + 0.5, length + 0.5, 0.20), mat_floor)
-    add_reflection_plane(f"{prefix}_FloorReflPlane", col, (0.0, y_mid, z_fl), width, length, parent=root, influence_dist=2.6)
+    add_reflection_plane(f"{prefix}_FloorReflPlane", col, (0.0, y_mid, z_fl), width, length, parent=root, influence_dist=2.8)
     box("Ceiling",  (0.0, y_mid, z_fl + height + 0.10),(width + 0.5, length + 0.5, 0.20), mat_ceil)
     box("WallL",    (-width * 0.5 - 0.12, y_mid, height * 0.5), (0.24, length + 0.5, height + 0.2), mat_wall)
     box("WallR",    ( width * 0.5 + 0.12, y_mid, height * 0.5), (0.24, length + 0.5, height + 0.2), mat_wall)
@@ -2115,6 +2313,23 @@ def build_japanese_1k_apartment(
     box("CrownL", (-width * 0.5 + 0.02, y_mid, height - 0.04), (0.04, length, 0.07), mat_ink_trim)
     box("CrownR", ( width * 0.5 - 0.02, y_mid, height - 0.04), (0.04, length, 0.07), mat_ink_trim)
     box("CeilBeam", (0.0, length * 0.50, height - 0.08), (width, 0.14, 0.12), mat_ink_trim, bev_w=0.008)
+
+    if cinema_wide:
+        # Refined cinema interior architecture: vertical walnut headboard slats, ceiling pendant & cozy left lounge!
+        for hsl_i in range(-7, 8):
+            box(f"HeadWallSlat_{hsl_i}", (width * 0.5 - 0.02, 4.25 + hsl_i * 0.135, 1.48),
+                (0.032, 0.055, 2.72), mat_wood, bev_w=0.004)
+        import_cc0_model(f"{prefix}_CeilLamp", os.path.join(mod_dir, "modern_ceiling_lamp_01"), col, parent=root,
+                         location=(0.0, length * 0.44, height - 0.52), rotation=(0.0, 0.0, 0.0), scale=1.05)
+        import_cc0_model(f"{prefix}_LoungeSofa", os.path.join(mod_dir, "Sofa_01"), col, parent=root,
+                         location=(-width * 0.5 + 0.78, 2.15, 0.0), rotation=(0.0, 0.0, math.radians(82.0)), scale=0.82)
+        add_contact_shadow_disc(f"{prefix}_SofaAO", col, (-width * 0.5 + 0.78, 2.15, 0.0), 1.35, 2.15, strength=0.72, parent=root, z_offset=0.004)
+        import_cc0_model(f"{prefix}_CoffeeTable", os.path.join(mod_dir, "modern_coffee_table_01"), col, parent=root,
+                         location=(-0.72, 2.35, 0.0), rotation=(0.0, 0.0, math.radians(12.0)), scale=0.85)
+        add_contact_shadow_disc(f"{prefix}_CoffeeAO", col, (-0.72, 2.35, 0.0), 1.15, 0.85, strength=0.68, parent=root, z_offset=0.004)
+        import_cc0_model(f"{prefix}_CornerPlant", os.path.join(mod_dir, "pachira_aquatica_01"), col, parent=root,
+                         location=(-width * 0.5 + 0.62, length - 1.05, 0.0), rotation=(0.0, 0.0, math.radians(28.0)), scale=1.18)
+        add_contact_shadow_disc(f"{prefix}_PlantAO", col, (-width * 0.5 + 0.62, length - 1.05, 0.0), 0.78, 0.78, strength=0.72, parent=root, z_offset=0.004)
 
     # 2. JAPANESE INTERIOR ENTRY DOOR ON REAR-LEFT WALL (y = 1.45)
     dx_w = -width * 0.5 + 0.025
@@ -2282,12 +2497,15 @@ def build_japanese_1k_apartment(
     ph_root.rotation_euler = (math.radians(56.0), 0.0, math.radians(-58.0))
     link_obj(ph_root, col); ph_root.parent = root
     box("PhoneStandBase", (ns_x - 0.09, ns_y + 0.01, ns_top + 0.014), (0.085, 0.095, 0.024), mat_wood, bev_w=0.004)
-    box("PhoneBody", (0.0, 0.0, 0.0), (0.105, 0.205, 0.011), mat_ink_trim, bev_w=0.003, prt=ph_root)
+    # Exact 9:16 1:1 UV proportion for phone_sayonara.png (540x960 -> aspect 0.5625, zero stretch!)
+    box("PhoneBody", (0.0, 0.0, 0.0), (0.104, 0.180, 0.011), mat_ink_trim, bev_w=0.003, prt=ph_root)
     ph_emit_node, ph_light_data = None, None
     if ph_fp and os.path.exists(ph_fp):
         mat_ph, _, _, ph_emit_node = make_oled_mat(f"{prefix}_PhoneScrMat", image_path=ph_fp, emission_strength=2.45)
         bm_ps = bmesh.new(); uv_ps = bm_ps.loops.layers.uv.new("UVMap")
-        pw, pl = 0.095, 0.192
+        ph_ar = get_image_aspect_ratio(ph_fp, fallback=540.0 / 960.0)
+        pw = 0.095
+        pl = pw / max(0.2, ph_ar)
         vs_p = [
             bm_ps.verts.new((-pw * 0.5, -pl * 0.5, 0.0068)),
             bm_ps.verts.new(( pw * 0.5, -pl * 0.5, 0.0068)),
@@ -2371,24 +2589,37 @@ def build_japanese_1k_apartment(
         o_ao.data.materials.append(mat_ao_pad); o_ao.visible_shadow = False
         link_obj(o_ao, col); o_ao.parent = root
 
-    mbp_scr_img = laptop_screen_img
-    if not mbp_scr_img and tex_assets_dir:
-        cand = os.path.join(tex_assets_dir, "yt_base_hd.png")
-        if os.path.exists(cand):
-            mbp_scr_img = cand
-    mbp_info = _import_desk_macbook(
-        col, cc0_dir, parent=root,
-        location=(dk_x - 0.02, dk_y + 0.04, dk_h),
-        rot_z_deg=-96.0, target_w=0.38,
-        screen_img_path=mbp_scr_img, emission_strength=0.76, prefix=f"{prefix}_MBP",
-        use_retina_grid=False
-    )
+    mbp_info = {"laptop_root": None, "bounce_light": None}
+    if include_laptop:
+        mbp_scr_img = laptop_screen_img
+        if not mbp_scr_img and tex_assets_dir:
+            cand = os.path.join(tex_assets_dir, "yt_base_hd.png")
+            if os.path.exists(cand):
+                mbp_scr_img = cand
+        mbp_info = _import_desk_macbook(
+            col, cc0_dir, parent=root,
+            location=(dk_x - 0.02, dk_y + 0.04, dk_h),
+            rot_z_deg=-96.0, target_w=0.38,
+            screen_img_path=mbp_scr_img, emission_strength=0.76, prefix=f"{prefix}_MBP",
+            use_retina_grid=False
+        )
+    else:
+        # ZERO redundant laptop in Act I room: curated minimalist vintage camera + desk lamp + standing frame!
+        o_dcam = import_cc0_model(f"{prefix}_DeskCam", os.path.join(mod_dir, "Camera_01"), col, parent=root,
+                                  location=(dk_x - 0.02, dk_y + 0.04, dk_h), rotation=(0.0, 0.0, math.radians(-118.0)), scale=0.86)
+        add_contact_shadow_disc(f"{prefix}_DeskCamAO", col, (dk_x - 0.02, dk_y + 0.04, dk_h), 0.24, 0.20, strength=0.68, parent=root, z_offset=0.002)
+        o_dfrm = import_cc0_model(f"{prefix}_DeskFrame", os.path.join(mod_dir, "standing_picture_frame_01"), col, parent=root,
+                                  location=(dk_x + 0.12, dk_y - 0.18, dk_h), rotation=(0.0, 0.0, math.radians(-105.0)), scale=0.88)
+        add_contact_shadow_disc(f"{prefix}_DeskFrameAO", col, (dk_x + 0.12, dk_y - 0.18, dk_h), 0.22, 0.20, strength=0.60, parent=root, z_offset=0.002)
+        mbp_info["laptop_root"] = o_dcam or o_dfrm
 
     o_nb = import_cc0_model(f"{prefix}_DeskNB", os.path.join(mod_dir, "binder_notebook"), col, parent=root,
                             location=(dk_x - 0.06, dk_y - 0.48, dk_h), rotation=(0.0, 0.0, math.radians(16.0)), scale=0.62, pick_mesh_indices=[0])
+    add_contact_shadow_disc(f"{prefix}_DeskNBAO", col, (dk_x - 0.06, dk_y - 0.48, dk_h), 0.34, 0.40, strength=0.62, parent=root, z_offset=0.002)
     reg_zg(o_nb, lift=0.72, bob=0.08, tumble_deg=20.0, spin_deg=15.0)
     o_mug = lathe("DeskMug", [(0.036, 0.0), (0.038, 0.095), (0.034, 0.095), (0.033, 0.01)],
                   (dk_x - 0.14, dk_y + 0.46, dk_h), mat_mug, segs=24)
+    add_contact_shadow_disc(f"{prefix}_DeskMugAO", col, (dk_x - 0.14, dk_y + 0.46, dk_h), 0.14, 0.14, strength=0.68, parent=root, z_offset=0.002)
     reg_zg(o_mug, lift=0.92, bob=0.09, tumble_deg=28.0, spin_deg=24.0)
     vase_root = bpy.data.objects.new(f"{prefix}_CosmosVaseGrp", None)
     vase_root.location = (dk_x + 0.14, dk_y + 0.54, dk_h)
@@ -2420,7 +2651,9 @@ def build_japanese_1k_apartment(
             ctex.image = cim
             cnt.links.new(ctex.outputs["Color"], cbs.inputs["Base Color"])
             bm_cal = bmesh.new(); uv_cal = bm_cal.loops.layers.uv.new("UVMap")
-            cw, ch_c = 0.36, 0.48
+            cal_ar = get_image_aspect_ratio(cal_p, fallback=1024.0 / 1536.0)
+            cw = 0.36
+            ch_c = cw / max(0.25, cal_ar)
             cx_w = width * 0.5 - 0.018
             vs_c = [
                 bm_cal.verts.new((cx_w, dk_y + cw * 0.5, 1.66 - ch_c * 0.5)),
@@ -2570,12 +2803,12 @@ def build_japanese_1k_apartment(
                          3.4, 2.2, 0.0, (0.14, 0.86, 1.00), vis_g=True, cast_shadow=False)
         cyan_win_light = lo_cy.data
     else:
-        add_area("MoonPortalKey", (0.0, y_win + 1.2, 1.95), (math.radians(-76.0), 0.0, 0.0),
-                 3.4, 2.2, 240.0, (0.34, 0.44, 0.98), vis_g=False, cast_shadow=False)
+        add_area("MoonPortalKey", (0.0, y_win + 1.2, 2.05), (math.radians(-76.0), 0.0, 0.0),
+                 3.6, 2.4, 285.0, (0.34, 0.56, 0.98), vis_g=True, cast_shadow=True)
         add_area("NightVioletFill", (-0.6, y_mid, height - 0.25), (0.0, 0.0, 0.0),
-                 3.8, 6.2, 108.0, (0.28, 0.32, 0.72), vis_g=False, cast_shadow=False)
-        add_area("ShelfAccent", (-1.2, 4.30, 2.35), (math.radians(22.0), math.radians(-42.0), 0.0),
-                 1.4, 2.2, 60.0, (0.42, 0.50, 0.96), vis_g=False, cast_shadow=False)
+                 4.4, 6.8, 128.0, (0.28, 0.32, 0.74), vis_g=False, cast_shadow=False)
+        add_area("ShelfAccent", (-1.4, 4.30, 2.35), (math.radians(22.0), math.radians(-42.0), 0.0),
+                 1.6, 2.4, 78.0, (0.86, 0.40, 0.62), vis_g=False, cast_shadow=False)
 
     apt_info = {
         "root": root,
@@ -2634,11 +2867,11 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
     )
     mat_mullion = make_pbr_mat("TkyMullionAlum", (0.025, 0.048, 0.095, 1.0), metallic=0.85, roughness=0.25, coat=0.30)
     mat_glass   = make_pbr_mat("TkyCurtainGlass", (0.012, 0.028, 0.072, 1.0), metallic=0.18, roughness=0.06, coat=1.0, coat_rough=0.03)
-    # Authentic Yoru ni Kakeru Official MV Window Glows: Calibrated lower luminance so 3D lyrics pop crisply with ZERO white-on-white glare!
-    mat_w_warm  = make_pbr_mat("TkyWinSakura", (0.94, 0.36, 0.56, 1.0), 0.0, 0.3, 0.0, emission=(0.88, 0.30, 0.52, 1.0), emission_str=1.22)
-    mat_w_ivor  = make_pbr_mat("TkyWinIce",    (0.48, 0.66, 0.90, 1.0), 0.0, 0.3, 0.0, emission=(0.42, 0.58, 0.84, 1.0), emission_str=0.88)
-    mat_w_rose  = make_pbr_mat("TkyWinMint",   (0.28, 0.78, 0.76, 1.0), 0.0, 0.3, 0.0, emission=(0.24, 0.72, 0.72, 1.0), emission_str=1.15)
-    mat_beacon  = make_pbr_mat("TkyMagentaBcn",(1.0, 0.10, 0.42, 1.0),  0.0, 0.1, 0.0, emission=(1.0, 0.08, 0.40, 1.0),  emission_str=5.6)
+    # Authentic Yoru ni Kakeru Official MV Window Glows (Nina Ai: Coral-Pink #F06277, Cyan-Mint #5EC2C6, Deep Indigo!)
+    mat_w_warm  = make_pbr_mat("TkyWinSakura", PALETTE_MV["coral_pink"], 0.0, 0.28, 0.0, emission=PALETTE_MV["coral_pink"], emission_str=1.65)
+    mat_w_ivor  = make_pbr_mat("TkyWinIce",    (0.46, 0.64, 0.94, 1.0),  0.0, 0.28, 0.0, emission=(0.40, 0.58, 0.92, 1.0), emission_str=1.05)
+    mat_w_rose  = make_pbr_mat("TkyWinMint",   PALETTE_MV["cyan_mint"],  0.0, 0.28, 0.0, emission=PALETTE_MV["cyan_mint"],  emission_str=1.55)
+    mat_beacon  = make_pbr_mat("TkyMagentaBcn",(1.0, 0.14, 0.44, 1.0),   0.0, 0.10, 0.0, emission=(1.0, 0.12, 0.42, 1.0),  emission_str=6.4)
 
     bm_ca, bm_cb, bm_mul, bm_gl = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     bm_ww, bm_wi, bm_wr, bm_bc  = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
@@ -2827,7 +3060,7 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
     o_st.data.materials.append(mat_asphalt)
     link_obj(o_st, col); o_st.parent = root
 
-    # Real Poly Haven CC0 Street Lamps spaced cleanly along sidewalks (soft warm glow down onto wet asphalt — ZERO blinding orbs in camera eye!)
+    # Real Poly Haven CC0 Street Lamps spaced cleanly along sidewalks (soft glow down onto wet asphalt, ZERO blinding orbs!)
     master_lamp = import_cc0_model(
         "MasterStreetLamp", os.path.join(mod_dir, "street_lamp_01"), col,
         parent=root, location=(-7.6, 38.0, -11.5), rotation=(0.0, 0.0, 0.0), scale=1.30
@@ -2839,14 +3072,39 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
                     clone_hierarchy_linked(master_lamp, f"StLamp_{int(side)}_{int(ly)}", col, parent=root,
                                            location=(side * 7.6, ly, -11.5),
                                            rotation=(0.0, 0.0, math.radians(180.0 if side > 0 else 0.0)), scale=1.30)
-                # Official MV Aqua-Mint & Sakura-Coral downward street spotlights casting vivid reflections on wet asphalt!
+                # Official MV Cyan-Mint (#5EC2C6) & Coral-Pink (#F06277) downward street spotlights casting vivid reflections on wet asphalt!
                 ld = bpy.data.lights.new(f"StSpot_{int(side)}_{int(ly)}", type='SPOT')
-                ld.energy = 340.0; ld.spot_size = math.radians(105.0); ld.spot_blend = 0.65
-                ld.color = (0.42, 0.88, 0.96) if (int(ly) % 32 == 6) else (1.0, 0.46, 0.68)
+                ld.energy = 420.0; ld.spot_size = math.radians(108.0); ld.spot_blend = 0.68
+                ld.color = PALETTE_MV["cyan_mint"][:3] if (int(ly) % 32 == 6) else PALETTE_MV["coral_pink"][:3]
                 lo = bpy.data.objects.new(f"StSpot_{int(side)}_{int(ly)}", ld)
                 lo.location = (side * 6.8, ly, -6.4)
                 lo.rotation_euler = (0.0, 0.0, 0.0)
                 link_obj(lo, col); lo.parent = root
+
+    # Bounded EEVEE Next T4 Volumetric Night Canyon Atmosphere + Coral-Pink & Cyan-Mint Volumetric Light Shafts!
+    build_volumetric_fog_box(
+        "TkyCanyonVolFog", col,
+        location=(0.0, 0.5 * (y_start + y_end), 4.5),
+        size=(26.0, (y_end - y_start) + 12.0, 34.0),
+        color=(0.045, 0.065, 0.195, 1.0),
+        density=0.0058, anisotropy=0.64, parent=root
+    )
+    for bi_v, (vx, vy, vz, vrot, vcol) in enumerate([
+        (-7.2, 40.0, 10.5, (math.radians(52.0), math.radians(-38.0), 0.0), PALETTE_MV["coral_pink"][:3]),
+        ( 7.2, 52.0, 11.2, (math.radians(54.0), math.radians( 38.0), 0.0), PALETTE_MV["cyan_mint"][:3]),
+        (-7.2, 64.0, 11.8, (math.radians(50.0), math.radians(-36.0), 0.0), PALETTE_MV["twilight_rose"][:3]),
+        ( 7.2, 76.0, 11.0, (math.radians(52.0), math.radians( 36.0), 0.0), PALETTE_MV["cyan_mint"][:3]),
+    ]):
+        ld_v = bpy.data.lights.new(f"TkyVolBeam_{bi_v}", type='SPOT')
+        ld_v.energy = 2600.0
+        ld_v.spot_size = math.radians(58.0)
+        ld_v.spot_blend = 0.85
+        ld_v.color = vcol
+        ld_v.use_shadow = False
+        lo_v = bpy.data.objects.new(f"TkyVolBeam_{bi_v}", ld_v)
+        lo_v.location = (vx, vy, vz)
+        lo_v.rotation_euler = vrot
+        link_obj(lo_v, col); lo_v.parent = root
 
     # --- V6 DENSE JAPANESE URBAN DETAILS: UTILITY POLES, OVERHEAD POWERLINES, VERTICAL NEON SIGNS, CC0 AC UNITS & BOKEH MOTES ---
     mat_pole = make_pbr_mat("TkyUtilPole",  (0.08, 0.09, 0.12, 1.0), metallic=0.25, roughness=0.68)
@@ -3008,33 +3266,33 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     tex_dir = os.path.join(cc0_dir, "textures")
     rng = random.Random(20200511)
 
-    # Chronological Phase 2: Warm Orange-Coral-Pink Sunset Rooftop Concrete & Horizon Mist
+    # Official MV Nina Ai Sunset Rooftop Palette: Rose-Pink (#F06277) + Magenta + Twilight Violet (ZERO dull orange!)
     mat_deck = make_cc0_pbr_mat(
         "DawnConcreteDeck", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.32, 0.32, 0.32), tint=(0.98, 0.72, 0.68, 1.0), tint_fac=0.74,
-        rough_mult=0.88, rough_add=0.18, normal_str=1.20, coat=0.04, coat_rough=0.45, val_boost=1.48
+        scale=(0.32, 0.32, 0.32), tint=(0.76, 0.56, 0.72, 1.0), tint_fac=0.72,
+        rough_mult=0.82, rough_add=0.14, normal_str=1.20, coat=0.08, coat_rough=0.38, val_boost=1.42
     )
-    mat_steel = make_pbr_mat("DawnGalvSteel", (0.78, 0.70, 0.72, 1.0), metallic=0.80, roughness=0.34, coat=0.14)
-    mat_wire  = make_pbr_mat("DawnChainWire", (0.72, 0.64, 0.68, 1.0), metallic=0.58, roughness=0.44, coat=0.08)
-    # Atmospheric sunset skyline silhouette shader harmonized in orange-coral-pink mist!
+    mat_steel = make_pbr_mat("DawnGalvSteel", (0.76, 0.70, 0.82, 1.0), metallic=0.84, roughness=0.30, coat=0.18)
+    mat_wire  = make_pbr_mat("DawnChainWire", (0.72, 0.64, 0.78, 1.0), metallic=0.64, roughness=0.40, coat=0.12)
+    # Atmospheric twilight skyline silhouette harmonized in rose-pink / magenta / twilight violet mist!
     mat_sil = bpy.data.materials.new("DawnSkylineSil")
     mat_sil.use_nodes = True
     ds_nt = mat_sil.node_tree
     ds_bsdf = ds_nt.nodes["Principled BSDF"]
-    ds_bsdf.inputs["Metallic"].default_value = 0.10
-    ds_bsdf.inputs["Roughness"].default_value = 0.72
+    ds_bsdf.inputs["Metallic"].default_value = 0.14
+    ds_bsdf.inputs["Roughness"].default_value = 0.68
     ds_tc = ds_nt.nodes.new("ShaderNodeTexCoord")
     ds_br = ds_nt.nodes.new("ShaderNodeTexBrick")
     ds_br.offset = 0.0; ds_br.inputs["Scale"].default_value = 1.6
     ds_br.inputs["Mortar Size"].default_value = 0.05
     ds_br.inputs["Brick Width"].default_value = 0.8; ds_br.inputs["Row Height"].default_value = 0.42
-    ds_br.inputs["Color1"].default_value = (0.58, 0.34, 0.42, 1.0)
-    ds_br.inputs["Color2"].default_value = (0.68, 0.42, 0.48, 1.0)
-    ds_br.inputs["Mortar"].default_value = (0.48, 0.28, 0.36, 1.0)
+    ds_br.inputs["Color1"].default_value = (0.28, 0.15, 0.36, 1.0)
+    ds_br.inputs["Color2"].default_value = (0.38, 0.20, 0.46, 1.0)
+    ds_br.inputs["Mortar"].default_value = (0.20, 0.11, 0.28, 1.0)
     ds_nt.links.new(ds_tc.outputs["Object"], ds_br.inputs["Vector"])
     ds_nt.links.new(ds_br.outputs["Color"], ds_bsdf.inputs["Base Color"])
-    ds_bsdf.inputs["Emission Color"].default_value = (0.96, 0.46, 0.48, 1.0)
-    ds_bsdf.inputs["Emission Strength"].default_value = 0.42
+    ds_bsdf.inputs["Emission Color"].default_value = (0.86, 0.24, 0.48, 1.0)
+    ds_bsdf.inputs["Emission Strength"].default_value = 0.36
 
     bm_d = bmesh.new(); bmesh.ops.create_grid(bm_d, x_segments=1, y_segments=1, size=1.0)
     m_d = bpy.data.meshes.new("DawnDeckM"); bm_d.to_mesh(m_d); bm_d.free()
@@ -3291,15 +3549,23 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     o_ant = bpy.data.objects.new("RoofAntenna", m_ant); o_ant.data.materials.append(mat_steel)
     link_obj(o_ant, col); o_ant.parent = root
 
-    # Soft Sakura-Peach Dawn Sky Bounce Fill so camera-facing concrete & water tank glow pastel mauve (ZERO black shadow faces!)
+    # Soft Rose-Violet Twilight Sky Bounce Fill + Bounded Volumetric Twilight Mist (ZERO dull orange!)
     ld_db = bpy.data.lights.new("DawnSkyBounce", type='AREA')
     ld_db.shape = 'RECTANGLE'; ld_db.size = 24.0; ld_db.size_y = 14.0
-    ld_db.energy = 640.0; ld_db.color = (1.0, 0.80, 0.85)
+    ld_db.energy = 680.0; ld_db.color = (0.94, 0.48, 0.76)
     lo_db = bpy.data.objects.new("DawnSkyBounce", ld_db)
     lo_db.location = (-2.0, y_center - 4.0, 9.5)
     lo_db.rotation_euler = (math.radians(52.0), math.radians(-12.0), 0.0)
     lo_db.visible_camera = False; lo_db.visible_glossy = False
     link_obj(lo_db, col); lo_db.parent = root
+
+    build_volumetric_fog_box(
+        "DawnTwilightVolFog", col,
+        location=(0.0, y_center + 14.0, 5.5),
+        size=(52.0, 44.0, 22.0),
+        color=(0.76, 0.26, 0.56, 1.0),
+        density=0.0042, anisotropy=0.68, parent=root
+    )
 
     return root
 
@@ -3355,17 +3621,17 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
     char_timings = []
     for w_idx, wd in enumerate(words_data):
         txt = wd["text"]
-        ws, we = wd["start"], wd["end"]
+        ws, we = float(wd["start"]), float(wd["end"])
         n_ch = max(1, len(txt))
         w_dur = max(0.08, we - ws)
         for c_idx, ch in enumerate(txt):
             full_str += ch
             cs = ws + (c_idx / n_ch) * w_dur
             ce = ws + ((c_idx + 1) / n_ch) * w_dur
-            char_timings.append((ch, cs, ce))
+            char_timings.append((ch, cs, ce, w_idx, ws, we, c_idx / max(1, n_ch - 1) if n_ch > 1 else 0.5))
         if w_idx < len(words_data) - 1:
             full_str += " "
-            char_timings.append((" ", we, we))
+            char_timings.append((" ", we, we, w_idx, ws, we, 1.0))
 
     xs = measure_blender_char_offsets(full_str, font_obj, size, tracking=tracking, word_space=word_space)
     total_w = xs[-1]
@@ -3395,20 +3661,28 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
     nt_s.links.new(tc_s.outputs["Object"], ns_s.inputs["Vector"])
     mr_s = nt_s.nodes.new("ShaderNodeMapRange"); mr_s.clamp = True
     mr_s.inputs["From Min"].default_value = 0.30; mr_s.inputs["From Max"].default_value = 0.70
-    mr_s.inputs["To Min"].default_value = max(0.06, side_rough - 0.04)
-    mr_s.inputs["To Max"].default_value = min(0.45, side_rough + 0.08)
+    mr_s.inputs["To Min"].default_value = max(0.05, side_rough - 0.05)
+    mr_s.inputs["To Max"].default_value = min(0.42, side_rough + 0.07)
     nt_s.links.new(ns_s.outputs["Fac"], mr_s.inputs["Value"])
     nt_s.links.new(mr_s.outputs["Result"], bsdf_s.inputs["Roughness"])
-    bsdf_s.inputs["Metallic"].default_value = side_metallic
-    bsdf_s.inputs["Coat Weight"].default_value = 0.75
-    bsdf_s.inputs["Coat Roughness"].default_value = 0.08
+    bsdf_s.inputs["Metallic"].default_value = max(0.75, side_metallic)
+    bsdf_s.inputs["Specular IOR Level"].default_value = 0.65
+    bsdf_s.inputs["Coat Weight"].default_value = 0.85
+    bsdf_s.inputs["Coat Roughness"].default_value = 0.05
+    bsdf_s.inputs["Alpha"].default_value = 1.0
 
+    # Native Blender Curve 3D extrusion + smooth offset bevel (eliminates bmesh bevel cracks on sharp Mincho serifs like "Kimi ni"!)
+    bev_depth = min(0.0042, size * 0.0052) if bevel <= 0.0 else min(float(bevel), size * 0.0065)
     char_entries = []
-    for i, (ch, cs, ce) in enumerate(char_timings):
+    non_space_total = sum(1 for item in char_timings if item[0] != " ")
+    non_space_idx = 0
+    for i, (ch, cs, ce, w_idx, ws, we, u_in_w) in enumerate(char_timings):
         if ch == " ":
             continue
         x_left = xs[i] - total_w * 0.5
         x_mid  = (xs[i] + xs[i + 1]) * 0.5 - total_w * 0.5
+        u_phrase = non_space_idx / max(1, non_space_total - 1) if non_space_total > 1 else 0.5
+        non_space_idx += 1
 
         cv = bpy.data.curves.new(f"_TmpC_{name}_{i}", type='FONT')
         cv.body = ch
@@ -3417,9 +3691,11 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         cv.shear = italic_shear
         cv.align_x = 'LEFT'
         cv.align_y = 'BOTTOM_BASELINE'
-        cv.extrude = 0.0
-        cv.bevel_depth = 0.0
-        cv.resolution_u = 16
+        cv.fill_mode = 'BOTH'
+        cv.extrude = extrude
+        cv.bevel_depth = bev_depth
+        cv.bevel_resolution = 3
+        cv.resolution_u = 18
 
         tmp_o = bpy.data.objects.new(f"_TmpC_{name}_{i}", cv)
         col.objects.link(tmp_o)
@@ -3430,56 +3706,22 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
 
         bm_c = bmesh.new()
         bm_c.from_mesh(mesh)
-        bmesh.ops.remove_doubles(bm_c, verts=bm_c.verts, dist=0.00015)
-        for v in bm_c.verts:
-            v.co.z = extrude
-        for fc in bm_c.faces:
-            fc.material_index = 0
-            fc.smooth = False
-            if fc.normal.z < 0:
-                fc.normal_flip()
-        border_edges = [e for e in bm_c.edges if len(e.link_faces) == 1]
-        ret = bmesh.ops.extrude_edge_only(bm_c, edges=border_edges)
-        ext_verts = [g for g in ret["geom"] if isinstance(g, bmesh.types.BMVert)]
-        ext_faces = [g for g in ret["geom"] if isinstance(g, bmesh.types.BMFace)]
-        for v in ext_verts:
-            v.co.z = -extrude
-        for fc in ext_faces:
-            fc.material_index = 1
-            fc.smooth = True
-        # Spike-proof physical 3D metallic micro-chamfer bevel along front contour (clamp_overlap=True -> ZERO spikes!)
-        front_edges = [e for e in bm_c.edges if all(abs(v.co.z - extrude) < 0.001 for v in e.verts) and len(e.link_faces) == 2]
-        if front_edges:
-            bev_off = min(0.006, size * 0.0075)
-            bmesh.ops.bevel(bm_c, geom=front_edges, offset=bev_off, segments=2, affect='EDGES', clamp_overlap=True, profile=0.5)
-        # Watertight back cap welded cleanly to extruded border vertices
-        bm_back = bmesh.new()
-        bm_back.from_mesh(mesh)
-        bmesh.ops.remove_doubles(bm_back, verts=bm_back.verts, dist=0.00015)
-        for v in bm_back.verts:
-            v.co.z = -extrude
-        for fc in bm_back.faces:
-            fc.material_index = 1
-            fc.smooth = False
-            fc.normal_flip()
-        m_tmp = bpy.data.meshes.new(f"_TmpB_{name}_{i}")
-        bm_back.to_mesh(m_tmp); bm_back.free()
-        bm_c.from_mesh(m_tmp)
-        bpy.data.meshes.remove(m_tmp)
-        bmesh.ops.remove_doubles(bm_c, verts=bm_c.verts, dist=0.00015)
+        bmesh.ops.remove_doubles(bm_c, verts=bm_c.verts, dist=0.00008)
+        bmesh.ops.dissolve_degenerate(bm_c, dist=0.00008, edges=bm_c.edges)
         bmesh.ops.recalc_face_normals(bm_c, faces=bm_c.faces)
         bm_c.normal_update()
-        # Lock exact material slots: flat front porcelain face (cz > extrude - 0.0012) = Slot 0; chamfer bevel + deep 3D sides = Slot 1 (Brushed Metal!)
+
+        z_max = max((v.co.z for v in bm_c.verts), default=extrude + bev_depth)
+        front_z_thresh = z_max - max(0.0015, bev_depth * 0.38)
+        # Watertight face classification: strictly flat +Z front cap = Slot 0 (Porcelain/Lacquer), curved bevel + extruded metallic wall + back = Slot 1!
         for fc in bm_c.faces:
             cz = fc.calc_center_median().z
-            if cz > extrude - 0.0012:
+            if fc.normal.z > 0.92 and cz >= front_z_thresh:
                 fc.material_index = 0
                 fc.smooth = False
             else:
                 fc.material_index = 1
-                fc.smooth = (abs(cz) < extrude * 0.96)
-        bm_c.to_mesh(mesh); bm_c.free()
-        mesh.update()
+                fc.smooth = (abs(fc.normal.z) < 0.92)
 
         mat_front = bpy.data.materials.new(f"FrontMat_{name}_{i}")
         mat_front.use_nodes = True
@@ -3492,46 +3734,45 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         ao_n.samples = 8; ao_n.inside = False; ao_n.only_local = False
         ao_n.inputs["Distance"].default_value = 0.35
         ao_rmp = nt_f.nodes.new("ShaderNodeValToRGB")
-        ao_rmp.color_ramp.elements[0].position = 0.15
-        ao_rmp.color_ramp.elements[0].color = (0.30, 0.26, 0.32, 1.0) if id_dark else (0.24, 0.26, 0.34, 1.0)
+        ao_rmp.color_ramp.elements[0].position = 0.14
+        ao_rmp.color_ramp.elements[0].color = (0.34, 0.28, 0.36, 1.0) if id_dark else (0.28, 0.30, 0.40, 1.0)
         ao_rmp.color_ramp.elements[1].position = 0.90
         ao_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         nt_f.links.new(ao_n.outputs["AO"], ao_rmp.inputs["Fac"])
         ao_mix = nt_f.nodes.new("ShaderNodeMix")
-        ao_mix.data_type = 'RGBA'; ao_mix.blend_type = 'MULTIPLY'; ao_mix.inputs[0].default_value = 1.0
+        ao_mix.data_type = 'RGBA'; ao_mix.blend_type = 'MULTIPLY'; ao_mix.inputs[0].default_value = 0.82
         nt_f.links.new(col_node.outputs[0], ao_mix.inputs[6])
         nt_f.links.new(ao_rmp.outputs["Color"], ao_mix.inputs[7])
         nt_f.links.new(ao_mix.outputs[2], bsdf.inputs["Base Color"])
         ns_r = nt_f.nodes.new("ShaderNodeTexNoise")
-        ns_r.inputs["Scale"].default_value = 22.0; ns_r.inputs["Detail"].default_value = 4.0; ns_r.inputs["Roughness"].default_value = 0.55
+        ns_r.inputs["Scale"].default_value = 24.0; ns_r.inputs["Detail"].default_value = 4.0; ns_r.inputs["Roughness"].default_value = 0.52
         nt_f.links.new(tc_f.outputs["Object"], ns_r.inputs["Vector"])
         mr_r = nt_f.nodes.new("ShaderNodeMapRange"); mr_r.clamp = True
         mr_r.inputs["From Min"].default_value = 0.30; mr_r.inputs["From Max"].default_value = 0.70
-        mr_r.inputs["To Min"].default_value = 0.22 if id_dark else 0.16
-        mr_r.inputs["To Max"].default_value = 0.34 if id_dark else 0.28
+        mr_r.inputs["To Min"].default_value = 0.16 if id_dark else 0.11
+        mr_r.inputs["To Max"].default_value = 0.28 if id_dark else 0.22
         nt_f.links.new(ns_r.outputs["Fac"], mr_r.inputs["Value"])
         nt_f.links.new(mr_r.outputs["Result"], bsdf.inputs["Roughness"])
-        bsdf.inputs["Metallic"].default_value = 0.22 if chrome_front else 0.0
-        bsdf.inputs["Specular IOR Level"].default_value = 0.50 if chrome_front else 0.34
-        bsdf.inputs["Coat Weight"].default_value = 0.35 if chrome_front else 0.42
-        bsdf.inputs["Coat Roughness"].default_value = 0.08
+        bsdf.inputs["Metallic"].default_value = 0.42 if chrome_front else 0.14
+        bsdf.inputs["IOR"].default_value = 1.52
+        bsdf.inputs["Specular IOR Level"].default_value = 0.68 if chrome_front else 0.56
+        bsdf.inputs["Coat Weight"].default_value = 0.90
+        bsdf.inputs["Coat Roughness"].default_value = 0.045
         bsdf.inputs["Emission Color"].default_value = front_dim
         bsdf.inputs["Emission Strength"].default_value = 0.0
+        bsdf.inputs["Alpha"].default_value = 1.0
 
+        # IMPORTANT: attach BOTH material slots BEFORE bm_c.to_mesh(mesh) so Blender preserves face material_index 0 vs 1!
         mesh.materials.clear()
         mesh.materials.append(mat_front)
         mesh.materials.append(mat_side)
+        bm_c.to_mesh(mesh)
+        bm_c.free()
+        mesh.update()
 
         obj = bpy.data.objects.new(f"C_{name}_{i}", mesh)
         link_obj(obj, col)
         obj.parent = root
-
-        # Razor-clean Edge Split keeps curved 3D metallic chamfers & sidewalls silky smooth while locking crisp vector front edges!
-        es = obj.modifiers.new("CrispEdgeSplit", 'EDGE_SPLIT')
-        es.split_angle = math.radians(38.0)
-        es.use_edge_angle = True
-
-        # V12 ZERO CHEAP BLACK STICKER OUTLINE (CRim REMOVED -> pure sculptural 3D Blender porcelain + brushed metallic bevel & extrusion!)
 
         if curve_radius > 0.5:
             ang = x_mid / curve_radius
@@ -3545,6 +3786,7 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         obj.rotation_euler = (math.pi * 0.5, 0.0, rot_z)
         char_entries.append({
             "obj": obj, "bsdf": bsdf, "col_node": col_node, "cs": cs, "ce": ce,
+            "word_idx": w_idx, "ws": ws, "we": we, "u_in_word": u_in_w, "u_phrase": u_phrase,
             "bx": bx, "by": by, "rot_z": rot_z,
             "lit_col": front_lit, "dim_col": front_dim,
             "chrome": chrome_front, "emit_cap": lit_emit_cap,
@@ -3676,6 +3918,9 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         m_sub.materials.clear()
         m_sub.materials.append(m_fg)
         m_sub.materials.append(m_sd)
+        for p in m_sub.polygons:
+            p.material_index = 0 if (p.normal.z > 0.92 and p.center.z > ext_s - 0.0010) else 1
+        m_sub.update()
         id_obj = bpy.data.objects.new(f"ID_{name}_Fg", m_sub)
         id_obj.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
         id_obj.location = (0.0, -0.014, -size * 0.36 - id_size * 0.72)
@@ -3743,10 +3988,11 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
 
 def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None, ent_dur=0.40, exit_dur=0.18, exit_dir=(0.0, -1.0, 0.0)):
     """
-    V11 LAYERED PER-CHARACTER 3D KINETIC TYPOGRAPHY ENGINE:
-    1. Staggered Entrance (1-2 frames/char) with BACK ease-out overshoot following vocal syllables.
-    2. Idle Buoyancy during hold phase: subtle sinusoidal Z float (+/-0.015m) & local rotation (+/-1.2 deg).
-    3. Exit Momentum: glides & fades smoothly along outgoing camera travel vector!
+    CINEMA 60FPS PER-CHARACTER 3D KINETIC TYPOGRAPHY + SPOTIFY-STYLE TRAVELING LIGHT SWEEP:
+    1. 12 distinct non-redundant 3D kinetic choreographies preserving deep 3D world parallax.
+    2. Spotify-style traveling light wavefront synced to exact word/character timestamps (cs..ce):
+       unsung sculpted state -> active radiant traveling sweep + micro-lift -> sustained sung glow.
+    3. 100% OPAQUE solid geometry (Alpha=1.0 ALWAYS -> zero EEVEE DITHERED cracks on thin serifs!).
     """
     t0 = entry["t_start"] if t_min is None else t_min
     t1 = entry["t_end"]   if t_max is None else t_max
@@ -3757,131 +4003,218 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
 
     n_ch = max(1, len(entry["chars"]))
     u_out = clamp01((t - (t1 - exit_dur)) / max(0.06, exit_dur))
-    e_out = u_out * u_out * u_out  # snappy cubic ease-in exit
+    e_out = u_out * u_out * u_out
     global_fade = 1.0 - smootherstep(u_out)
 
-    # 1-2 frame stagger per character (0.042s..0.055s) bounded cleanly within ent_dur
-    stagger = min(0.052, (ent_dur * 0.46) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+    stagger = min(0.048, (ent_dur * 0.44) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
     char_in_dur = max(0.18, ent_dur - stagger * (n_ch - 1))
     ex_x, ex_y, ex_z = exit_dir
+    mid_idx = 0.5 * (n_ch - 1)
 
     for idx_c, ce in enumerate(entry["chars"]):
         cs, cend = ce["cs"], ce["ce"]
-        u_in = clamp01((t - (t0 + idx_c * stagger)) / char_in_dur)
-        # Authentic BACK ease-out overshoot entrance (subtle lively pop settling smoothly to 1.0!)
-        e_back = ease_out_back(u_in, s=1.25)
-        e_in   = 1.0 - pow(1.0 - u_in, 3.0)
-        rem    = 1.0 - e_back  # goes 1 -> -0.05 overshoot -> 0.0!
+        c_mid = 0.5 * (cs + cend)
+        u_phrase = ce.get("u_phrase", idx_c / max(1, n_ch - 1))
+        dist_center = abs(idx_c - mid_idx) / max(1.0, mid_idx) if n_ch > 2 else 0.0
+        sign_side = -1.0 if idx_c < mid_idx else (1.0 if idx_c > mid_idx else 0.0)
 
-        u_lit = clamp01((t - (cs - 0.02)) / max(0.06, cend - cs))
-        pulse = math.sin(math.pi * u_lit) if (0.0 < u_lit < 1.0) else 0.0
+        # Center-outward stagger for fan_spread, alternating for parallax_split, left-to-right otherwise
+        if style == 'fan_spread':
+            char_delay = dist_center * (ent_dur * 0.42)
+        elif style == 'parallax_split':
+            char_delay = ((idx_c // 2) / max(1, (n_ch + 1) // 2)) * (ent_dur * 0.36)
+        else:
+            char_delay = idx_c * stagger
+
+        u_in = clamp01((t - (t0 + char_delay)) / char_in_dur)
+        char_vis = (u_in > 0.004 and global_fade > 0.004)
+        ce["obj"].hide_render = not char_vis
+        ce["obj"].hide_viewport = not char_vis
+        if not char_vis:
+            continue
+
+        e_back = ease_out_back(u_in, s=1.22)
+        e_in = 1.0 - pow(1.0 - u_in, 3.0)
+        rem = 1.0 - e_back
+        exit_sc = lerp(1.0, 0.01, smootherstep(max(0.0, (u_out - 0.55) / 0.45)))
+
+        # Spotify-style continuous traveling light wavefront synced to lyrics.json word timestamps
+        char_span = max(0.055, cend - cs)
+        u_lit = clamp01((t - (cs - 0.03)) / char_span)
         lit = smootherstep(u_lit)
+        # Smooth Gaussian wavefront peaking right as vocal crosses this character
+        dt_wave = (t - c_mid) / max(0.085, char_span * 1.15)
+        wave_peak = math.exp(-dt_wave * dt_wave)
+        pulse = math.sin(math.pi * u_lit) if (0.0 < u_lit < 1.0) else 0.0
+        sweep_pop = max(pulse * 0.65, wave_peak)
 
-        # Idle Buoyancy during hold phase: sinusoidal Z float (+/-0.015m) + local rotation (+/-1.2 deg)
+        # Subtle alive idle buoyancy in 60fps hold phase
         hold_w = smootherstep((u_in - 0.65) / 0.35) * (1.0 - smootherstep(u_out * 1.4))
-        buoy_z  = 0.015 * math.sin(2.55 * t + idx_c * 0.58) * hold_w
-        buoy_rz = math.radians(1.2) * math.sin(2.05 * t + idx_c * 0.74) * hold_w
-        buoy_rx = math.radians(0.9) * math.cos(1.85 * t + idx_c * 0.62) * hold_w
+        buoy_z = 0.014 * math.sin(2.55 * t + idx_c * 0.58) * hold_w
+        buoy_rz = math.radians(1.1) * math.sin(2.05 * t + idx_c * 0.74) * hold_w
+        buoy_rx = math.radians(0.85) * math.cos(1.85 * t + idx_c * 0.62) * hold_w
 
         dx, dy, dz = 0.0, 0.0, 0.0
         rx, ry, rz = math.pi * 0.5, 0.0, ce["rot_z"]
         sc = 1.0
 
         if style == 'hinge_flip':
-            rz += math.radians(74.0 * max(0.0, 1.0 - e_in)) + buoy_rz
+            rz += math.radians(76.0 * max(0.0, 1.0 - e_in)) + buoy_rz
             rx += math.radians(-14.0 * rem) + buoy_rx
-            dz  = -0.28 * rem + 0.015 * pulse + buoy_z + ex_z * 1.60 * e_out
-            dy  =  0.32 * rem - 0.045 * pulse + ex_y * 2.15 * e_out
-            dx  =  ex_x * 1.60 * e_out
-            sc  = max(0.02, lerp(0.38, 1.0, e_back) + 0.018 * pulse) * lerp(1.0, 1.22, e_out)
+            dz = -0.26 * rem + 0.028 * sweep_pop + buoy_z + ex_z * 1.50 * e_out
+            dy =  0.34 * rem - 0.055 * sweep_pop + ex_y * 2.10 * e_out
+            dx =  ex_x * 1.50 * e_out
+            sc = max(0.01, lerp(0.32, 1.0, e_back) * (1.0 + 0.045 * sweep_pop)) * exit_sc
 
-        elif style == 'wave_cascade' or style == 'zipper_split':
-            dz  = -0.52 * rem + 0.016 * pulse + buoy_z + ex_z * 1.50 * e_out
-            dy  =  0.58 * rem - 0.045 * pulse + ex_y * 2.25 * e_out
-            dx  =  ex_x * 1.60 * e_out
-            rx += math.radians(22.0 * rem) + buoy_rx
+        elif style in ('wave_cascade', 'kinetic_cascade', 'zipper_split'):
+            dz = -0.58 * rem + 0.032 * sweep_pop + buoy_z + ex_z * 1.45 * e_out
+            dy =  0.52 * rem - 0.055 * sweep_pop + ex_y * 2.15 * e_out
+            dx =  0.12 * math.sin(idx_c * 0.9) * rem + ex_x * 1.50 * e_out
+            rx += math.radians(24.0 * rem) + buoy_rx
             rz += buoy_rz
-            sc  = max(0.02, lerp(0.42, 1.0, e_back) + 0.018 * pulse) * lerp(1.0, 1.24, e_out)
+            sc = max(0.01, lerp(0.36, 1.0, e_back) * (1.0 + 0.048 * sweep_pop)) * exit_sc
 
-        elif style == 'slam_drop':
-            dz  =  1.05 * rem + 0.016 * pulse + buoy_z + ex_z * 1.50 * e_out
-            dy  =  0.32 * rem - 0.055 * pulse + ex_y * 2.35 * e_out
-            dx  =  ex_x * 1.60 * e_out
-            rx += math.radians(-18.0 * rem) + buoy_rx
-            rz += buoy_rz
-            sc  = max(0.02, lerp(1.38, 1.0, e_back) + 0.020 * pulse) * lerp(1.0, 1.26, e_out)
-
-        elif style == 'depth_rush':
-            dy  =  3.10 * rem - 0.055 * pulse + ex_y * 2.75 * e_out
-            dz  = -0.22 * rem + 0.014 * pulse + buoy_z + ex_z * 1.40 * e_out
-            dx  =  ex_x * 1.60 * e_out
-            rx += math.radians(20.0 * rem) + buoy_rx
-            rz += buoy_rz
-            sc  = max(0.02, lerp(0.30, 1.0, e_back) + 0.018 * pulse) * lerp(1.0, 1.30, e_out)
-
-        elif style == 'ribbon_arc':
-            ang_in = math.radians(44.0 * max(0.0, 1.0 - e_in))
-            dx  = -0.68 * math.sin(ang_in) + ex_x * 1.60 * e_out
-            dy  =  1.02 * (1.0 - math.cos(ang_in)) - 0.050 * pulse + ex_y * 2.05 * e_out
-            dz  = -0.32 * rem + 0.015 * pulse + buoy_z + ex_z * 1.40 * e_out
-            rz += ang_in * 0.62 + buoy_rz
+        elif style == 'parallax_split':
+            alt_sign = 1.0 if (idx_c % 2 == 0) else -1.0
+            dy = alt_sign * 1.45 * rem - 0.058 * sweep_pop + ex_y * 2.25 * e_out
+            dz = -alt_sign * 0.36 * rem + 0.030 * sweep_pop + buoy_z + ex_z * 1.40 * e_out
+            dx = sign_side * 0.28 * rem + ex_x * 1.45 * e_out
+            rz += math.radians(alt_sign * 22.0 * rem) + buoy_rz
             rx += buoy_rx
-            sc  = max(0.02, lerp(0.40, 1.0, e_back) + 0.018 * pulse) * lerp(1.0, 1.18, e_out)
+            sc = max(0.01, lerp(0.45, 1.0, e_back) * (1.0 + 0.046 * sweep_pop)) * exit_sc
+
+        elif style == 'editorial_wipe':
+            dz = -0.44 * max(0.0, 1.0 - e_in) + 0.026 * sweep_pop + buoy_z + 0.42 * e_out
+            dy =  0.18 * rem - 0.052 * sweep_pop + ex_y * 1.75 * e_out
+            dx =  ex_x * 1.30 * e_out
+            rx += math.radians(34.0 * max(0.0, 1.0 - e_in)) + buoy_rx
+            rz += buoy_rz
+            sc = max(0.01, lerp(0.28, 1.0, e_in) * (1.0 + 0.042 * sweep_pop)) * exit_sc
+
+        elif style in ('slam_drop', 'gravity_settle'):
+            dz =  1.10 * rem + 0.032 * sweep_pop + buoy_z + ex_z * 1.50 * e_out
+            dy =  0.34 * rem - 0.060 * sweep_pop + ex_y * 2.25 * e_out
+            dx =  ex_x * 1.50 * e_out
+            rx += math.radians(-20.0 * rem) + buoy_rx
+            ry += math.radians(sign_side * 8.0 * rem)
+            rz += buoy_rz
+            sc = max(0.01, lerp(1.36, 1.0, e_back) * (1.0 + 0.050 * sweep_pop)) * exit_sc
+
+        elif style in ('depth_rush', 'depth_converge'):
+            dy =  3.25 * rem - 0.060 * sweep_pop + ex_y * 2.65 * e_out
+            dz = -0.24 * rem + 0.028 * sweep_pop + buoy_z + ex_z * 1.40 * e_out
+            dx =  sign_side * 0.85 * rem + ex_x * 1.50 * e_out
+            rx += math.radians(18.0 * rem) + buoy_rx
+            rz += math.radians(-sign_side * 16.0 * rem) + buoy_rz
+            sc = max(0.01, lerp(0.24, 1.0, e_back) * (1.0 + 0.048 * sweep_pop)) * exit_sc
+
+        elif style == 'spiral_unfurl':
+            ang_sp = math.radians(56.0 * max(0.0, 1.0 - e_in)) * (1.0 if (idx_c % 2 == 0) else -1.0)
+            dx = -0.35 * math.sin(ang_sp) + ex_x * 1.45 * e_out
+            dy =  0.85 * abs(math.sin(ang_sp)) - 0.055 * sweep_pop + ex_y * 2.05 * e_out
+            dz = -0.45 * rem + 0.030 * sweep_pop + buoy_z + ex_z * 1.35 * e_out
+            ry += ang_sp * 0.55
+            rz += ang_sp * 0.45 + buoy_rz
+            rx += buoy_rx
+            sc = max(0.01, lerp(0.30, 1.0, e_back) * (1.0 + 0.046 * sweep_pop)) * exit_sc
+
+        elif style in ('ribbon_arc', 'orbital_arc'):
+            ang_in = math.radians(50.0 * max(0.0, 1.0 - e_in))
+            dx = -0.78 * math.sin(ang_in) + ex_x * 1.55 * e_out
+            dy =  1.15 * (1.0 - math.cos(ang_in)) - 0.055 * sweep_pop + ex_y * 2.05 * e_out
+            dz = -0.30 * rem + 0.030 * sweep_pop + buoy_z + ex_z * 1.35 * e_out
+            rz += ang_in * 0.68 + buoy_rz
+            rx += buoy_rx
+            sc = max(0.01, lerp(0.36, 1.0, e_back) * (1.0 + 0.046 * sweep_pop)) * exit_sc
+
+        elif style == 'fan_spread':
+            dx = -sign_side * (0.48 * dist_center) * rem + ex_x * 1.40 * e_out
+            dy =  0.62 * dist_center * rem - 0.055 * sweep_pop + ex_y * 1.85 * e_out
+            dz = -0.22 * rem + 0.030 * sweep_pop + buoy_z + ex_z * 1.35 * e_out
+            rz += math.radians(sign_side * 34.0 * dist_center * rem) + buoy_rz
+            rx += math.radians(-12.0 * rem) + buoy_rx
+            sc = max(0.01, lerp(0.34, 1.0, e_back) * (1.0 + 0.046 * sweep_pop)) * exit_sc
+
+        elif style == 'horizon_ascend':
+            dx = sign_side * 0.42 * dist_center * rem + ex_x * 1.25 * e_out
+            dz = -0.82 * rem + 0.032 * sweep_pop + buoy_z + (0.52 + ex_z) * e_out
+            dy =  0.28 * rem - 0.052 * sweep_pop + ex_y * 1.35 * e_out
+            rx += math.radians(-16.0 * rem) + buoy_rx
+            rz += buoy_rz
+            sc = max(0.01, lerp(0.42, 1.0, e_back) * (1.0 + 0.044 * sweep_pop)) * exit_sc
 
         else:  # 'monolith_rise'
-            dz  = -0.96 * rem + 0.016 * pulse + buoy_z + (0.45 + ex_z) * e_out
-            dy  =  0.32 * rem - 0.045 * pulse + ex_y * 1.25 * e_out
-            dx  =  ex_x * 1.40 * e_out
+            dz = -0.96 * rem + 0.030 * sweep_pop + buoy_z + (0.45 + ex_z) * e_out
+            dy =  0.32 * rem - 0.050 * sweep_pop + ex_y * 1.25 * e_out
+            dx =  ex_x * 1.40 * e_out
             rx += math.radians(-24.0 * rem) + buoy_rx
             rz += buoy_rz
-            sc  = max(0.02, lerp(0.48, 1.0, e_back) + 0.018 * pulse) * lerp(1.0, 0.88, e_out)
+            sc = max(0.01, lerp(0.46, 1.0, e_back) * (1.0 + 0.044 * sweep_pop)) * exit_sc
 
         ce["obj"].location = (ce["bx"] + dx, ce["by"] + dy, dz)
         ce["obj"].rotation_euler = (rx, ry, rz)
         ce["obj"].scale = (sc, sc, sc)
 
+        # Spotify-style traveling light sweep shading (unsung -> radiant wavefront -> sustained sung!)
         dc, lc = ce["dim_col"], ce["lit_col"]
         ec = (lerp(dc[0], lc[0], lit), lerp(dc[1], lc[1], lit), lerp(dc[2], lc[2], lit), 1.0)
+        # Radiant wavefront peak tint (subtle rose-ivory / champagne gleam right on active syllable)
+        wave_tint = (
+            min(1.0, lerp(ec[0], 1.00, 0.55 * wave_peak)),
+            min(1.0, lerp(ec[1], 0.94, 0.55 * wave_peak)),
+            min(1.0, lerp(ec[2], 0.98, 0.55 * wave_peak)),
+            1.0,
+        )
         bsdf = ce["bsdf"]
         col_node = ce["col_node"]
         em_cap = ce.get("emit_cap", 1.32)
+
         if ce["chrome"]:
-            col_node.outputs[0].default_value = (0.98, 0.99, 1.0, 1.0) if lit > 0.15 else (0.80, 0.85, 0.95, 1.0)
-            bsdf.inputs["Metallic"].default_value = 0.34
-            bsdf.inputs["Specular IOR Level"].default_value = 0.65
-            bsdf.inputs["Coat Weight"].default_value = 0.72
-            bsdf.inputs["Coat Roughness"].default_value = 0.06
-            bsdf.inputs["Emission Color"].default_value = (0.96, 0.98, 1.0, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.10, 0.28, lit) + 0.08 * pulse) * global_fade
+            col_node.outputs[0].default_value = wave_tint if (lit > 0.12 or wave_peak > 0.15) else (0.72, 0.78, 0.92, 1.0)
+            bsdf.inputs["Metallic"].default_value = 0.46
+            bsdf.inputs["Specular IOR Level"].default_value = 0.72
+            bsdf.inputs["Coat Weight"].default_value = 0.90
+            bsdf.inputs["Coat Roughness"].default_value = 0.045
+            bsdf.inputs["Emission Color"].default_value = wave_tint
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.08, 0.55, lit) + 0.78 * wave_peak) * global_fade
         elif entry["id_dark"]:
-            col_node.outputs[0].default_value = ec
-            bsdf.inputs["Metallic"].default_value = 0.05
-            bsdf.inputs["Specular IOR Level"].default_value = 0.45
-            bsdf.inputs["Coat Weight"].default_value = 0.48
-            bsdf.inputs["Coat Roughness"].default_value = 0.08
-            bsdf.inputs["Emission Color"].default_value = ec
-            bsdf.inputs["Emission Strength"].default_value = (lerp(0.0, 0.03, lit) + 0.02 * pulse) * global_fade
-        elif lc[0] > 0.60 and lc[1] < 0.25:
-            # Vibrant Coral-Rose / Crimson Lacquer (high contrast without muddy dark red or bloom blowout!)
-            col_node.outputs[0].default_value = ec
-            bsdf.inputs["Metallic"].default_value = 0.06
-            bsdf.inputs["Specular IOR Level"].default_value = 0.56
-            bsdf.inputs["Coat Weight"].default_value = 0.78
-            bsdf.inputs["Coat Roughness"].default_value = 0.07
-            bsdf.inputs["Emission Color"].default_value = ec
-            em_hi = min(0.75, max(0.32, em_cap * 0.65))
-            bsdf.inputs["Emission Strength"].default_value = (lerp(em_hi * 0.45, em_hi, lit) + 0.08 * pulse) * global_fade
+            # Dark velvet ink/rose on bright twilight sky: keep razor-dark base, add sleek traveling rose-champagne glint on active syllable!
+            dark_sweep = (
+                lerp(ec[0], min(0.55, ec[0] + 0.24), wave_peak),
+                lerp(ec[1], min(0.24, ec[1] + 0.08), wave_peak),
+                lerp(ec[2], min(0.42, ec[2] + 0.14), wave_peak),
+                1.0,
+            )
+            col_node.outputs[0].default_value = dark_sweep
+            bsdf.inputs["Metallic"].default_value = 0.18 + 0.16 * wave_peak
+            bsdf.inputs["Specular IOR Level"].default_value = 0.60 + 0.22 * wave_peak
+            bsdf.inputs["Coat Weight"].default_value = 0.85
+            bsdf.inputs["Coat Roughness"].default_value = 0.05
+            bsdf.inputs["Emission Color"].default_value = (1.00, 0.48, 0.68, 1.0)
+            bsdf.inputs["Emission Strength"].default_value = (lerp(0.0, 0.06, lit) + 0.26 * wave_peak) * global_fade
+        elif lc[0] > 0.60 and lc[1] < 0.35:
+            # Official MV Coral-Pink / Crimson Lacquer (#F06277 family) with vivid traveling spotlight wave
+            col_node.outputs[0].default_value = wave_tint
+            bsdf.inputs["Metallic"].default_value = 0.14
+            bsdf.inputs["Specular IOR Level"].default_value = 0.64
+            bsdf.inputs["Coat Weight"].default_value = 0.88
+            bsdf.inputs["Coat Roughness"].default_value = 0.05
+            bsdf.inputs["Emission Color"].default_value = wave_tint
+            em_hi = min(1.05, max(0.42, em_cap * 0.78))
+            bsdf.inputs["Emission Strength"].default_value = (lerp(em_hi * 0.28, em_hi, lit) + 0.72 * wave_peak) * global_fade
         else:
-            # Crisp Luminous Porcelain Night Sculpture (high legibility even over bright windows & night clouds!)
-            col_node.outputs[0].default_value = ec
-            bsdf.inputs["Metallic"].default_value = 0.03
-            bsdf.inputs["Specular IOR Level"].default_value = 0.50
-            bsdf.inputs["Coat Weight"].default_value = 0.62
-            bsdf.inputs["Coat Roughness"].default_value = 0.06
-            bsdf.inputs["Emission Color"].default_value = ec
-            em_hi = min(0.62, max(0.24, em_cap * 0.28))
-            bsdf.inputs["Emission Strength"].default_value = (lerp(em_hi * 0.55, em_hi, lit) + 0.09 * pulse) * global_fade
-        bsdf.inputs["Alpha"].default_value = clamp01(u_in * 2.4) * global_fade
+            # Luminous Porcelain & Glossy Lacquer Night Sculpture with clear Spotify traveling light sweep
+            col_node.outputs[0].default_value = wave_tint
+            bsdf.inputs["Metallic"].default_value = 0.12
+            bsdf.inputs["Specular IOR Level"].default_value = 0.62
+            bsdf.inputs["Coat Weight"].default_value = 0.86
+            bsdf.inputs["Coat Roughness"].default_value = 0.045
+            bsdf.inputs["Emission Color"].default_value = wave_tint
+            em_hi = min(0.95, max(0.38, em_cap * 0.44))
+            bsdf.inputs["Emission Strength"].default_value = (lerp(em_hi * 0.22, em_hi, lit) + 0.82 * wave_peak) * global_fade
+
+        # ALWAYS opaque solid 3D mesh (ZERO EEVEE DITHERED alpha cracks!)
+        bsdf.inputs["Alpha"].default_value = 1.0
 
     # Optional soft feathered backdrop scrim synced to phrase visibility
     u_sub_in = clamp01((t - t0) / max(0.10, min(0.24, ent_dur * 0.7)))
@@ -4185,7 +4518,8 @@ def compute_dynamic_fstop(focus_dist, bbox_width=0.0, lens_mm=30.0, min_fstop=1.
 def setup_cinema_camera_fcurves(
     cam_obj, cam_data, pos_keys, look_keys, roll_keys, lens_keys,
     fps, t_start, total_frames, focus_dist_fn,
-    hold_windows=None, noise_ranges=None, cut_times=None, extra_sample_times=None
+    hold_windows=None, noise_ranges=None, cut_times=None, extra_sample_times=None,
+    floor_z_min=None
 ):
     """
     Builds genuine cinema BEZIER F-Curves (FREE handles) for camera location, Euler rotation (strictly
@@ -4265,6 +4599,8 @@ def setup_cinema_camera_fcurves(
     for fr in frames_sorted:
         t = frame_times[fr]
         pos  = eval_keyed_spline(pos_keys,  t, vec=True)
+        if floor_z_min is not None and pos.z < floor_z_min:
+            pos.z = float(floor_z_min)
         look = eval_keyed_spline(look_keys, t, vec=True)
         roll_raw = math.radians(eval_keyed_spline(roll_keys, t, vec=False))
         roll = clamp_roll_rad(t, roll_raw)
@@ -4315,22 +4651,30 @@ def setup_cinema_camera_fcurves(
                     kp.handle_left  = (kp.co.x - 0.38 * dt_l, kp.co.y)
                     kp.handle_right = (kp.co.x + 0.38 * dt_r, kp.co.y)
                 else:
-                    # Smooth Catmull-Rom tangent slope for sweeping motion + crisp 0.15s..0.25s transition acceleration
+                    # Monotonic overshoot-clamped Catmull-Rom tangent slope (zero wild pitch spikes or floor dips!)
                     if 0 < idx_k < n_kp - 1:
                         prev_kp, next_kp = kps[idx_k - 1], kps[idx_k + 1]
                         if int(round(prev_kp.co.x)) in cut_frames or (fr_k in cut_frames):
                             slope = 0.0
                         else:
-                            slope = (next_kp.co.y - prev_kp.co.y) / max(1e-4, next_kp.co.x - prev_kp.co.x)
+                            s_l = (kp.co.y - prev_kp.co.y) / max(1e-4, kp.co.x - prev_kp.co.x)
+                            s_r = (next_kp.co.y - kp.co.y) / max(1e-4, next_kp.co.x - kp.co.x)
+                            if s_l * s_r <= 0.0:
+                                slope = 0.0  # Local extremum -> flat tangent prevents spline overshoot!
+                            else:
+                                slope_raw = (next_kp.co.y - prev_kp.co.y) / max(1e-4, next_kp.co.x - prev_kp.co.x)
+                                s_lim = 2.0 * min(abs(s_l), abs(s_r))
+                                slope = max(-s_lim, min(s_lim, slope_raw))
                     else:
                         slope = 0.0
-                    h_fac_l = 0.38 if dt_l >= 0.30 * fps else 0.28
-                    h_fac_r = 0.38 if dt_r >= 0.30 * fps else 0.28
+                    h_fac_l = 0.36 if dt_l >= 0.30 * fps else 0.26
+                    h_fac_r = 0.36 if dt_r >= 0.30 * fps else 0.26
                     kp.handle_left  = (kp.co.x - h_fac_l * dt_l, kp.co.y - slope * h_fac_l * dt_l)
                     kp.handle_right = (kp.co.x + h_fac_r * dt_r, kp.co.y + slope * h_fac_r * dt_r)
             fc.update()
 
-    # Attach native Blender NOISE F-Curve modifiers for organic handheld breathing on intimate 1K & rooftop ranges!
+    # Attach native Blender NOISE F-Curve modifiers scaled cleanly to FPS (calm 60fps handheld breathing!)
+    fps_scale = max(1.0, float(fps) / 24.0)
     if cam_obj.animation_data and cam_obj.animation_data.action and noise_ranges:
         for fc in cam_obj.animation_data.action.fcurves:
             is_loc = (fc.data_path == "location")
@@ -4343,15 +4687,15 @@ def setup_cinema_camera_fcurves(
                 if nf1 <= nf0 + 2.0:
                     continue
                 mod = fc.modifiers.new(type='NOISE')
-                mod.strength = 0.004 if is_loc else 0.0035
-                mod.scale    = 18.0  if is_loc else 22.0
+                mod.strength = 0.004 if is_loc else 0.0032
+                mod.scale    = (18.0 if is_loc else 22.0) * fps_scale
                 mod.phase    = 1.7 + fc.array_index * 13.3 + nr_idx * 7.1
                 mod.depth    = 2
                 mod.use_restricted_range = True
                 mod.frame_start = nf0
                 mod.frame_end   = nf1
-                mod.blend_in    = min(8.0, (nf1 - nf0) * 0.15)
-                mod.blend_out   = min(8.0, (nf1 - nf0) * 0.15)
+                mod.blend_in    = min(16.0 * fps_scale, (nf1 - nf0) * 0.15)
+                mod.blend_out   = min(16.0 * fps_scale, (nf1 - nf0) * 0.15)
 
 
 def attach_focus_anchor(cam_obj, col, anchor_keys, influence_keys, fps, t_start, total_frames):
@@ -4472,9 +4816,31 @@ def build_subtitle_2d_compositor(scene, sub_dir, sub_keys,
     c_gl.glare_type = 'FOG_GLOW'
     c_gl.quality = 'HIGH'
     is_eevee = (scene.render.engine == 'BLENDER_EEVEE_NEXT')
-    c_gl.threshold = max(0.85, glare_threshold - 0.32) if is_eevee else glare_threshold
-    c_gl.size = glare_size
-    c_gl.mix = min(-0.26, glare_mix + 0.16) if is_eevee else glare_mix
+
+    def _apply_glare_params(size=None, threshold=None, mix=None):
+        if "Threshold" in c_gl.inputs:
+            if threshold is not None:
+                c_gl.inputs["Threshold"].default_value = float(threshold)
+            if size is not None and "Size" in c_gl.inputs:
+                s_f = float(size)
+                c_gl.inputs["Size"].default_value = clamp01(s_f / 9.0 if s_f > 1.0 else s_f)
+            if mix is not None and "Strength" in c_gl.inputs:
+                m_f = float(mix)
+                st_f = clamp01((m_f + 1.0) * 0.65) if m_f <= 0.0 else clamp01(0.65 + m_f * 0.35)
+                c_gl.inputs["Strength"].default_value = st_f
+        else:
+            if size is not None:
+                c_gl.size = int(size)
+            if threshold is not None:
+                c_gl.threshold = float(threshold)
+            if mix is not None:
+                c_gl.mix = float(mix)
+
+    _apply_glare_params(
+        size=glare_size,
+        threshold=(max(0.85, glare_threshold - 0.32) if is_eevee else glare_threshold),
+        mix=(min(-0.26, glare_mix + 0.16) if is_eevee else glare_mix),
+    )
     cnt.links.new(img_stream, c_gl.inputs["Image"])
 
     # RAM-safe on-demand 2D lower-third RGBA subtitle loader (ONLY 1 active image resident instead of 16!)
@@ -4583,12 +4949,7 @@ def build_subtitle_2d_compositor(scene, sub_dir, sub_keys,
         sc_mask.inputs[1].default_value = eff_a
 
     def set_glare(size=None, threshold=None, mix=None):
-        if size is not None:
-            c_gl.size = int(size)
-        if threshold is not None:
-            c_gl.threshold = float(threshold)
-        if mix is not None:
-            c_gl.mix = float(mix)
+        _apply_glare_params(size=size, threshold=threshold, mix=mix)
 
     def set_light_wrap(strength=0.0, tint_rgb=None):
         if lw_ctrl is None:
@@ -4702,44 +5063,88 @@ def build_popart_2d_beat_card(name, col, parent=None, w=18.0, h=10.125, palette_
 
 
 # ---------------------------------------------------------------------------
-# INTEL i5-1235U / 8 GB RAM / INTEL IRIS Xe HARDWARE-TUNED RENDER & RAM HELPERS
+# ---------------------------------------------------------------------------
+# GLOBAL RENDER ENGINE CONFIGURATOR (COLAB T4 60FPS PRIMARY + LEGACY PRESETS)
 # ---------------------------------------------------------------------------
 def configure_render_engine(scene, engine="eevee", preset="final",
-                            res_override=None, samples_override=None, fps=24):
+                            res_override=None, samples_override=None, fps=60,
+                            quality=None):
     """
-    Configures Blender 4.5.9 LTS specifically for Intel Core i5-1235U + 8 GB RAM + Intel Iris Xe:
-    - Default engine 'eevee' -> BLENDER_EEVEE_NEXT fast Iris Xe profile (~1.5-4s/frame):
-        * Resolution: 960x540 (draft) / 1280x720 (preview & final, upscaled cleanly to 1080p in FFmpeg)
-        * taa_render_samples = 8 (clean anime/neon stylized 3D + Compositor Glare)
-        * use_raytracing = False (avoids Intel Iris Xe shared-memory bandwidth stall)
-        * use_motion_blur = False (no multi-step sub-frame re-renders)
-        * Soft shadows (shadow_ray_count=1, shadow_step_count=4, shadow_resolution_scale=0.50)
-    - Selective engine 'cycles' -> RAM-safe CPU path tracing (use_persistent_data = False!):
-        * device = 'CPU', threads_mode = 'AUTO', adaptive_threshold = 0.08
-        * samples: 16 (draft) / 22 (preview) / 28 (final)
-        * denoiser = 'OPENIMAGEDENOISE', prefilter = 'FAST', input_passes = 'RGB_ALBEDO'
-        * Pruned Light Paths: max=3, diffuse=1, glossy=2, transmission=2, transparent=4, volume=0,
-          caustics OFF, sample_clamp_direct=10.0, sample_clamp_indirect=4.0
+    Global render engine setup for Blender 4.5.9 LTS (BLENDER_EEVEE_NEXT primary):
+    - quality='colab_preview' (NVIDIA T4 16GB fast 60fps audit, ~5-8 min/full MV):
+        854x480, 60 fps, 10 TAA samples, use_raytracing=True, use_motion_blur=True (shutter 0.45),
+        GTAO/GI ON, light volumetrics ON, soft shadows ON, use_persistent_data=True.
+    - quality='colab_final' (NVIDIA T4 16GB Cinema/Hollywood native 1080p 60fps master):
+        1920x1080, 60 fps, 40 TAA samples, use_raytracing=True (full-res 1:1), use_motion_blur=True
+        (shutter 0.45, 8 steps), high-res soft shadows (4 rays / 12 steps / 1024 pool), full GTAO/GI,
+        full volumetric fog & volumetric shadows, use_persistent_data=True.
+    - Legacy local presets ('draft' / 'preview' / 'final') preserved for compatibility.
     """
     eng = str(engine or "eevee").strip().lower()
-    pre = str(preset or "final").strip().lower()
     if eng not in ("eevee", "cycles"):
         eng = "eevee"
-    if pre not in ("draft", "preview", "final"):
-        pre = "final"
 
-    preset_table = {
-        "draft":   {"eevee_res": (960, 540),  "cycles_res": (960, 540),   "eevee_s": 8,  "cycles_s": 16, "cycles_mb": False, "sh_rays": 1, "sh_scale": 0.50},
-        "preview": {"eevee_res": (1280, 720), "cycles_res": (1280, 720),  "eevee_s": 12, "cycles_s": 22, "cycles_mb": True,  "sh_rays": 1, "sh_scale": 0.75},
-        "final":   {"eevee_res": (1280, 720), "cycles_res": (1920, 1080), "eevee_s": 14, "cycles_s": 28, "cycles_mb": True,  "sh_rays": 1, "sh_scale": 0.75},
+    qual = str(quality or "").strip().lower()
+    pre = str(preset or "final").strip().lower()
+    if pre in ("colab_preview", "colab_final") and not qual:
+        qual = pre
+    if qual not in ("", "colab_preview", "colab_final", "draft", "preview", "final"):
+        qual = "colab_final"
+    mode_key = qual if qual else (pre if pre in ("draft", "preview", "final") else "colab_final")
+
+    profile_table = {
+        "colab_preview": {
+            "res": (854, 480), "eevee_s": 10, "cycles_s": 16,
+            "rt": True, "rt_scale": '2', "rt_qual": 0.25, "rt_rough": 0.50,
+            "gi_res": '2', "gi_rays": 2, "gi_steps": 8, "gtao_q": 0.25, "gtao_d": 0.45,
+            "mb": True, "mb_shutter": 0.45, "mb_steps": 4,
+            "sh_rays": 2, "sh_steps": 6, "sh_scale": 0.85, "sh_pool": '512',
+            "vol": True, "vol_tile": '8', "vol_samples": 48, "vol_sh": False, "vol_sh_s": 8,
+            "persistent": True,
+        },
+        "colab_final": {
+            "res": (1920, 1080), "eevee_s": 40, "cycles_s": 48,
+            "rt": True, "rt_scale": '1', "rt_qual": 0.50, "rt_rough": 0.72,
+            "gi_res": '1', "gi_rays": 4, "gi_steps": 16, "gtao_q": 0.50, "gtao_d": 0.55,
+            "mb": True, "mb_shutter": 0.45, "mb_steps": 8,
+            "sh_rays": 4, "sh_steps": 12, "sh_scale": 1.00, "sh_pool": '1024',
+            "vol": True, "vol_tile": '4', "vol_samples": 96, "vol_sh": True, "vol_sh_s": 16,
+            "persistent": True,
+        },
+        "draft": {
+            "res": (960, 540), "eevee_s": 8, "cycles_s": 16,
+            "rt": False, "rt_scale": '2', "rt_qual": 0.25, "rt_rough": 0.45,
+            "gi_res": '4', "gi_rays": 1, "gi_steps": 4, "gtao_q": 0.25, "gtao_d": 0.35,
+            "mb": False, "mb_shutter": 0.45, "mb_steps": 1,
+            "sh_rays": 1, "sh_steps": 4, "sh_scale": 0.50, "sh_pool": '256',
+            "vol": False, "vol_tile": '16', "vol_samples": 32, "vol_sh": False, "vol_sh_s": 4,
+            "persistent": False,
+        },
+        "preview": {
+            "res": (1280, 720), "eevee_s": 12, "cycles_s": 22,
+            "rt": False, "rt_scale": '2', "rt_qual": 0.25, "rt_rough": 0.50,
+            "gi_res": '2', "gi_rays": 2, "gi_steps": 6, "gtao_q": 0.25, "gtao_d": 0.40,
+            "mb": False, "mb_shutter": 0.45, "mb_steps": 1,
+            "sh_rays": 1, "sh_steps": 4, "sh_scale": 0.75, "sh_pool": '512',
+            "vol": False, "vol_tile": '8', "vol_samples": 48, "vol_sh": False, "vol_sh_s": 8,
+            "persistent": False,
+        },
+        "final": {
+            "res": (1280, 720), "eevee_s": 14, "cycles_s": 28,
+            "rt": False, "rt_scale": '2', "rt_qual": 0.25, "rt_rough": 0.50,
+            "gi_res": '2', "gi_rays": 2, "gi_steps": 8, "gtao_q": 0.25, "gtao_d": 0.45,
+            "mb": False, "mb_shutter": 0.45, "mb_steps": 1,
+            "sh_rays": 1, "sh_steps": 4, "sh_scale": 0.75, "sh_pool": '512',
+            "vol": False, "vol_tile": '8', "vol_samples": 48, "vol_sh": False, "vol_sh_s": 8,
+            "persistent": False,
+        },
     }
-    cfg = preset_table[pre]
-    default_res = cfg["eevee_res"] if eng == "eevee" else cfg["cycles_res"]
-    res_x, res_y = res_override if res_override else default_res
-    allow_mb = False if eng == "eevee" else bool(cfg["cycles_mb"])
+    cfg = profile_table[mode_key]
+    res_x, res_y = res_override if res_override else cfg["res"]
+    allow_mb = bool(cfg["mb"])
+    shutter_val = float(cfg["mb_shutter"])
 
-    # MANDATORY for 8 GB RAM systems: prevent persistent multi-GB texture/BVH cache pagefile thrashing!
-    scene.render.use_persistent_data = False
+    scene.render.use_persistent_data = bool(cfg["persistent"])
     scene.render.threads_mode = 'AUTO'
     scene.render.resolution_x = int(res_x)
     scene.render.resolution_y = int(res_y)
@@ -4749,19 +5154,54 @@ def configure_render_engine(scene, engine="eevee", preset="final",
     scene.render.image_settings.color_mode = 'RGB'
     scene.render.image_settings.compression = 15
     scene.render.use_motion_blur = allow_mb
-    scene.render.motion_blur_shutter = 0.38
+    scene.render.motion_blur_shutter = shutter_val
 
     if eng == "eevee":
         samples = int(samples_override) if samples_override is not None else cfg["eevee_s"]
         scene.render.engine = 'BLENDER_EEVEE_NEXT'
         e = scene.eevee
         e.taa_render_samples = samples
-        e.use_raytracing = False
+        e.use_raytracing = bool(cfg["rt"])
+        if hasattr(e, "ray_tracing_method"):
+            e.ray_tracing_method = 'SCREEN'
+        if hasattr(e, "ray_tracing_options"):
+            rto = e.ray_tracing_options
+            rto.resolution_scale = cfg["rt_scale"]
+            rto.trace_max_roughness = cfg["rt_rough"]
+            rto.screen_trace_quality = cfg["rt_qual"]
+            rto.screen_trace_thickness = 0.20
+            rto.use_denoise = True
+            rto.denoise_spatial = True
+            rto.denoise_temporal = True
+            rto.denoise_bilateral = True
+        if hasattr(e, "use_gtao"):
+            e.use_gtao = True
+            e.gtao_distance = cfg["gtao_d"]
+            e.gtao_quality = cfg["gtao_q"]
+        if hasattr(e, "use_fast_gi"):
+            e.use_fast_gi = bool(cfg["rt"])
+            e.fast_gi_method = 'GLOBAL_ILLUMINATION'
+            e.fast_gi_resolution = cfg["gi_res"]
+            e.fast_gi_ray_count = cfg["gi_rays"]
+            e.fast_gi_step_count = cfg["gi_steps"]
         e.use_shadows = True
         e.shadow_ray_count = cfg["sh_rays"]
-        e.shadow_step_count = 4
+        e.shadow_step_count = cfg["sh_steps"]
         e.shadow_resolution_scale = cfg["sh_scale"]
-        e.motion_blur_steps = 1
+        if hasattr(e, "shadow_pool_size"):
+            e.shadow_pool_size = cfg["sh_pool"]
+        e.motion_blur_steps = cfg["mb_steps"]
+        if hasattr(e, "volumetric_tile_size"):
+            e.volumetric_tile_size = cfg["vol_tile"]
+            e.volumetric_samples = cfg["vol_samples"]
+            e.use_volumetric_shadows = cfg["vol_sh"]
+            e.volumetric_shadow_samples = cfg["vol_sh_s"]
+            e.volumetric_start = 0.2
+            e.volumetric_end = 160.0
+            e.volumetric_sample_distribution = 0.85
+        if hasattr(e, "clamp_surface_direct"):
+            e.clamp_surface_direct = 14.0
+            e.clamp_surface_indirect = 6.0
     else:
         samples = int(samples_override) if samples_override is not None else cfg["cycles_s"]
         scene.render.engine = 'CYCLES'
@@ -4786,17 +5226,23 @@ def configure_render_engine(scene, engine="eevee", preset="final",
         c.sample_clamp_indirect = 4.0
 
     print(
-        f"[RENDER_CFG] engine={scene.render.engine} preset={pre} res={res_x}x{res_y} "
-        f"samples={samples} fps={fps} mb={'ON' if allow_mb else 'OFF'} persistent_data=False",
+        f"[RENDER_CFG] engine={scene.render.engine} quality={mode_key} res={res_x}x{res_y} "
+        f"samples={samples} fps={fps} rt={'ON' if cfg['rt'] else 'OFF'} "
+        f"mb={'ON' if allow_mb else 'OFF'}(shutter={shutter_val:.2f}) "
+        f"vol={'ON' if cfg['vol'] else 'OFF'} persistent_data={scene.render.use_persistent_data}",
         flush=True,
     )
     return {
         "engine": eng,
         "preset": pre,
+        "quality": mode_key,
         "res_x": int(res_x),
         "res_y": int(res_y),
         "samples": samples,
         "allow_motion_blur": allow_mb,
+        "shutter": shutter_val,
+        "rt_enabled": bool(cfg["rt"]),
+        "volumetric_enabled": bool(cfg["vol"]),
     }
 
 
