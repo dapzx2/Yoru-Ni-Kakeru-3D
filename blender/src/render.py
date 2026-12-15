@@ -379,8 +379,8 @@ bb_canyon_L = build_architectural_billboard(
     truss_style='facade_bracket', emission_strength=0.92,
     spill_color=(1.0, 0.36, 0.52), spill_energy=165.0, parent=city_root
 )
-# Flush parallel to left skyscraper facade (rot +82 deg -> cabinet strictly outside X=-8.10 wall, steel struts bolt cleanly into facade!)
-bb_canyon_L["root"].location = (-7.35, 48.2, 4.10)
+# Flush parallel to left skyscraper facade (upper-story Shibuya LED height Z=5.85 -> 0% overlap with eye-level lyrics!)
+bb_canyon_L["root"].location = (-7.35, 48.2, 5.85)
 bb_canyon_L["root"].rotation_euler = (0.0, 0.0, math.radians(82.0))
 
 bb_canyon_R = build_architectural_billboard(
@@ -389,36 +389,20 @@ bb_canyon_R = build_architectural_billboard(
     truss_style='facade_bracket', emission_strength=0.92,
     spill_color=(0.30, 0.78, 1.0), spill_energy=165.0, parent=city_root
 )
-bb_canyon_R["root"].location = (7.35, 58.6, 3.55)
+bb_canyon_R["root"].location = (7.35, 58.6, 5.75)
 bb_canyon_R["root"].rotation_euler = (0.0, 0.0, math.radians(-82.0))
 
 bb_canyon_crown_grp = bpy.data.objects.new("BBCrownGroup", None)
 link_obj(bb_canyon_crown_grp, col); bb_canyon_crown_grp.parent = city_root
 bb_canyon_crown = build_architectural_billboard(
-    "BBCanyonCrown", col, w=4.15, h=2.34,
+    "BBCanyonCrown", col, w=5.12, h=2.88,
     image_path=os.path.join(MV_CLIPS_DIR, "city_5", "f_0001.jpg"),
-    truss_style='rooftop_tower', leg_height=2.8, emission_strength=0.92,
+    truss_style='facade_bracket', emission_strength=0.92,
     spill_color=(0.92, 0.44, 0.86), spill_energy=155.0, parent=bb_canyon_crown_grp
 )
-# Freestanding podium cleanly inside open canyon vista (leftmost X = -6.70 vs left facade at X = -7.80 -> >1.05m clearance, ZERO wall penetration!)
-bb_canyon_crown["root"].location = (-3.85, 82.0, 3.80)
-bb_canyon_crown["root"].rotation_euler = (0.0, 0.0, math.radians(16.0))
-bm_cp = bmesh.new(); bmesh.ops.create_cube(bm_cp, size=1.0)
-for v in bm_cp.verts: v.co.x *= 4.55; v.co.y *= 4.00; v.co.z *= 11.5
-m_cp = bpy.data.meshes.new("BBCrownPodiumM"); bm_cp.to_mesh(m_cp); bm_cp.free()
-o_cp = bpy.data.objects.new("BBCrownPodium", m_cp)
-o_cp.location = (-4.05, 83.0, -6.15)
-o_cp.rotation_euler = (0.0, 0.0, math.radians(16.0))
-o_cp.data.materials.append(make_pbr_mat("BBCrownPodiumMat", (0.036, 0.068, 0.145, 1.0), metallic=0.14, roughness=0.84, coat=0.0))
-link_obj(o_cp, col); o_cp.parent = bb_canyon_crown_grp
-bm_cpc = bmesh.new(); bmesh.ops.create_cube(bm_cpc, size=1.0)
-for v in bm_cpc.verts: v.co.x *= 4.80; v.co.y *= 4.25; v.co.z *= 0.24
-m_cpc = bpy.data.meshes.new("BBCrownCopingM"); bm_cpc.to_mesh(m_cpc); bm_cpc.free()
-o_cpc = bpy.data.objects.new("BBCrownCoping", m_cpc)
-o_cpc.location = (-4.05, 83.0, -0.34)
-o_cpc.rotation_euler = (0.0, 0.0, math.radians(16.0))
-o_cpc.data.materials.append(make_pbr_mat("BBCrownCopingMat", (0.14, 0.18, 0.28, 1.0), metallic=0.72, roughness=0.40, coat=0.0))
-link_obj(o_cpc, col); o_cpc.parent = bb_canyon_crown_grp
+# Option A: Mounted authentically onto tall 23.2m left canyon skyscraper (Y=[78.63,85.20], face_x=-8.63) - ZERO mid-road box!
+bb_canyon_crown["root"].location = (-7.45, 81.20, 8.35)
+bb_canyon_crown["root"].rotation_euler = (0.0, 0.0, math.radians(82.0))
 
 # ZONE 3 (Y = 92..135): Sakura Dawn Rooftop + 2 PERMANENT PASTEL-HARMONIZED NEIGHBOR-TOWER MV BILLBOARDS (LEFT & RIGHT)!
 sky_root = build_hyperreal_dawn_rooftop(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0)
@@ -450,10 +434,10 @@ link_obj(bb_roof_right_grp, col); bb_roof_right_grp.parent = sky_root
 bb_roof_right = build_architectural_billboard(
     "BBRoofNeighborTowerR", col, w=5.6, h=3.15,
     image_path=os.path.join(MV_CLIPS_DIR, "roof_4", "f_0001.jpg"),
-    truss_style='rooftop_tower', leg_height=3.6, emission_strength=0.96,
+    truss_style='rooftop_tower', leg_height=4.3, emission_strength=0.96,
     spill_color=(1.0, 0.74, 0.78), spill_energy=68.0, parent=bb_roof_right_grp, palette='dawn'
 )
-bb_roof_right["root"].location = (21.50, 123.5, 3.85)
+bb_roof_right["root"].location = (21.50, 123.5, 4.55)
 bb_roof_right["root"].rotation_euler = (0.0, 0.0, math.radians(-34.0))
 bm_nbr = bmesh.new(); bmesh.ops.create_cube(bm_nbr, size=1.0)
 for v in bm_nbr.verts: v.co.x *= 7.0; v.co.y *= 5.4; v.co.z *= 13.0
@@ -507,11 +491,11 @@ _cr_bb  = _world_bb(bb_canyon_crown_grp)
 _rf_bb  = _world_bb(bb_roof_left_grp)
 _rfr_bb = _world_bb(bb_roof_right_grp)
 print(f"[AUDIT] AptTV X[{_tv_bb[0]:.2f},{_tv_bb[1]:.2f}] Z[{_tv_bb[4]:.3f},{_tv_bb[5]:.2f}] (WallL=-3.55, CabTop={-1.65+0.68*1.05:.3f})", flush=True)
-print(f"[AUDIT] CrownGrp X[{_cr_bb[0]:.2f},{_cr_bb[1]:.2f}] (CanyonWallL=-7.80 -> clear={_cr_bb[0]-(-7.80):.2f}m)", flush=True)
+print(f"[AUDIT] CrownFacade X[{_cr_bb[0]:.2f},{_cr_bb[1]:.2f}] Y[{_cr_bb[2]:.2f},{_cr_bb[3]:.2f}] (LeftSkyscraper face=-8.63, road>-6.40)", flush=True)
 print(f"[AUDIT] RoofMV_L Y[{_rf_bb[2]:.2f},{_rf_bb[3]:.2f}] (FenceY=111.8 -> clear={_rf_bb[2]-111.8:.2f}m)", flush=True)
 print(f"[AUDIT] RoofMV_R Y[{_rfr_bb[2]:.2f},{_rfr_bb[3]:.2f}] (FenceY=111.8 -> clear={_rfr_bb[2]-111.8:.2f}m)", flush=True)
 assert _tv_bb[0] > -3.54, f"FAIL: AptTV pierces AptWallL ({_tv_bb[0]:.3f} <= -3.54)!"
-assert _cr_bb[0] > -7.70, f"FAIL: CrownBillboard/Podium pierces Left Canyon Skyscraper ({_cr_bb[0]:.3f} <= -7.70)!"
+assert _cr_bb[1] < -6.30, f"FAIL: CrownFacade protrudes into roadway ({_cr_bb[1]:.3f} >= -6.30)!"
 assert _rf_bb[2] > 113.0, f"FAIL: RoofMVTowerL pierces Rooftop Fence ({_rf_bb[2]:.2f} <= 113.0)!"
 assert _rfr_bb[2] > 113.0, f"FAIL: RoofMVTowerR pierces Rooftop Fence ({_rfr_bb[2]:.2f} <= 113.0)!"
 
@@ -767,24 +751,19 @@ Z12_POS_KEYS = [
     ( 8.90,       (-1.05, 19.35,  0.12), 'flow'),     # Graceful low dip past coffee table ("さよなら" phone!) & cosmos vase
     (10.10,       (-0.35, 21.45,  0.62), 'flow'),     # Rising toward billowing sheer curtains & indoor butterflies
     (11.10,       ( 0.15, 23.60,  0.88), 'flow'),     # Bursting through balcony portal into night canyon!
-    # 1. L01a "Kimi ni" (11.10..12.04s): Gentle Right Banking Arc
-    (12.04,       ( 1.65, 26.80,  1.35), 'whip_in'),
-    # 2. L01b "shika" (12.04..12.74s): Snappy Diagonal Left Whip-Arc
-    (12.74,       (-2.45, 31.40,  2.35), 'silk'),
-    # 3. L01c "mienai" (12.74..13.90s): Low Sweeping Upward Crane Arc
-    (13.32,       (-0.80, 35.60,  0.95), 'flow'),
-    (13.90,       ( 1.95, 39.20,  2.25), 'whip_in'),
-    # 4. L02a "Nanika wo" (13.90..14.88s): Wide Right-Flank Diagonal Side-Track (Shibuya BB L Left + Text Right-Center)
-    (14.88,       ( 2.15, 44.80,  2.90), 'flow'),
-    # 5. L02b "mitsumeru" (14.88..15.80s): Cross-Canyon Swing into 42mm Telephoto Compression Slider (BB R Right + Text Left)
-    (15.42,       (-1.95, 48.60,  2.50), 'flow'),
-    (15.80,       (-2.25, 51.80,  2.52), 'flow'),
-    # 6. L02c1 "kimi ga" (15.80..16.56s): 55-deg Curved Horizontal Orbit around Luminous Coral-Crimson Text
-    (16.18,       (-2.65, 57.10,  2.15), 'flow'),
-    (16.56,       ( 2.10, 59.60,  1.95), 'arrive'),
-    # 7. L02c2 "kirai da" (16.56..17.46s): Low-Angle Hero Tilt-Up (Crown BB Left + Crimson Text Right) -> Skyward Launch!
-    (17.00,       ( 1.65, 64.40,  1.05), 'flow'),
-    (T_CUT_ROOF,  ( 0.60, 67.20,  3.65), 'lin'),
+    # V15 CALM 2-ARC CINEMA FLOW (<= 50 deg/s, ZERO lateral zig-zag, unidirectional arc banking!)
+    # Arc 1 (11.10..13.90s): Graceful Right-Side Canyon Glide (L01a -> L01b -> L01c with subtle vertical breath)
+    (12.04,       ( 1.05, 27.60,  1.40), 'flow'),
+    (12.74,       ( 1.42, 31.60,  1.82), 'flow'),
+    (13.34,       ( 1.32, 35.40,  1.42), 'flow'),
+    (13.90,       ( 0.90, 39.20,  2.10), 'flow'),
+    # Arc 2 (13.90..16.56s): Smooth S-Curve Sweep Left & Telephoto Compression (L02a -> L02b -> L02c1)
+    (14.88,       (-0.20, 45.20,  2.48), 'flow'),
+    (15.80,       (-1.18, 51.40,  2.42), 'flow'),
+    (16.56,       (-0.35, 57.60,  2.10), 'flow'),
+    # Finale (16.56..17.46s): Centered Low-Angle Hero Push -> Clean Skyward Lift AFTER L02c2 read ends (17.22s)!
+    (17.22,       ( 0.35, 64.20,  1.72), 'flow'),
+    (T_CUT_ROOF,  ( 0.25, 66.80,  3.10), 'lin'),
 ]
 Z12_LOOK_KEYS = [
     (T_POST_ROOM, (-2.35, 16.65, -0.05), 'flow'),
@@ -794,28 +773,24 @@ Z12_LOOK_KEYS = [
     ( 8.90,       ( 0.45, 21.85, -0.58), 'flow'),
     (10.10,       ( 0.45, 25.60,  0.45), 'flow'),
     (11.10,       (-0.35, 31.50,  1.15), 'flow'),
-    (12.04,       (-1.10, 35.20,  1.85), 'whip_in'),
-    (12.74,       ( 1.65, 40.80,  2.20), 'silk'),
-    (13.32,       (-0.20, 44.50,  2.60), 'flow'),
-    (13.90,       (-0.45, 48.20,  3.45), 'whip_in'),
-    (14.88,       (-3.20, 52.50,  4.05), 'silk'),
-    (15.32,       ( 3.10, 60.80,  3.10), 'flow'),
-    (15.80,       ( 3.35, 62.20,  3.18), 'flow'),
-    (16.18,       ( 0.35, 66.20,  2.25), 'flow'),
-    (16.56,       ( 0.35, 67.20,  2.20), 'arrive'),
-    (17.08,       ( 0.15, 74.50,  2.45), 'whip_out'),
-    (T_CUT_ROOF,  ( 0.00, 76.80,  9.80), 'lin'),
+    (12.04,       ( 0.15, 36.20,  1.80), 'flow'),
+    (12.74,       ( 0.05, 40.80,  2.20), 'flow'),
+    (13.34,       (-0.20, 44.80,  2.42), 'flow'),
+    (13.90,       (-0.48, 48.80,  2.78), 'flow'),
+    (14.88,       (-0.32, 54.80,  2.86), 'flow'),
+    (15.80,       ( 0.15, 61.50,  2.80), 'flow'),
+    (16.56,       ( 0.05, 67.80,  2.48), 'flow'),
+    (17.22,       (-0.18, 74.60,  2.55), 'flow'),
+    (T_CUT_ROOF,  (-0.10, 76.80,  6.85), 'lin'),
 ]
 Z12_ROLL_KEYS = [
     (T_POST_ROOM,  0.0, 'flow'),
     (10.80,        0.0, 'flow'),
-    (11.55,       +4.5, 'silk'),
-    (12.38,       -8.5, 'whip_in'),
-    (13.32,       +7.5, 'silk'),
-    (14.40,       -6.5, 'silk'),
-    (15.45,       +5.0, 'silk'),
-    (16.22,       -4.5, 'silk'),
-    (17.00,        0.0, 'arrive'),
+    (12.40,       +3.6, 'silk'),
+    (13.85,       +2.0, 'flow'),
+    (15.35,       -3.8, 'silk'),
+    (16.65,       -1.6, 'arrive'),
+    (17.22,        0.0, 'flow'),
     (T_CUT_ROOF,   0.0, 'lin'),
 ]
 Z12_LENS_KEYS = [
@@ -823,37 +798,36 @@ Z12_LENS_KEYS = [
     ( 6.20,       24.0, 'flow'),
     ( 8.90,       27.0, 'flow'),
     (11.10,       30.0, 'flow'),
-    (12.38,       28.0, 'silk'),
-    (13.32,       26.0, 'silk'),
-    (14.40,       24.0, 'silk'),
-    (15.45,       42.0, 'silk'),  # True Telephoto Compression in canyon!
-    (16.22,       29.0, 'silk'),
-    (17.08,       27.0, 'whip_out'),
-    (T_CUT_ROOF,  24.0, 'lin'),
+    (12.74,       28.0, 'silk'),
+    (14.20,       26.5, 'silk'),
+    (15.45,       34.0, 'silk'),  # Smooth telephoto compression (ZERO violent 24->42mm whip!)
+    (16.60,       29.0, 'silk'),
+    (17.22,       27.5, 'flow'),
+    (T_CUT_ROOF,  25.5, 'lin'),
 ]
 
-# ZONE 3 (fr > CUT_ROOF_FR): Sakura Dawn Rooftop (5 Fluid Architectural Moves -> Exact Act II 22.20s Seam!)
+# ZONE 3 (fr > CUT_ROOF_FR): Sakura Dawn Rooftop (Calm Architectural Moves + Zero Bulkhead Occlusion -> Exact Act II 22.20s Seam!)
 Z3_POS_KEYS = [
     (T_POST_ROOF, (-1.20,  88.20,  5.15), 'whip_in'),
     (18.08,       (-0.88,  91.20,  3.12), 'flow'),
-    (18.50,       (-0.92,  92.20,  3.06), 'silk'),
-    (19.48,       ( 2.35,  95.80,  2.98), 'flow'),
-    (19.95,       ( 1.55,  97.40,  1.15), 'flow'),
-    (20.38,       ( 1.85,  98.90,  1.88), 'silk'),
-    (20.92,       ( 3.55, 101.30,  3.25), 'flow'),
-    (21.38,       ( 3.18, 101.95,  2.72), 'arrive'),
-    (22.20,       ( 2.35,  99.40,  2.86), 'lin'),  # Exact Act II 22.20s seam pos!
+    (18.50,       (-0.78,  92.20,  3.06), 'silk'),
+    (19.48,       ( 1.45,  95.60,  2.98), 'flow'),
+    (19.95,       ( 1.55,  97.30,  2.28), 'flow'),
+    (20.38,       ( 1.95,  98.90,  2.88), 'silk'),  # Above RoofBulkhead lip (Z=2.53) -> 100% unoccluded Roof Tower R!
+    (20.92,       ( 3.25, 101.20,  3.32), 'flow'),
+    (21.38,       ( 3.12, 101.90,  2.78), 'arrive'),
+    (22.20,       ( 2.35,  99.40,  2.86), 'lin'),   # Exact Act II 22.20s seam pos!
 ]
 Z3_LOOK_KEYS = [
     (T_POST_ROOF, (-1.65,  96.40,  2.20), 'whip_in'),
     (18.08,       (-1.65,  99.80,  3.18), 'flow'),
-    (18.50,       (-1.40, 101.20,  3.18), 'silk'),
-    (19.48,       ( 2.40, 104.50,  3.12), 'flow'),
-    (19.95,       ( 2.35, 105.80,  3.35), 'flow'),
-    (20.38,       ( 3.20, 107.20,  3.38), 'silk'),
-    (20.92,       ( 6.85, 108.90,  3.36), 'flow'),
-    (21.38,       ( 3.60, 109.20,  7.05), 'arrive'),
-    (22.20,       ( 3.60, 109.20,  7.55), 'lin'),  # Exact Act II 22.20s seam look!
+    (18.50,       (-1.20, 101.20,  3.18), 'silk'),
+    (19.48,       ( 1.25, 104.60,  3.16), 'flow'),
+    (19.95,       ( 2.05, 105.90,  3.38), 'flow'),
+    (20.38,       ( 3.05, 107.20,  3.52), 'silk'),
+    (20.92,       ( 4.30, 108.90,  4.25), 'flow'),
+    (21.48,       ( 3.60, 109.20,  7.05), 'arrive'),
+    (22.20,       ( 3.60, 109.20,  7.55), 'lin'),   # Exact Act II 22.20s seam look!
 ]
 Z3_ROLL_KEYS = [
     (T_POST_ROOF,  0.0, 'flow'),
@@ -920,18 +894,18 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
 
 # (phrase, t_hold, dist_m, off_right_m, off_up_m, extra_yaw_deg, extra_pitch_deg, t_min, t_max, style, ent_dur, exit_dur)
 ACT1_BEATS = [
-    (p_L01a,   11.58,  5.60, -0.55,  0.34,  10.0, -2.0, 11.08, 12.06, 'hinge_flip',    0.26, 0.14), # Upper-left balcony reveal
-    (p_L01b,   12.38,  5.25,  0.52,  0.14, -12.0, -2.0, 12.04, 12.74, 'whip_slide',    0.22, 0.14), # Right-center snappy whip-slide
-    (p_L01c,   13.30,  5.85, -0.15,  0.22,   8.0, -3.0, 12.72, 13.86, 'spiral_bloom',  0.26, 0.15), # Center-left upward crane bloom
-    (p_L02a,   14.42,  5.35,  0.65,  0.26,  -8.0, -2.0, 13.94, 14.88, 'slam_drop',     0.24, 0.14), # Right-split vs Shibuya BB L Left!
-    (p_L02b,   15.38,  6.70, -0.52,  0.20,   9.0, -2.0, 14.86, 15.80, 'depth_rush',    0.24, 0.14), # Left-split 42mm telephoto vs BB R Right!
-    (p_L02c_1, 16.18,  6.15,  0.00,  0.26,   0.0, -2.0, 15.76, 16.56, 'wave_cascade',  0.22, 0.14), # Hero crimson center orbit
-    (p_L02c_2, 16.95,  6.05,  1.28,  0.24, -10.0, -3.0, 16.54, 17.44, 'ribbon_arc',    0.24, 0.14), # Right-split vs Crown BB Left!
-    (p_L03a_1, 18.08,  5.45,  1.04,  0.36, -10.0, -2.0, 17.50, 18.44, 'monolith_rise', 0.26, 0.14), # Dawn crane Right vs Roof Tower L
-    (p_L03a_2, 18.96,  6.60, -0.38,  0.32,   8.0, -2.0, 18.40, 19.52, 'whip_slide',    0.26, 0.14), # Fence parallax Left-Center
-    (p_L03a_3, 19.94,  6.45,  0.20,  0.34,  -8.0, -3.0, 19.48, 20.34, 'spiral_bloom',  0.24, 0.14), # Low deck skim skyward bloom
-    (p_L03b_1, 20.80,  6.15, -0.78,  0.38,  10.0, -2.0, 20.34, 21.18, 'ribbon_arc',    0.24, 0.14), # Dawn Left-split vs Roof Tower R
-    (p_L03b_2, 21.62,  7.10,  0.05,  0.28,  -5.0, -2.0, 21.14, 22.22, 'monolith_rise', 0.28, 0.18), # Grand skyward poetic finale
+    (p_L01a,   11.62,  6.15,  0.34, -0.46,  -6.0, -2.0, 11.08, 12.06, 'hinge_flip',    0.26, 0.14), # Lower-right eye-line clear of BB L & sky ribbons!
+    (p_L01b,   12.43,  5.95, -0.22, -0.46,   6.0, -2.0, 12.04, 12.74, 'whip_slide',    0.22, 0.14), # Center-left eye-line dark canyon negative space
+    (p_L01c,   13.34,  6.25,  0.46, -0.60,  -6.0, -2.0, 12.72, 13.86, 'spiral_bloom',  0.26, 0.15), # Center-right calm upward crane
+    (p_L02a,   14.46,  6.20,  0.14, -0.48,  -6.0, -2.0, 13.94, 14.88, 'slam_drop',     0.24, 0.14), # Center-right split vs Shibuya BB L upper-left!
+    (p_L02b,   15.38,  6.05, -0.34, -0.46,   7.0, -2.0, 14.86, 15.80, 'depth_rush',    0.24, 0.14), # Left-split 34mm vs BB R & CalFac upper-right!
+    (p_L02c_1, 16.20,  6.35,  0.04, -0.38,   0.0, -2.0, 15.76, 16.56, 'wave_cascade',  0.22, 0.14), # Hero crimson center glide
+    (p_L02c_2, 17.00,  6.40,  0.54, -0.32,  -8.0, -2.0, 16.54, 17.34, 'ribbon_arc',    0.24, 0.14), # Right-split vs Facade Crown BB upper-left!
+    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.50, 18.44, 'monolith_rise', 0.26, 0.14), # Dawn crane Right vs Roof Tower L
+    (p_L03a_2, 19.02,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.40, 19.52, 'whip_slide',    0.26, 0.14), # Clean center-right clear of RoofL!
+    (p_L03a_3, 19.96,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.48, 20.34, 'spiral_bloom',  0.24, 0.14), # Dawn skyward bloom
+    (p_L03b_1, 20.80,  6.20, -0.48,  0.34,   7.0, -2.0, 20.34, 21.18, 'ribbon_arc',    0.24, 0.14), # Dawn Left-split vs Unoccluded Roof Tower R
+    (p_L03b_2, 21.70,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.14, 22.22, 'monolith_rise', 0.28, 0.18), # Grand skyward poetic finale
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
@@ -996,9 +970,14 @@ def eval_dynamic_props(fr):
     in_cut_seam = fr in (CUT_ROOM_FR, CUT_ROOM_FR + 1, CUT_ROOF_FR, CUT_ROOF_FR + 1)
     in_spinner_hold = (2.60 <= t <= 3.32)
     scene.render.use_motion_blur = ALLOW_MB and (not in_cut_seam) and (not in_spinner_hold)
-    # Crisp cinema shutter (0.28 during dynamic city whips, 0.18 in calm room & rooftop lyric holds)
-    in_sharp_settle = (t < 11.00) or (t >= 17.55)
-    scene.render.motion_blur_shutter = 0.20 if in_sharp_settle else 0.28
+    # Crisp cinema shutter: 0.15 during active lyrics (<= 6px smear), 0.18 in calm room, 0.22 in transition gaps
+    in_active_lyric = any(_tmin <= t < _tmax for _, _, _, _, _, _, _, _tmin, _tmax, _, _, _ in ACT1_BEATS)
+    if in_active_lyric:
+        scene.render.motion_blur_shutter = 0.15
+    elif t < 11.00:
+        scene.render.motion_blur_shutter = 0.18
+    else:
+        scene.render.motion_blur_shutter = 0.22
 
     # Physical DoF separation: creamy bokeh on MacBook & behind night canyon 3D lyrics (f/3.2 -> razor-sharp glowing text!)
     cam_data.dof.use_dof = True
@@ -1287,37 +1266,142 @@ if MODE == "probe":
     if max_spd > 26.0 or seam_err > 0.05:
         all_ok = False
 
-    # 4. ALL 12 PHRASES FRAMING + HERO SCREEN HEIGHT (>=11%) + BILLBOARD AUDIT
-    extra_map = {
-        "L02a":  ("BBL",   bb_canyon_L["root"]),
-        "L02b":  ("BBR",   bb_canyon_R["root"]),
-        "L02c2": ("Crown", bb_canyon_crown["root"]),
-        "L03a1": ("RoofL", bb_roof_left["root"]),
-        "L03b1": ("RoofR", bb_roof_right["root"]),
+    # 4. FULL-WINDOW PER-FRAME LYRIC AUDIT (u[0.08,0.92], v[0.18,0.88], smear<=6px, ang<=55deg/s, 0% ribbon, 0% billboard!)
+    no_podium_ok = ("BBCrownPodium" not in bpy.data.objects) and ("BBCrownCoping" not in bpy.data.objects)
+    # Verify exact screen mesh aspect ratios on fixed room displays + all 6 16:9 MV screens
+    ratio_bad = []
+    _ar_targets = [
+        ("AptSayonaraPhone_Screen", 540.0 / 960.0, 0.002),
+        ("AptMVCalendarArtR_Screen", 1024.0 / 1536.0, 0.002),
+        ("MVAptModernTV_Screen", 16.0 / 9.0, 0.005),
+        ("BBCanyonShibuyaL_Screen", 16.0 / 9.0, 0.005),
+        ("BBCanyonShinjukuR_Screen", 16.0 / 9.0, 0.005),
+        ("BBCanyonCrown_Screen", 16.0 / 9.0, 0.005),
+        ("BBRoofNeighborTowerL_Screen", 16.0 / 9.0, 0.005),
+        ("BBRoofNeighborTowerR_Screen", 16.0 / 9.0, 0.005),
+    ]
+    for _snm, _tar, _tol in _ar_targets:
+        _so = bpy.data.objects.get(_snm)
+        if _so and _so.data and len(_so.data.vertices) >= 4:
+            _scl = _so.matrix_world.to_scale()
+            _xs = [v.co.x for v in _so.data.vertices]
+            _ys = [v.co.y for v in _so.data.vertices]
+            _zs = [v.co.z for v in _so.data.vertices]
+            _dx = (max(_xs) - min(_xs)) * abs(_scl.x)
+            _dy = (max(_ys) - min(_ys)) * abs(_scl.y)
+            _dz = (max(_zs) - min(_zs)) * abs(_scl.z)
+            _wm = _dx if _dx > _dy else _dy
+            _hm = _dz if _dz > 1e-4 else min(_dx, _dy)
+            _err = abs((_wm / max(1e-6, _hm)) / _tar - 1.0)
+            if _err > _tol:
+                ratio_bad.append((_snm, round(_err * 100.0, 2)))
+    print(f"[AUDIT_CROWN_AR] no_midroad_podium={no_podium_ok} | screen_ar_bad={ratio_bad}", flush=True)
+    if (not no_podium_ok) or ratio_bad:
+        all_ok = False
+
+    _ribbons = [bpy.data.objects.get("TkyMVRibbon_0"), bpy.data.objects.get("TkyMVRibbon_1")]
+    _bb_screens = {
+        "BBL": bb_canyon_L["screen"],
+        "BBR": bb_canyon_R["screen"],
+        "Crown": bb_canyon_crown["screen"],
+        "CalFac": bpy.data.objects.get("TkyMVCalendarFacade_Screen"),
+        "Kanji": bpy.data.objects.get("TkyMVKanjiBanner_Screen"),
+        "RoofL": bb_roof_left["screen"],
+        "RoofR": bb_roof_right["screen"],
     }
+    def _proj_uvz(pts):
+        out = []
+        for p in pts:
+            co = world_to_camera_view(scene, cam_obj, p)
+            if co.z > 0.05:
+                out.append((co.x, co.y, co.z))
+        return out
+    def _bb2(uvz):
+        if not uvz: return None
+        return (min(p[0] for p in uvz), max(p[0] for p in uvz), min(p[1] for p in uvz), max(p[1] for p in uvz))
+    def _ov_area(a, b):
+        if not a or not b: return 0.0
+        return max(0.0, min(a[1], b[1]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[2], b[2]))
+
     for _b in ACT1_BEATS:
         p_ent, t_hold = _b[0], _b[1]
+        t_min_b, t_max_b, sty_b, ed_b, xd_b = _b[7], _b[8], _b[9], _b[10], _b[11]
         lbl = p_ent["root"].name.replace("Sculpt3D_", "")
-        fr_h = int(round(t_hold * FPS))
-        eval_dynamic_props(fr_h)
-        bpy.context.view_layer.update()
-        rom_pts = []
-        for ce in p_ent["chars"]:
-            rom_pts.extend(_world_verts(ce["obj"]))
-        r_u = [world_to_camera_view(scene, cam_obj, p).x for p in rom_pts]
-        r_v = [world_to_camera_view(scene, cam_obj, p).y for p in rom_pts]
-        dv = max(r_v) - min(r_v)
-        ok_u = (min(r_u) > 0.03 and max(r_u) < 0.97)
-        ok_v = (min(r_v) > 0.14 and max(r_v) < 0.90)
-        ok_h = (dv >= 0.105)
-        msg = f"[{lbl:6s} t={t_hold:5.2f}s lens={cam_data.lens:4.1f}mm sty={_b[9]:13s}] ROM u[{min(r_u):.2f},{max(r_u):.2f}] v[{min(r_v):.2f},{max(r_v):.2f}] H={dv*100:.1f}%"
-        if lbl in extra_map:
-            enm, eobj = extra_map[lbl]
-            ebb = _proj_bbox_2d(eobj)
-            if ebb:
-                msg += f" | {enm} u[{ebb[0]:.2f},{ebb[1]:.2f}] v[{ebb[2]:.2f},{ebb[3]:.2f}]"
-        if not (ok_u and ok_v and ok_h):
-            msg += " !!WARN_FRAME!!"
+        f_r0 = int(round((t_min_b + ed_b) * FPS))
+        f_r1 = int(round((t_max_b - xd_b) * FPS))
+        u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
+        h_hold = 0.0
+        max_smear = 0.0
+        max_ang = 0.0
+        rib_hits = 0
+        bb_ov_max = {}
+        prev_ctr = None
+        prev_fwd = None
+        for fr_r in range(f_r0, f_r1 + 1):
+            t_r = fr_r / float(FPS)
+            eval_dynamic_props(fr_r)
+            bpy.context.view_layer.update()
+            cp_r, cl_r, _, _ = eval_act1_camera(t_r, fr_int=fr_r)
+            fwd_r = (cl_r - cp_r).normalized()
+            if prev_fwd is not None:
+                ang_r = math.degrees(prev_fwd.angle(fwd_r)) * float(FPS)
+                if ang_r > max_ang: max_ang = ang_r
+            prev_fwd = fwd_r
+
+            rom_pts = []
+            for ce in p_ent["chars"]:
+                rom_pts.extend(_world_verts(ce["obj"]))
+            sub_pts = _world_verts(p_ent["id_obj"]) if p_ent.get("id_obj") else []
+            rb = _bb2(_proj_uvz(rom_pts))
+            sb = _bb2(_proj_uvz(sub_pts))
+            if not rb:
+                continue
+            u_lo = min(u_lo, rb[0]); u_hi = max(u_hi, rb[1])
+            v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
+            if abs(t_r - t_hold) <= (0.6 / float(FPS)):
+                h_hold = max(h_hold, rb[3] - rb[2])
+            ctr = ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
+            sh_r = scene.render.motion_blur_shutter if scene.render.use_motion_blur else 0.0
+            if prev_ctr is not None:
+                sm_r = math.hypot((ctr[0] - prev_ctr[0]) * 1920.0, (ctr[1] - prev_ctr[1]) * 1080.0) * sh_r
+                if sm_r > max_smear: max_smear = sm_r
+            prev_ctr = ctr
+
+            if t_r < T_CUT_ROOF:
+                for ro in _ribbons:
+                    if ro and not ro.hide_render:
+                        rv = _proj_uvz(_world_verts(ro))
+                        for (ru, rv_y, _) in rv:
+                            if (rb[0] - 0.01 <= ru <= rb[1] + 0.01 and rb[2] - 0.01 <= rv_y <= rb[3] + 0.01) or (
+                                sb and sb[0] - 0.01 <= ru <= sb[1] + 0.01 and sb[2] - 0.01 <= rv_y <= sb[3] + 0.01
+                            ):
+                                rib_hits += 1
+                                break
+            r_area = max(1e-6, (rb[1] - rb[0]) * (rb[3] - rb[2]))
+            for bnm, bobj in _bb_screens.items():
+                if bobj and not bobj.hide_render:
+                    bbb = _bb2(_proj_uvz(_world_verts(bobj)))
+                    ov = _ov_area(rb, bbb) / r_area
+                    if ov > 0.005:
+                        bb_ov_max[bnm] = max(bb_ov_max.get(bnm, 0.0), ov)
+
+        ok_u = (u_lo >= 0.08 and u_hi <= 0.92)
+        ok_v = (v_lo >= 0.18 and v_hi <= 0.88)
+        ok_h = (h_hold >= 0.105)
+        ok_sm = (max_smear <= 6.0)
+        ok_ang = (max_ang <= 55.0)
+        ok_rib = (rib_hits == 0)
+        ok_bb = (len(bb_ov_max) == 0)
+        msg = (
+            f"[{lbl:6s} read={t_min_b+ed_b:5.2f}..{t_max_b-xd_b:5.2f}s sty={sty_b:13s}] "
+            f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}] H={h_hold*100:.1f}% "
+            f"smear={max_smear:4.1f}px ang={max_ang:4.1f}d/s rib={rib_hits}"
+        )
+        if bb_ov_max:
+            msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
+        if not (ok_u and ok_v and ok_h and ok_sm and ok_ang and ok_rib and ok_bb):
+            fails = [k for k, ok in (("u", ok_u), ("v", ok_v), ("H", ok_h), ("smear", ok_sm), ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb)) if not ok]
+            msg += f" !!FAIL:{','.join(fails)}!!"
             all_ok = False
         print(msg, flush=True)
     print(f"=== ACT I PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)

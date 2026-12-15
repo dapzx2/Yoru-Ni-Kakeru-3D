@@ -1985,7 +1985,7 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
         fp_cal = os.path.join(tex_assets_dir, "mv_calendar_grid.png")
         if os.path.exists(fp_cal):
             cal_art = build_oled_frame(
-                "AptMVCalendarArtR", col, w=0.88, h=1.28, depth=0.026, radius=0.010, bezel_pad=0.028,
+                "AptMVCalendarArtR", col, w=0.8533, h=1.28, depth=0.026, radius=0.010, bezel_pad=0.028,
                 image_path=fp_cal, bezel_color=(0.06, 0.09, 0.14, 1.0), bezel_rough=0.42, bezel_metal=0.45,
                 emission_strength=0.42
             )
@@ -2052,7 +2052,7 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
         fp_phone = os.path.join(tex_assets_dir, "phone_sayonara.png")
         if os.path.exists(fp_phone):
             ph_frame = build_oled_frame(
-                "AptSayonaraPhone", col, w=0.115, h=0.230, depth=0.011, radius=0.016, bezel_pad=0.006,
+                "AptSayonaraPhone", col, w=0.1294, h=0.230, depth=0.011, radius=0.016, bezel_pad=0.006,
                 image_path=fp_phone, bezel_color=(0.04, 0.05, 0.08, 1.0), bezel_rough=0.22, bezel_metal=0.88,
                 emission_strength=1.35, physical_glass=True
             )
@@ -2250,19 +2250,24 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
                         add_box(bm_mul, face_x - side * 0.30, y, z_f + 0.65, 0.05, bd * 0.88, 0.05)
 
                     # Recessed interior room glow cleanly INSIDE glass bays!
-                    # Keep central lyric sightline (row==0, Z=-0.4..2.8) calmer so 3D lyrics & bold Indonesian subtitles pop with ZERO scrim!
-                    in_lyric_band = (row == 0 and (-0.4 <= z_f <= 3.0))
-                    win_thresh = 0.93 if in_lyric_band else 0.52
+                    # Keep central lyric sightline (row==0, Z=-0.5..5.2) calm while preserving exact building RNG layout!
+                    in_lyric_band_old = (row == 0 and (-0.4 <= z_f <= 3.0))
+                    win_thresh = 0.93 if in_lyric_band_old else 0.52
+                    in_lyric_band_wide = (row == 0 and (-0.5 <= z_f <= 5.2))
                     for bay in (-0.34, -0.11, 0.11, 0.34):
-                        if rng.random() > win_thresh:
+                        r_win = rng.random()
+                        if r_win > win_thresh:
                             p_col = rng.random()
-                            bm_w = bm_ww if p_col < 0.56 else (bm_wi if p_col < 0.80 else bm_wr)
-                            add_box(bm_w, face_x - side * 0.09, y + bay * bd, z_f + 1.15, 0.04, bd * 0.18, 1.35)
+                            if (not in_lyric_band_wide) or (r_win > 0.96):
+                                bm_w = bm_ww if p_col < 0.56 else (bm_wi if p_col < 0.80 else bm_wr)
+                                add_box(bm_w, face_x - side * 0.09, y + bay * bd, z_f + 1.15, 0.04, bd * 0.18, 1.35)
                     for bay in (-0.32, 0.0, 0.32):
-                        if rng.random() > (0.88 if in_lyric_band else 0.50):
+                        r_win = rng.random()
+                        if r_win > (0.88 if in_lyric_band_old else 0.50):
                             p_col = rng.random()
-                            bm_w = bm_ww if p_col < 0.62 else bm_wi
-                            add_box(bm_w, x + bay * bw, front_y - 0.09, z_f + 1.15, bw * 0.22, 0.04, 1.35)
+                            if (not in_lyric_band_wide) or (r_win > 0.94):
+                                bm_w = bm_ww if p_col < 0.62 else bm_wi
+                                add_box(bm_w, x + bay * bw, front_y - 0.09, z_f + 1.15, bw * 0.22, 0.04, 1.35)
                     z_f += flr_h
 
                 # Vertical architectural structural ribs/mullions
@@ -2328,14 +2333,17 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         if rng.random() > 0.42:
             add_box(bm_mul, hx, hy, zt + 6.2, 0.08, 0.08, 5.2)
             add_box(bm_bc,  hx, hy, zt + 8.85, 0.24, 0.24, 0.24)
-        # Fine realistic horizontal ribbon micro-windows (kept strictly clear of central subtitle band Z=-1.6..+2.2 in center!)
+        # Fine realistic horizontal ribbon micro-windows (kept strictly clear of central lyric band Z=-1.8..+5.2 in center!)
         for zf in range(-10, int(zt - 1.4), 2):
             if abs(ix) <= 2 and (-1.8 <= zf <= 2.2):
                 continue
+            quiet_center = (abs(ix) <= 3 and (-1.8 <= zf <= 5.2))
             if rng.random() > 0.48:
                 for b_off in (-0.34, -0.12, 0.12, 0.34):
                     if rng.random() > 0.48:
-                        add_box(bm_ww if rng.random() < 0.70 else bm_wi, hx + b_off * hbw, hy - 2.45, float(zf), hbw * 0.13, 0.04, 0.30)
+                        p_dw = rng.random()
+                        if not quiet_center:
+                            add_box(bm_ww if p_dw < 0.70 else bm_wi, hx + b_off * hbw, hy - 2.45, float(zf), hbw * 0.13, 0.04, 0.30)
 
     for nm, bmx, mat in [
         ("TkyConcreteA", bm_ca, mat_conc_a),
@@ -2437,7 +2445,7 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         for s in range(steps):
             add_seg(bm, pts[s], pts[s+1], rad, segs=5)
 
-    pole_ys = [34.0, 43.5, 53.0, 62.5, 72.0, 82.0]
+    pole_ys = [34.0, 43.5, 53.0, 62.5, 72.0, 85.6]
     for py in pole_ys:
         for side in (-1.0, 1.0):
             px = side * 7.65
@@ -2493,11 +2501,11 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         cal_fp = os.path.join(tex_assets_dir, "mv_calendar_grid.png")
         if os.path.exists(cal_fp):
             cal_f = build_oled_frame(
-                "TkyMVCalendarFacade", col, w=4.60, h=6.90, depth=0.12, radius=0.04, bezel_pad=0.06,
+                "TkyMVCalendarFacade", col, w=3.80, h=5.70, depth=0.12, radius=0.04, bezel_pad=0.06,
                 image_path=cal_fp, bezel_color=(0.04, 0.08, 0.18, 1.0), bezel_rough=0.35, bezel_metal=0.78,
                 emission_strength=0.78, physical_glass=True
             )
-            cal_f["root"].location = (7.48, 67.6, 2.55)
+            cal_f["root"].location = (7.48, 67.6, 7.55)
             cal_f["root"].rotation_euler = (0.0, 0.0, math.radians(-83.0))
             cal_f["root"].parent = root
         # Official MV Kanji Crest Tower Banner on left canyon skyscraper (balances Calendar Facade with Yoru ni Kakeru identity!)
@@ -2508,14 +2516,14 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
                 image_path=kj_fp, bezel_color=(0.04, 0.08, 0.18, 1.0), bezel_rough=0.35, bezel_metal=0.78,
                 emission_strength=0.84, physical_glass=True
             )
-            kj_f["root"].location = (-7.48, 60.5, 3.25)
+            kj_f["root"].location = (-7.48, 60.5, 6.95)
             kj_f["root"].rotation_euler = (0.0, 0.0, math.radians(83.0))
             kj_f["root"].parent = root
 
-    # Sweeping Translucent Nina Ai Leading-Line Satin Light Ribbons weaving along outer canyon flanks (|X| = 5.4..6.6m -> zero text clip!)
+    # High-Sky Translucent Nina Ai Satin Light Ribbons weaving cleanly ABOVE lyric corridor (Z = 6.8..10.2m -> 0% text/subtitle cut!)
     for rib_idx, (r_side, r_col, r_z0, r_amp, r_phase) in enumerate([
-        (-1.0, (0.98, 0.34, 0.56, 1.0), 1.85, 1.15, 0.4),   # Coral-Pink Nina Ai leading ribbon (Left)
-        ( 1.0, (0.34, 0.88, 0.86, 1.0), 2.55, 1.05, 2.1),   # Cyan-Mint Nina Ai leading ribbon (Right)
+        (-1.0, (0.98, 0.34, 0.56, 1.0), 7.60, 0.42, 0.4),   # Coral-Pink Nina Ai sky ribbon (Left high)
+        ( 1.0, (0.34, 0.88, 0.86, 1.0), 7.80, 0.42, 2.1),   # Cyan-Mint Nina Ai sky ribbon (Right high)
     ]):
         mat_rib = bpy.data.materials.new(f"TkyMVRibbonMat_{rib_idx}")
         mat_rib.use_nodes = True
@@ -2524,8 +2532,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         r_tr  = rnt.nodes.new("ShaderNodeBsdfTransparent")
         r_em  = rnt.nodes.new("ShaderNodeEmission")
         r_em.inputs["Color"].default_value = r_col
-        r_em.inputs["Strength"].default_value = 2.20
-        r_mx  = rnt.nodes.new("ShaderNodeMixShader"); r_mx.inputs["Fac"].default_value = 0.28
+        r_em.inputs["Strength"].default_value = 1.15
+        r_mx  = rnt.nodes.new("ShaderNodeMixShader"); r_mx.inputs["Fac"].default_value = 0.16
         rnt.links.new(r_tr.outputs["BSDF"], r_mx.inputs[1])
         rnt.links.new(r_em.outputs["Emission"], r_mx.inputs[2])
         rnt.links.new(r_mx.outputs["Shader"], r_out.inputs["Surface"])
@@ -2535,10 +2543,10 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         prev_pair = None
         for si_r in range(n_seg_r + 1):
             ur = si_r / float(n_seg_r)
-            ry = lerp(30.5, 81.0, ur)
-            rx = r_side * (5.95 + 0.55 * math.sin(ur * math.tau * 2.2 + r_phase))
-            rz = r_z0 + r_amp * math.cos(ur * math.tau * 1.8 + r_phase) + ur * 1.4
-            rw = 0.14 * (0.65 + 0.35 * math.sin(ur * math.pi))
+            ry = lerp(30.5, 84.0, ur)
+            rx = r_side * (7.10 + 0.45 * math.sin(ur * math.tau * 2.0 + r_phase))
+            rz = max(7.10, min(10.18, r_z0 + ur * 2.35 + r_amp * math.sin(ur * math.tau * 1.5 + r_phase)))
+            rw = 0.13 * (0.65 + 0.35 * math.sin(ur * math.pi))
             v_lo = bm_rb.verts.new((rx, ry, rz - rw))
             v_hi = bm_rb.verts.new((rx + r_side * 0.05, ry, rz + rw))
             if prev_pair is not None:
