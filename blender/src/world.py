@@ -2944,7 +2944,7 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
                              side_rough=0.22, side_metallic=0.72, chrome_front=False,
                              curve_radius=0.0, tracking=1.06, word_space=1.15, id_dark=False,
                              lit_emit_cap=1.32, italic_shear=0.0,
-                             create_3d_sub=True, add_soft_scrim=False):
+                             create_3d_sub=True, add_soft_scrim=False, center_sub_to_bbox=False):
     """
     V8 RAZOR-READABLE & 100% MANIFOLD-CLEAN Dual-Material 3D Sculpted Typography:
     - Watertight 2D->3D border-edge extruder + EdgeSplit(38 deg) -> ZERO front cap glitches!
@@ -3288,7 +3288,17 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         m_sub.materials.append(m_sd)
         id_obj = bpy.data.objects.new(f"ID_{name}_Fg", m_sub)
         id_obj.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
-        id_obj.location = (0.0, -0.014, -size * 0.36 - id_size * 0.72)
+        sub_cx = 0.0
+        if center_sub_to_bbox and char_entries:
+            xs_ink = []
+            for _ce_b in char_entries:
+                _co = _ce_b["obj"]
+                _cz = math.cos(_ce_b["rot_z"])
+                for _v in _co.data.vertices:
+                    xs_ink.append(_ce_b["bx"] + _v.co.x * _cz)
+            if xs_ink:
+                sub_cx = 0.5 * (min(xs_ink) + max(xs_ink))
+        id_obj.location = (sub_cx, -0.014, -size * 0.36 - id_size * 0.72)
         link_obj(id_obj, col); id_obj.parent = root
         es_sub = id_obj.modifiers.new("CrispEdgeSplit", 'EDGE_SPLIT')
         es_sub.split_angle = math.radians(38.0)
@@ -3379,8 +3389,8 @@ def _apply_v16_char_shader(entry, ce, lit, pulse, vis_fade):
         bsdf.inputs["Coat Roughness"].default_value = 0.06
         bsdf.inputs["Emission Color"].default_value = ec
         bsdf.inputs["Emission Strength"].default_value = (lerp(0.34, 0.92, lit) * emit_cap + 0.26 * pulse) * vis_fade
-    # Keep porcelain front solid during visible 3D moves so dark back cap never ghosts through!
-    bsdf.inputs["Alpha"].default_value = vis_fade
+    # Keep porcelain/ink front 100% opaque (Alpha=1.0) during visible 3D moves -> ZERO Cycles dissolve grain or back-cap ghosts!
+    bsdf.inputs["Alpha"].default_value = 1.0
 
 def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
                                  exit_style=None, sub_style=None, word_sync=False,
@@ -3404,9 +3414,12 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
 
     u_out_global = clamp01((t - t_exit_start) / max(0.06, exit_dur))
     global_fade = 1.0 - smootherstep(clamp01((u_out_global - 0.35) / 0.65))
+    # Fast subtitle exit completes in the first 62% of exit -> ZERO orphan or dual-stacked subtitles!
+    sub_fade_out = 1.0 - smootherstep(clamp01(u_out_global / 0.62))
 
-    ex_stagger = min(0.024, (exit_dur * 0.34) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-    ex_char_dur = max(0.12, exit_dur - ex_stagger * (n_ch - 1))
+    ex_cap = 0.008 if exit_style == 'depth_recede' else 0.012
+    ex_stagger = min(ex_cap, (exit_dur * 0.24) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+    ex_char_dur = max(0.09, exit_dur - ex_stagger * (n_ch - 1))
 
     for idx_c, ce in enumerate(entry["chars"]):
         w_idx = int(ce.get("word_idx", 0))
@@ -3414,19 +3427,21 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
         if word_sync and entry.get("num_words", 1) > 1:
             local_i = int(ce.get("char_in_word", 0))
             local_n = max(1, int(ce.get("word_len", 1)))
-            st_cap = 0.036 if w_idx == 0 else 0.026
-            st_frac = 0.42 if w_idx == 0 else 0.34
+            st_cap = 0.032 if w_idx == 0 else 0.018
+            st_frac = 0.38 if w_idx == 0 else 0.26
             stagger_c = min(st_cap, (w_dur * st_frac) / max(1, local_n - 1)) if local_n > 1 else 0.0
             char_in_dur = max(0.11, w_dur - stagger_c * (local_n - 1))
             t_ch_in = w_start + local_i * stagger_c
         else:
-            stagger_c = min(0.040, (ent_dur * 0.44) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-            char_in_dur = max(0.16, ent_dur - stagger_c * (n_ch - 1))
             if style == 'arch_fan':
+                stagger_c = min(0.028, (ent_dur * 0.28) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+                char_in_dur = max(0.16, ent_dur - stagger_c * (n_ch - 1))
                 # Center-outward stagger for convex 3D arch fan!
                 dist_rank = abs(idx_c - (n_ch - 1) * 0.5) / max(0.5, (n_ch - 1) * 0.5)
                 t_ch_in = t0 + dist_rank * stagger_c * max(1, n_ch - 1)
             else:
+                stagger_c = min(0.036, (ent_dur * 0.38) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+                char_in_dur = max(0.15, ent_dur - stagger_c * (n_ch - 1))
                 t_ch_in = t0 + idx_c * stagger_c
 
         u_in = clamp01((t - t_ch_in) / char_in_dur)
@@ -3442,7 +3457,7 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
         u_out_c = clamp01((t - t_ch_out) / ex_char_dur)
 
         # Hide completely before character launches or after exit finishes (prevents dark sidewall ghosts!)
-        if u_in <= 1e-4 or u_out_c >= 0.996:
+        if u_in <= 1e-4 or u_out_c >= 0.992:
             ce["obj"].hide_render = True
             ce["obj"].hide_viewport = True
             ce["obj"].scale = (0.001, 0.001, 0.001)
@@ -3456,10 +3471,10 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
         ov = 0.042 * math.sin(math.pi * clamp01((u_in - 0.45) / 0.55)) if u_in > 0.45 else 0.0
 
         e_out = ease_typo_out(u_out_c)
-        # Clean physical scale envelope: rapid crisp reveal (0..0.14) and crisp end-fold (0.72..1.0)
+        # Clean physical scale envelope: rapid crisp reveal (0..0.14) and crisp end-fold (0.74..1.0)
         in_env = smootherstep(clamp01(u_in / 0.14))
-        out_env = 1.0 - smootherstep(clamp01((u_out_c - 0.72) / 0.28))
-        vis_fade = clamp01(u_in / 0.12) * (1.0 - smootherstep(clamp01((u_out_c - 0.68) / 0.32)))
+        out_env = 1.0 - smootherstep(clamp01((u_out_c - 0.74) / 0.26))
+        vis_fade = clamp01(u_in / 0.12) * (1.0 - smootherstep(clamp01((u_out_c - 0.66) / 0.34)))
 
         cs, cend = ce["cs"], ce["ce"]
         u_lit = clamp01((t - (cs - 0.03)) / max(0.05, cend - cs))
@@ -3493,18 +3508,18 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
             sc_in = lerp(0.76, 1.0, e_in) + ov * 0.8
 
         elif style == 'lateral_whip':
-            # Family B: Directional left-to-right whip-slide with expressive yaw bank
-            dx += -1.55 * rem
-            dy += 0.24 * rem
-            rz += math.radians(-20.0 * rem)
-            sc_in = lerp(0.78, 1.0, e_in) + ov
+            # Family B: Directional left-to-right whip-slide with controlled yaw bank
+            dx += -1.15 * rem
+            dy += 0.20 * rem
+            rz += math.radians(-14.0 * rem)
+            sc_in = lerp(0.80, 1.0, e_in) + ov
 
         elif style == 'lateral_whip_r':
-            # Family B (opposing axis): Right-to-left whip-slide
-            dx += 1.55 * rem
-            dy += 0.24 * rem
-            rz += math.radians(20.0 * rem)
-            sc_in = lerp(0.78, 1.0, e_in) + ov
+            # Family B (opposing axis): Cohesive right-to-left whip-slide
+            dx += 0.95 * rem
+            dy += 0.20 * rem
+            rz += math.radians(14.0 * rem)
+            sc_in = lerp(0.80, 1.0, e_in) + ov
 
         elif style == 'beat_snap':
             # Family B (my mine gueh / WEST SIIIIIIIDE): Punchy beat-pop snap with crisp overshoot
@@ -3514,13 +3529,13 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
             sc_in = lerp(0.74, 1.0, e_in) + ov * 1.25
 
         elif style == 'arch_fan':
-            # Family C (Just The Way You Are 3D): Convex arch center-outward petal fan-out
-            dx += -0.52 * xn * rem
-            dy += 0.46 * rem
-            dz += -0.26 * rem
-            rz += math.radians(-30.0 * xn * rem)
-            rx += math.radians(-14.0 * rem)
-            sc_in = lerp(0.52, 1.0, e_in) + ov
+            # Family C (Just The Way You Are 3D): Convex arch center-outward petal fan-out (zero edge-on collapse!)
+            dx += -0.38 * xn * rem
+            dy += 0.42 * rem
+            dz += -0.22 * rem
+            rz += math.radians(-18.0 * xn * rem)
+            rx += math.radians(-12.0 * rem)
+            sc_in = lerp(0.58, 1.0, e_in) + ov
 
         elif style == 'orbital_arc':
             # Family C (Dolphin in Town): Curved perspective arc sweep into reading plane
@@ -3638,13 +3653,13 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
 
     # ---- 4. VARIED 3D INDONESIAN SUBTITLE CHOREOGRAPHY ----
     sst = sub_style or 'rise_soft'
-    sub_t0 = (windows[1][0] - 0.04) if (sst == 'word2_sync' and len(windows) > 1) else (t0 + 0.07)
-    sub_in_dur = 0.22 if sst == 'word2_sync' else 0.28
+    sub_t0 = (windows[1][0] - 0.04) if (sst == 'word2_sync' and len(windows) > 1) else (t0 + 0.08)
+    sub_in_dur = 0.20 if sst == 'word2_sync' else 0.24
     u_sub_in = clamp01((t - sub_t0) / sub_in_dur)
     e_sub_in = ease_typo_in(u_sub_in)
-    e_sub_out = ease_typo_out(u_out_global)
+    e_sub_out = ease_typo_out(clamp01(u_out_global / 0.72))
     sub_rem = 1.0 - e_sub_in
-    sub_alpha = clamp01(u_sub_in / 0.35) * global_fade
+    sub_alpha = smootherstep(clamp01(u_sub_in / 0.30)) * sub_fade_out
 
     sub_dx, sub_dy, sub_dz, sub_sc = 0.0, 0.0, 0.0, 1.0
     if sst == 'slide_left':

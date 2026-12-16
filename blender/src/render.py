@@ -562,7 +562,7 @@ p_L01a = build_sculpted_3d_phrase(
     size=0.84, id_size=0.380, extrude=0.140, bevel=0.0,
     front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
     side_metal_col=(0.040, 0.105, 0.280, 1.0), side_rough=0.16, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.38
+    tracking=1.08, lit_emit_cap=1.38, center_sub_to_bbox=True
 )
 
 p_L01b = build_sculpted_3d_phrase(
@@ -572,7 +572,7 @@ p_L01b = build_sculpted_3d_phrase(
     size=0.88, id_size=0.400, extrude=0.145, bevel=0.0,
     front_lit=(1.0, 0.97, 0.99, 1.0), front_dim=(0.86, 0.72, 0.88, 1.0),
     side_metal_col=(0.280, 0.048, 0.180, 1.0), side_rough=0.16, side_metallic=0.88,
-    tracking=1.06, lit_emit_cap=1.40
+    tracking=1.06, lit_emit_cap=1.40, center_sub_to_bbox=True
 )
 
 p_L01c = build_sculpted_3d_phrase(
@@ -582,7 +582,7 @@ p_L01c = build_sculpted_3d_phrase(
     size=0.92, id_size=0.420, extrude=0.150, bevel=0.0,
     front_lit=(0.94, 1.00, 0.99, 1.0), front_dim=(0.68, 0.86, 0.96, 1.0),
     side_metal_col=(0.045, 0.145, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
-    curve_radius=7.5, tracking=1.08, lit_emit_cap=1.42
+    curve_radius=6.2, tracking=1.08, lit_emit_cap=1.42, center_sub_to_bbox=True
 )
 
 p_L02a = build_sculpted_3d_phrase(
@@ -595,7 +595,7 @@ p_L02a = build_sculpted_3d_phrase(
     size=0.90, id_size=0.440, extrude=0.148, bevel=0.0,
     front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
     side_metal_col=(0.045, 0.125, 0.320, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.05, word_space=0.78, lit_emit_cap=1.44
+    tracking=1.05, word_space=0.78, lit_emit_cap=1.44, center_sub_to_bbox=True
 )
 
 p_L02b = build_sculpted_3d_phrase(
@@ -605,7 +605,7 @@ p_L02b = build_sculpted_3d_phrase(
     size=0.82, id_size=0.420, extrude=0.145, bevel=0.0,
     front_lit=(0.95, 1.00, 1.00, 1.0), front_dim=(0.70, 0.85, 0.98, 1.0),
     side_metal_col=(0.055, 0.130, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
-    chrome_front=True, tracking=1.04, lit_emit_cap=1.42
+    chrome_front=True, tracking=1.04, lit_emit_cap=1.42, center_sub_to_bbox=True
 )
 
 # Vivid Nina Ai Coral-Crimson Lacquer Climax ("kimi ga" / "kirai da") - high-contrast luminous rose-crimson over midnight navy!
@@ -617,9 +617,9 @@ p_L02c_1 = build_sculpted_3d_phrase(
     ],
     font_obj=FONT_CORMORANT_B, id_text="dirimu itu", font_id=FONT_SF_HEAVY,
     size=1.02, id_size=0.440, extrude=0.140, bevel=0.0,
-    front_lit=(1.00, 0.14, 0.36, 1.0), front_dim=(0.76, 0.12, 0.30, 1.0),
-    side_metal_col=(0.94, 0.56, 0.68, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.34, italic_shear=0.18
+    front_lit=(1.00, 0.24, 0.46, 1.0), front_dim=(0.88, 0.22, 0.42, 1.0),
+    side_metal_col=(0.98, 0.64, 0.74, 1.0), side_rough=0.14, side_metallic=0.90,
+    tracking=1.08, lit_emit_cap=1.50, italic_shear=0.18, center_sub_to_bbox=True
 )
 
 p_L02c_2 = build_sculpted_3d_phrase(
@@ -630,9 +630,9 @@ p_L02c_2 = build_sculpted_3d_phrase(
     ],
     font_obj=FONT_CORMORANT_B, id_text="aku benci", font_id=FONT_SF_HEAVY,
     size=1.08, id_size=0.480, extrude=0.146, bevel=0.0,
-    front_lit=(1.00, 0.12, 0.34, 1.0), front_dim=(0.76, 0.10, 0.28, 1.0),
-    side_metal_col=(0.96, 0.58, 0.70, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.38, italic_shear=0.18
+    front_lit=(1.00, 0.22, 0.44, 1.0), front_dim=(0.88, 0.20, 0.40, 1.0),
+    side_metal_col=(0.98, 0.66, 0.76, 1.0), side_rough=0.14, side_metallic=0.90,
+    tracking=1.08, lit_emit_cap=1.54, italic_shear=0.18, center_sub_to_bbox=True
 )
 
 # L03a..b Dawn Rooftop Beats (Deep velvet wine-crimson & ink-navy silhouettes cutting razor-sharp against bright sakura sky!)
@@ -643,7 +643,7 @@ p_L03a_1 = build_sculpted_3d_phrase(
     size=0.88, id_size=0.460, extrude=0.135, bevel=0.0,
     front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06
+    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True
 )
 
 p_L03a_2 = build_sculpted_3d_phrase(
@@ -656,7 +656,7 @@ p_L03a_2 = build_sculpted_3d_phrase(
     size=0.86, id_size=0.420, extrude=0.132, bevel=0.0,
     front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06
+    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True
 )
 
 p_L03a_3 = build_sculpted_3d_phrase(
@@ -666,7 +666,7 @@ p_L03a_3 = build_sculpted_3d_phrase(
     size=1.06, id_size=0.480, extrude=0.136, bevel=0.0,
     front_lit=(0.24, 0.008, 0.056, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
+    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18, center_sub_to_bbox=True
 )
 
 p_L03b_1 = build_sculpted_3d_phrase(
@@ -679,7 +679,7 @@ p_L03b_1 = build_sculpted_3d_phrase(
     size=0.90, id_size=0.460, extrude=0.138, bevel=0.0,
     front_lit=(0.014, 0.070, 0.195, 1.0), front_dim=(0.024, 0.055, 0.140, 1.0),
     side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.0
+    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.0, center_sub_to_bbox=True
 )
 
 p_L03b_2 = build_sculpted_3d_phrase(
@@ -689,7 +689,7 @@ p_L03b_2 = build_sculpted_3d_phrase(
     size=1.18, id_size=0.640, extrude=0.145, bevel=0.0,
     front_lit=(0.008, 0.068, 0.190, 1.0), front_dim=(0.018, 0.052, 0.138, 1.0),
     side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.10, side_metallic=0.95,
-    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18
+    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18, center_sub_to_bbox=True
 )
 
 # ---------------------------------------------------------------------------
@@ -750,20 +750,26 @@ Z12_POS_KEYS = [
     ( 7.60,       (-1.55, 17.20,  0.42), 'flow'),     # Reveals MV Calendar wall, mantel clock & lounge zone
     ( 8.90,       (-1.05, 19.35,  0.12), 'flow'),     # Graceful low dip past coffee table ("さよなら" phone!) & cosmos vase
     (10.10,       (-0.35, 21.45,  0.62), 'flow'),     # Rising toward billowing sheer curtains & indoor butterflies
-    (11.10,       ( 0.15, 23.60,  0.88), 'flow'),     # Bursting through balcony portal into night canyon!
-    # V15 CALM 2-ARC CINEMA FLOW (<= 50 deg/s, ZERO lateral zig-zag, unidirectional arc banking!)
-    # Arc 1 (11.10..13.90s): Graceful Right-Side Canyon Glide (L01a -> L01b -> L01c with subtle vertical breath)
-    (12.04,       ( 1.05, 27.60,  1.40), 'flow'),
-    (12.74,       ( 1.42, 31.60,  1.82), 'flow'),
-    (13.34,       ( 1.32, 35.40,  1.42), 'flow'),
-    (13.90,       ( 0.90, 39.20,  2.10), 'flow'),
-    # Arc 2 (13.90..16.56s): Smooth S-Curve Sweep Left & Telephoto Compression (L02a -> L02b -> L02c1)
-    (14.88,       (-0.20, 45.20,  2.48), 'flow'),
-    (15.80,       (-1.18, 51.40,  2.42), 'flow'),
-    (16.56,       (-0.35, 57.60,  2.10), 'flow'),
-    # Finale (16.56..17.46s): Centered Low-Angle Hero Push -> Clean Skyward Lift AFTER L02c2 read ends (17.22s)!
-    (17.22,       ( 0.35, 64.20,  1.72), 'flow'),
-    (T_CUT_ROOF,  ( 0.25, 66.80,  3.10), 'lin'),
+    (11.10,       ( 0.15, 23.60,  0.88), 'silk'),     # Bursting through balcony portal into V17 beat-synced speed-ramp canyon!
+    # V17 BEAT-SYNCED 2-ARC SPEED-RAMP (surge 12-20 m/s in relay seams -> calm 3.7-6.8 m/s read float, 0 zig-zag!)
+    # Arc 1 (11.10..13.94s): Ascending Right-Banked Arc (+4.2 -> +5.6 -> +2.8 deg)
+    (11.62,       ( 0.72, 26.30,  1.32), 'flow'),     # L01a calm float
+    (11.94,       ( 0.96, 27.55,  1.45), 'silk'),     # L01a->L01b beat-surge
+    (12.30,       ( 1.24, 30.00,  1.92), 'flow'),     # L01b calm high float
+    (12.60,       ( 1.40, 31.30,  2.06), 'silk'),     # L01b->L01c beat-surge + low dip to convex arch
+    (13.04,       ( 1.38, 34.40,  1.44), 'flow'),     # L01c calm arch hold
+    (13.70,       ( 1.12, 37.30,  1.62), 'silk'),     # L01c->L02a energetic beat-surge climbing to high crest
+    # Arc 2 (13.94..16.58s): Single Clean Left-Banked S-Curve Build-Up (-3.2 -> -5.8 -> -6.2 deg)
+    (14.26,       ( 0.35, 42.10,  2.56), 'flow'),     # L02a calm high crest hold
+    (14.76,       (-0.18, 44.30,  2.62), 'silk'),     # L02a->L02b beat-surge into 35.5mm telephoto
+    (15.20,       (-0.88, 48.20,  2.42), 'flow'),     # L02b calm telephoto hold
+    (15.62,       (-1.14, 50.60,  2.32), 'silk'),     # L02b->L02c1 dramatic low-dive surge
+    (16.06,       (-0.60, 54.40,  1.86), 'flow'),     # L02c1 calm crimson pre-climax hold
+    (16.40,       (-0.26, 56.90,  1.76), 'silk'),     # L02c1->L02c2 strongest climax surge
+    # Finale (16.58..17.46s): Heroic Low-Angle Push -> Clean Skyward Lift AFTER L02c2 read ends (17.22s)!
+    (16.86,       ( 0.16, 61.10,  1.46), 'flow'),     # L02c2 heroic low hold
+    (17.22,       ( 0.35, 64.10,  1.62), 'flow'),     # Smooth skyward lift into sakura dawn rooftop (<=14m/s)!
+    (T_CUT_ROOF,  ( 0.25, 66.50,  2.95), 'lin'),
 ]
 Z12_LOOK_KEYS = [
     (T_POST_ROOM, (-2.35, 16.65, -0.05), 'flow'),
@@ -772,77 +778,103 @@ Z12_LOOK_KEYS = [
     ( 7.60,       ( 1.55, 20.65, -0.35), 'flow'),
     ( 8.90,       ( 0.45, 21.85, -0.58), 'flow'),
     (10.10,       ( 0.45, 25.60,  0.45), 'flow'),
-    (11.10,       (-0.35, 31.50,  1.15), 'flow'),
-    (12.04,       ( 0.15, 36.20,  1.80), 'flow'),
-    (12.74,       ( 0.05, 40.80,  2.20), 'flow'),
-    (13.34,       (-0.20, 44.80,  2.42), 'flow'),
-    (13.90,       (-0.48, 48.80,  2.78), 'flow'),
-    (14.88,       (-0.32, 54.80,  2.86), 'flow'),
-    (15.80,       ( 0.15, 61.50,  2.80), 'flow'),
-    (16.56,       ( 0.05, 67.80,  2.48), 'flow'),
+    (11.10,       (-0.35, 31.50,  1.15), 'silk'),
+    (11.62,       ( 0.04, 34.80,  1.65), 'flow'),
+    (11.94,       ( 0.12, 36.20,  1.80), 'silk'),
+    (12.30,       ( 0.10, 39.00,  2.14), 'flow'),
+    (12.60,       ( 0.04, 40.60,  2.24), 'silk'),
+    (13.04,       (-0.14, 43.90,  2.36), 'flow'),
+    (13.70,       (-0.36, 47.00,  2.56), 'silk'),
+    (14.26,       (-0.44, 51.90,  2.86), 'flow'),
+    (14.76,       (-0.34, 54.20,  2.90), 'silk'),
+    (15.20,       (-0.04, 58.20,  2.82), 'flow'),
+    (15.62,       ( 0.12, 60.90,  2.76), 'silk'),
+    (16.06,       ( 0.08, 64.80,  2.46), 'flow'),
+    (16.40,       ( 0.04, 67.40,  2.44), 'silk'),
+    (16.86,       (-0.10, 71.60,  2.42), 'flow'),
     (17.22,       (-0.18, 74.60,  2.55), 'flow'),
     (T_CUT_ROOF,  (-0.10, 76.80,  6.85), 'lin'),
 ]
 Z12_ROLL_KEYS = [
     (T_POST_ROOM,  0.0, 'flow'),
     (10.80,        0.0, 'flow'),
-    (12.40,       +3.6, 'silk'),
-    (13.85,       +2.0, 'flow'),
-    (15.35,       -3.8, 'silk'),
-    (16.65,       -1.6, 'arrive'),
-    (17.22,        0.0, 'flow'),
+    (11.85,       +4.2, 'silk'),
+    (12.55,       +5.6, 'arrive'),
+    (13.65,       +2.8, 'silk'),
+    (14.25,       -3.2, 'arrive'),
+    (15.25,       -5.8, 'arrive'),
+    (16.35,       -6.2, 'silk'),
+    (17.02,        0.0, 'arrive'),
     (T_CUT_ROOF,   0.0, 'lin'),
 ]
 Z12_LENS_KEYS = [
     (T_POST_ROOM, 25.0, 'flow'),
     ( 6.20,       24.0, 'flow'),
     ( 8.90,       27.0, 'flow'),
-    (11.10,       30.0, 'flow'),
-    (12.74,       28.0, 'silk'),
-    (14.20,       26.5, 'silk'),
-    (15.45,       34.0, 'silk'),  # Smooth telephoto compression (ZERO violent 24->42mm whip!)
-    (16.60,       29.0, 'silk'),
-    (17.22,       27.5, 'flow'),
+    (11.10,       30.5, 'silk'),
+    (11.62,       29.2, 'flow'),
+    (11.94,       28.8, 'silk'),
+    (12.30,       27.2, 'flow'),
+    (12.60,       27.6, 'silk'),
+    (13.05,       26.5, 'flow'),
+    (13.70,       26.8, 'silk'),
+    (14.26,       29.5, 'flow'),
+    (14.76,       30.0, 'silk'),
+    (15.20,       35.5, 'flow'),
+    (15.62,       34.8, 'silk'),
+    (16.06,       30.2, 'flow'),
+    (16.40,       29.8, 'silk'),
+    (16.86,       26.6, 'flow'),
+    (17.22,       27.2, 'flow'),
     (T_CUT_ROOF,  25.5, 'lin'),
 ]
 
-# ZONE 3 (fr > CUT_ROOF_FR): Sakura Dawn Rooftop (Calm Architectural Moves + Zero Bulkhead Occlusion -> Exact Act II 22.20s Seam!)
+# ZONE 3 (fr > CUT_ROOF_FR): Sakura Dawn Rooftop (V17 Lyrical Swell-and-Settle + Zero Bulkhead Occlusion -> Exact Act II 22.20s Seam!)
 Z3_POS_KEYS = [
-    (T_POST_ROOF, (-1.20,  88.20,  5.15), 'whip_in'),
-    (18.08,       (-0.88,  91.20,  3.12), 'flow'),
-    (18.50,       (-0.78,  92.20,  3.06), 'silk'),
-    (19.48,       ( 1.45,  95.60,  2.98), 'flow'),
-    (19.95,       ( 1.55,  97.30,  2.28), 'flow'),
-    (20.38,       ( 1.95,  98.90,  2.88), 'silk'),  # Above RoofBulkhead lip (Z=2.53) -> 100% unoccluded Roof Tower R!
-    (20.92,       ( 3.25, 101.20,  3.32), 'flow'),
-    (21.38,       ( 3.12, 101.90,  2.78), 'arrive'),
-    (22.20,       ( 2.35,  99.40,  2.86), 'lin'),   # Exact Act II 22.20s seam pos!
+    (T_POST_ROOF, (-1.20,  88.20,  5.15), 'silk'),    # Soft poetic crane reveal
+    (18.02,       (-0.88,  91.00,  3.14), 'flow'),    # L03a1 calm hold
+    (18.26,       (-0.80,  91.60,  3.08), 'silk'),    # L03a1->L03a2 lyrical swell across 18.44s relay
+    (18.76,       ( 0.55,  94.10,  3.02), 'flow'),    # L03a2 calm float
+    (19.34,       ( 1.38,  95.60,  2.96), 'silk'),    # L03a2->L03a3 lyrical dip-and-swell across 19.52s relay
+    (19.82,       ( 1.56,  97.20,  2.34), 'flow'),    # L03a3 calm convex-arch hold
+    (20.16,       ( 1.72,  98.10,  2.54), 'silk'),    # L03a3->L03b1 lyrical lift clear of RoofBulkhead (Z=2.53)
+    (20.66,       ( 2.85, 100.30,  3.22), 'flow'),    # L03b1 calm float (unoccluded Roof Tower R!)
+    (21.06,       ( 3.24, 101.40,  3.30), 'silk'),    # L03b1->L03b2 poetic pull-back swell across 21.18s relay
+    (21.56,       ( 2.66, 100.15,  2.82), 'arrive'),  # L03b2 serene floating hold -> exact Act II seam!
+    (22.20,       ( 2.35,  99.40,  2.86), 'lin'),     # Exact Act II 22.20s seam pos!
 ]
 Z3_LOOK_KEYS = [
-    (T_POST_ROOF, (-1.65,  96.40,  2.20), 'whip_in'),
-    (18.08,       (-1.65,  99.80,  3.18), 'flow'),
-    (18.50,       (-1.20, 101.20,  3.18), 'silk'),
-    (19.48,       ( 1.25, 104.60,  3.16), 'flow'),
-    (19.95,       ( 2.05, 105.90,  3.38), 'flow'),
-    (20.38,       ( 3.05, 107.20,  3.52), 'silk'),
-    (20.92,       ( 4.30, 108.90,  4.25), 'flow'),
-    (21.48,       ( 3.60, 109.20,  7.05), 'arrive'),
-    (22.20,       ( 3.60, 109.20,  7.55), 'lin'),   # Exact Act II 22.20s seam look!
+    (T_POST_ROOF, (-1.65,  96.40,  2.20), 'silk'),
+    (18.02,       (-1.62,  99.60,  3.16), 'flow'),
+    (18.26,       (-1.42, 100.40,  3.18), 'silk'),
+    (18.76,       ( 0.45, 103.30,  3.16), 'flow'),
+    (19.34,       ( 1.28, 104.70,  3.18), 'silk'),
+    (19.82,       ( 2.02, 105.80,  3.36), 'flow'),
+    (20.16,       ( 2.48, 106.50,  3.44), 'silk'),
+    (20.66,       ( 3.80, 108.10,  3.95), 'flow'),
+    (21.06,       ( 4.25, 108.90,  4.40), 'silk'),
+    (21.56,       ( 3.68, 109.15,  7.18), 'arrive'),
+    (22.20,       ( 3.60, 109.20,  7.55), 'lin'),     # Exact Act II 22.20s seam look!
 ]
 Z3_ROLL_KEYS = [
     (T_POST_ROOF,  0.0, 'flow'),
-    (19.00,       +3.5, 'silk'),
-    (20.00,       -3.5, 'silk'),
-    (21.00,        0.0, 'arrive'),
+    (18.85,       +3.6, 'arrive'),
+    (19.34,       +2.4, 'silk'),
+    (19.85,       -3.6, 'arrive'),
+    (20.65,       -1.2, 'silk'),
+    (21.15,        0.0, 'arrive'),
     (22.20,        0.0, 'lin'),  # Exact Act II 22.20s seam roll (0.0 deg)!
 ]
 Z3_LENS_KEYS = [
-    (T_POST_ROOF, 25.0, 'whip_in'),
-    (18.20,       26.0, 'flow'),
-    (19.10,       31.0, 'silk'),
-    (20.00,       28.0, 'flow'),
-    (20.92,       26.0, 'silk'),
-    (21.50,       29.5, 'arrive'),
+    (T_POST_ROOF, 25.0, 'silk'),
+    (18.20,       26.2, 'silk'),
+    (18.78,       31.2, 'flow'),
+    (19.34,       30.8, 'silk'),
+    (19.82,       27.4, 'flow'),
+    (20.16,       27.6, 'silk'),
+    (20.66,       26.0, 'flow'),
+    (21.06,       26.4, 'silk'),
+    (21.56,       29.4, 'arrive'),
     (22.20,       28.0, 'lin'),  # Exact Act II 22.20s seam lens (28.0mm)!
 ]
 
@@ -892,33 +924,34 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V16 5-FAMILY KINETIC TYPOGRAPHY + WORD-BEAT SYNC + LIFTED NIGHT-CITY EYE-LINE (v_mid ~ 0.50-0.58)
+# V17 ZERO-OVERLAP RELAY + 5-FAMILY KINETIC TYPOGRAPHY + WORD-BEAT SYNC + LIFTED NIGHT-CITY EYE-LINE
+# Strict relay: t_max[N] <= t_min[N+1] (0.00s overlap across all 11 pairs!) + L03b2 cleanly cleared by 22.16s (< 22.20s Act II seam!)
 # (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, v16_cfg)
 ACT1_BEATS = [
-    (p_L01a,   11.62,  6.15,  0.34, -0.06,  -6.0, -2.0, 11.10, 12.26, 'mech_flip',      0.36, 0.22,
-     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up"}),
-    (p_L01b,   12.43,  5.95, -0.22, -0.08,   6.0, -2.0, 12.02, 12.88, 'lateral_whip',   0.36, 0.24,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left"}),
-    (p_L01c,   13.40,  6.45,  0.56, -0.31,  -6.0, -2.0, 12.72, 13.94, 'arch_fan',       0.46, 0.28,
-     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open"}),
-    (p_L02a,   14.68,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.94, 15.06, 'gravity_drop',   0.36, 0.22,
-     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up"}),
-    (p_L02b,   15.46,  6.20, -0.16, -0.20,   6.0, -2.0, 14.86, 15.92, 'corridor_push',  0.44, 0.26,
-     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe"}),
-    (p_L02c_1, 16.30,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.72, 16.70, 'mech_track',     0.34, 0.24,
-     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "still_poise"}),
-    (p_L02c_2, 17.08,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.52, 17.46, 'beat_snap',      0.34, 0.24,
-     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "still_poise"}),
-    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.50, 18.54, 'horizon_rise',   0.44, 0.26,
-     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up"}),
-    (p_L03a_2, 19.02,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.38, 19.66, 'lateral_whip_r', 0.36, 0.26,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.24, "hold_drift": "drift_right"}),
-    (p_L03a_3, 19.96,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.48, 20.46, 'arch_fan',       0.42, 0.26,
-     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open"}),
-    (p_L03b_1, 20.80,  6.20, -0.48,  0.34,   7.0, -2.0, 20.32, 21.30, 'orbital_arc',    0.34, 0.24,
-     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "drift_left"}),
-    (p_L03b_2, 21.70,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.12, 22.22, 'petal_bloom',    0.48, 0.32,
-     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up"}),
+    (p_L01a,   11.82,  6.15,  0.10, -0.18,  -5.0, -2.0, 11.10, 12.10, 'mech_flip',      0.32, 0.16,
+     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up",      "min_word_hold": 0.24}),
+    (p_L01b,   12.48,  6.00, -0.04, -0.08,   4.0, -2.0, 12.10, 12.76, 'lateral_whip',   0.26, 0.16,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left",    "min_word_hold": 0.24}),
+    (p_L01c,   13.44,  6.45,  0.56, -0.31,  -6.0, -2.0, 12.76, 13.94, 'arch_fan',       0.42, 0.24,
+     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.24}),
+    (p_L02a,   14.64,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.96, 14.92, 'gravity_drop',   0.32, 0.16,
+     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "float_up",      "min_word_hold": 0.24}),
+    (p_L02b,   15.45,  6.20, -0.16, -0.20,   6.0, -2.0, 14.92, 15.80, 'corridor_push',  0.36, 0.18,
+     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe", "min_word_hold": 0.24}),
+    (p_L02c_1, 16.28,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.80, 16.58, 'mech_track',     0.26, 0.18,
+     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "still_poise",   "min_word_hold": 0.24}),
+    (p_L02c_2, 17.09,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.58, 17.46, 'beat_snap',      0.30, 0.24,
+     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "still_poise",   "min_word_hold": 0.25}),
+    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.52, 18.44, 'horizon_rise',   0.38, 0.18,
+     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.24}),
+    (p_L03a_2, 19.21,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.44, 19.52, 'lateral_whip_r', 0.30, 0.18,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "drift_right",   "min_word_hold": 0.24}),
+    (p_L03a_3, 20.02,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.52, 20.36, 'arch_fan',       0.36, 0.20,
+     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.24}),
+    (p_L03b_1, 20.90,  6.20, -0.48,  0.34,   7.0, -2.0, 20.36, 21.18, 'orbital_arc',    0.26, 0.16,
+     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "drift_left",    "min_word_hold": 0.24}),
+    (p_L03b_2, 21.74,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.18, 22.16, 'petal_bloom',    0.42, 0.28,
+     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.24}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
@@ -971,7 +1004,7 @@ def set_clip_tex(slab, clip_name, local_t_sec):
     fp = os.path.join(MV_CLIPS_DIR, clip_name, f"f_{idx:04d}.jpg")
     swap_image_node_file(slab["tex"], fp, colorspace='sRGB')
 
-def eval_dynamic_props(fr):
+def eval_dynamic_props(fr, skip_tex=False):
     t = fr / float(FPS)
     scene.frame_set(fr)
 
@@ -1144,18 +1177,21 @@ def eval_dynamic_props(fr):
 
     # DIEGETIC ARCHITECTURAL MV PLAYBACK
     if in_room:
-        set_clip_tex(mv_apt, "apt", max(0.0, t - T_POST_ROOM))
+        if not skip_tex:
+            set_clip_tex(mv_apt, "apt", max(0.0, t - T_POST_ROOM))
         animate_mv_butterflies(room_butterflies, t, t_ref=8.5)
     if in_city:
-        set_clip_tex(bb_canyon_L,     "city_1" if t < 14.40 else "city_2", max(0.0, t - 10.00))
-        set_clip_tex(bb_canyon_R,     "city_3" if t < 15.40 else "city_4", max(0.0, t - 11.00))
-        set_clip_tex(bb_canyon_crown, "city_5" if t < 17.00 else "city_6", max(0.0, t - 12.00))
+        if not skip_tex:
+            set_clip_tex(bb_canyon_L,     "city_1" if t < 14.40 else "city_2", max(0.0, t - 10.00))
+            set_clip_tex(bb_canyon_R,     "city_3" if t < 15.40 else "city_4", max(0.0, t - 11.00))
+            set_clip_tex(bb_canyon_crown, "city_5" if t < 17.00 else "city_6", max(0.0, t - 12.00))
         animate_mv_butterflies(canyon_butterflies, t, t_ref=11.0)
     if in_roof:
-        rc_l = "roof_2" if t < 19.20 else "roof_1"
-        rc_r = "roof_4" if t < 21.10 else "roof_3"
-        set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - T_POST_ROOF))
-        set_clip_tex(bb_roof_right, rc_r, max(0.0, t - T_POST_ROOF))
+        if not skip_tex:
+            rc_l = "roof_2" if t < 19.20 else "roof_1"
+            rc_r = "roof_4" if t < 21.10 else "roof_3"
+            set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - T_POST_ROOF))
+            set_clip_tex(bb_roof_right, rc_r, max(0.0, t - T_POST_ROOF))
         animate_mv_butterflies(roof_butterflies, t, t_ref=17.72)
 
     # V16 5-FAMILY EDITORIAL WORLD-ANCHORED 3D KINETIC LYRICS (WORD-BEAT SYNC + DISTINCT EXITS + SPOTIFY HIGHLIGHT!)
@@ -1199,19 +1235,19 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V16 CYCLES COMPREHENSIVE FLOOR-CLIP, PROP-COLLISION, MOTION, WORD-SYNC & LYRIC PROBE ===", flush=True)
+    print("=== ACT I V17 CYCLES COMPREHENSIVE FLOOR-CLIP, PROP-COLLISION, SPEED-RAMP, ZERO-OVERLAP & LYRIC PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
     all_rolls = [abs(r) for ks in (Z0_ROLL_KEYS, Z12_ROLL_KEYS, Z3_ROLL_KEYS) for _, r, _ in ks]
     max_roll_deg = max(all_rolls)
     oidn_ok = (scene.cycles.denoiser == 'OPENIMAGEDENOISE')
-    all_ok = (not stool_exists) and (max_roll_deg <= 12.01) and oidn_ok
-    print(f"[AUDIT_CORE] denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | MVPedestalStool={stool_exists} | max_roll={max_roll_deg:.1f}deg", flush=True)
+    all_ok = (not stool_exists) and (max_roll_deg <= 7.01) and oidn_ok
+    print(f"[AUDIT_CORE] denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | MVPedestalStool={stool_exists} | max_roll={max_roll_deg:.1f}deg (limit <=7.0deg)", flush=True)
 
     # 1. DENSE PER-FRAME FLOOR-CLIP & SEAM AUDIT (3.30s..4.15s AND 17.20s..17.80s)
     floor_clip_bad = []
     seam_overlap_bad = []
     for f_a in range(max(0, int(round(3.30 * FPS))), min(TOTAL_FRAMES, int(round(4.15 * FPS))) + 1):
-        eval_dynamic_props(f_a)
+        eval_dynamic_props(f_a, skip_tex=True)
         bpy.context.view_layer.update()
         yt_v = not yt_stage.hide_render
         apt_v = not apt_root.hide_render
@@ -1221,7 +1257,7 @@ if MODE == "probe":
         if apt_v and (cp.z < -1.15 or cp.y < 9.40 or abs(cp.x) > 3.10):
             floor_clip_bad.append((f_a, f_a / float(FPS), round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
     for f_b in range(max(0, int(round(17.20 * FPS))), min(TOTAL_FRAMES, int(round(17.80 * FPS))) + 1):
-        eval_dynamic_props(f_b)
+        eval_dynamic_props(f_b, skip_tex=True)
         bpy.context.view_layer.update()
         ct_v = not city_root.hide_render
         sk_v = not sky_root.hide_render
@@ -1362,7 +1398,7 @@ if MODE == "probe":
         prev_fwd = None
         for fr_r in range(f_r0, max(f_r0, f_r1) + 1):
             t_r = fr_r / float(FPS)
-            eval_dynamic_props(fr_r)
+            eval_dynamic_props(fr_r, skip_tex=True)
             bpy.context.view_layer.update()
             cp_r, cl_r, _, _ = eval_act1_camera(t_r, fr_int=fr_r)
             fwd_r = (cl_r - cp_r).normalized()
@@ -1446,6 +1482,59 @@ if MODE == "probe":
             msg += f" !!FAIL:{','.join(fails)}!!"
             all_ok = False
         print(msg, flush=True)
+
+    # 5. STRICT 0% PHRASE-TO-PHRASE 2D OVERLAP, ZERO DUAL-SUBTITLE & CLEAN END-OF-ACT SEAM AUDIT (11.00s..22.20s)
+    phrase_overlap_hits = []
+    dual_sub_frames = []
+    end_clean = True
+    def _active_phrase_union_2d(p_ent):
+        if p_ent["root"].hide_render:
+            return None, False
+        pts_u = []
+        for _ce in p_ent["chars"]:
+            if (not _ce["obj"].hide_render) and _ce["obj"].scale.x > 0.01:
+                pts_u.extend(_world_verts(_ce["obj"]))
+        sub_vis = False
+        if p_ent.get("id_obj") and (not p_ent["id_obj"].hide_render):
+            sa = p_ent["id_val"].outputs[0].default_value if p_ent.get("id_val") else 1.0
+            if sa > 0.02:
+                sub_vis = True
+                pts_u.extend(_world_verts(p_ent["id_obj"]))
+        return _bb2(_proj_uvz(pts_u)), sub_vis
+
+    for fr_ov in range(int(11.00 * FPS), TOTAL_FRAMES + 1):
+        t_ov = fr_ov / float(FPS)
+        eval_dynamic_props(fr_ov, skip_tex=True)
+        bpy.context.view_layer.update()
+        vis_boxes = []
+        vis_subs = []
+        for _bo in ACT1_BEATS:
+            _eo = _bo[0]
+            _ub, _sv = _active_phrase_union_2d(_eo)
+            if _ub is not None:
+                _lb = _eo["root"].name.replace("Sculpt3D_", "")
+                vis_boxes.append((_lb, _ub))
+                if _sv:
+                    vis_subs.append(_lb)
+        if len(vis_subs) >= 2:
+            dual_sub_frames.append((fr_ov, round(t_ov, 2), vis_subs))
+        for _i1 in range(len(vis_boxes)):
+            for _i2 in range(_i1 + 1, len(vis_boxes)):
+                _l1, _b1 = vis_boxes[_i1]
+                _l2, _b2 = vis_boxes[_i2]
+                _ia = _ov_area(_b1, _b2)
+                if _ia > 1e-6:
+                    phrase_overlap_hits.append((fr_ov, round(t_ov, 2), f"{_l1}x{_l2}"))
+        if fr_ov == TOTAL_FRAMES and (len(vis_boxes) > 0 or len(vis_subs) > 0):
+            end_clean = False
+
+    print(
+        f"[AUDIT_ZERO_OVERLAP] phrase_2d_overlap={len(phrase_overlap_hits)} {phrase_overlap_hits[:3]} | "
+        f"dual_sub_frames={len(dual_sub_frames)} {dual_sub_frames[:3]} | end_22.20s_clean={end_clean}",
+        flush=True,
+    )
+    if phrase_overlap_hits or dual_sub_frames or (not end_clean):
+        all_ok = False
     print(f"=== ACT I PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
 elif MODE in ("stills", "hero"):
