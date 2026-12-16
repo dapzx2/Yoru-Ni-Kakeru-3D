@@ -255,13 +255,13 @@ for _tl in (L_TYPO_KEY, L_TYPO_RIM, L_TYPO_WARM):
 
 # Real World-Space Directional SUN Lights (illuminate BOTH buildings/deck AND 3D lyrics together -> real cast shadows!)
 ld_moon = bpy.data.lights.new("WorldMoonSun", type='SUN')
-ld_moon.energy = 2.4; ld_moon.color = (0.64, 0.76, 1.0); ld_moon.angle = math.radians(3.2)
+ld_moon.energy = 2.4; ld_moon.color = (0.64, 0.76, 1.0); ld_moon.angle = math.radians(9.0)
 L_WORLD_MOON = bpy.data.objects.new("WorldMoonSun", ld_moon)
 L_WORLD_MOON.rotation_euler = Vector((0.52, 0.42, -0.74)).normalized().to_track_quat('-Z', 'Y').to_euler()
 link_obj(L_WORLD_MOON, col)
 
 ld_dsun = bpy.data.lights.new("WorldDawnSun", type='SUN')
-ld_dsun.energy = 3.8; ld_dsun.color = (1.0, 0.78, 0.58); ld_dsun.angle = math.radians(2.2)
+ld_dsun.energy = 3.8; ld_dsun.color = (1.0, 0.78, 0.58); ld_dsun.angle = math.radians(10.0)
 L_WORLD_DAWN_SUN = bpy.data.objects.new("WorldDawnSun", ld_dsun)
 L_WORLD_DAWN_SUN.rotation_euler = Vector((0.55, 0.35, -0.76)).normalized().to_track_quat('-Z', 'Y').to_euler()
 link_obj(L_WORLD_DAWN_SUN, col)
@@ -508,6 +508,9 @@ for f in bm_fl.faces:
 m_fl = bpy.data.meshes.new("CamVeilM"); bm_fl.to_mesh(m_fl); bm_fl.free()
 veil_quad = bpy.data.objects.new("CamVeil", m_fl)
 veil_quad.location = (0.0, 0.0, -0.35)
+veil_quad.visible_shadow = False
+veil_quad.visible_diffuse = False
+veil_quad.visible_glossy = False
 link_obj(veil_quad, col); veil_quad.parent = cam_obj
 mat_veil = bpy.data.materials.new("CamVeilMat")
 mat_veil.use_nodes = True
@@ -562,7 +565,7 @@ p_L01a = build_sculpted_3d_phrase(
     size=0.84, id_size=0.380, extrude=0.140, bevel=0.0,
     front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
     side_metal_col=(0.040, 0.105, 0.280, 1.0), side_rough=0.16, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.38, center_sub_to_bbox=True
+    tracking=1.08, lit_emit_cap=1.38, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L01b = build_sculpted_3d_phrase(
@@ -572,7 +575,7 @@ p_L01b = build_sculpted_3d_phrase(
     size=0.88, id_size=0.400, extrude=0.145, bevel=0.0,
     front_lit=(1.0, 0.97, 0.99, 1.0), front_dim=(0.86, 0.72, 0.88, 1.0),
     side_metal_col=(0.280, 0.048, 0.180, 1.0), side_rough=0.16, side_metallic=0.88,
-    tracking=1.06, lit_emit_cap=1.40, center_sub_to_bbox=True
+    tracking=1.06, lit_emit_cap=1.40, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L01c = build_sculpted_3d_phrase(
@@ -582,7 +585,7 @@ p_L01c = build_sculpted_3d_phrase(
     size=0.92, id_size=0.420, extrude=0.150, bevel=0.0,
     front_lit=(0.94, 1.00, 0.99, 1.0), front_dim=(0.68, 0.86, 0.96, 1.0),
     side_metal_col=(0.045, 0.145, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
-    curve_radius=6.2, tracking=1.08, lit_emit_cap=1.42, center_sub_to_bbox=True
+    curve_radius=6.2, tracking=1.08, lit_emit_cap=1.42, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L02a = build_sculpted_3d_phrase(
@@ -595,7 +598,7 @@ p_L02a = build_sculpted_3d_phrase(
     size=0.90, id_size=0.440, extrude=0.148, bevel=0.0,
     front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
     side_metal_col=(0.045, 0.125, 0.320, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.05, word_space=0.78, lit_emit_cap=1.44, center_sub_to_bbox=True
+    tracking=1.05, word_space=0.78, lit_emit_cap=1.44, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L02b = build_sculpted_3d_phrase(
@@ -605,7 +608,7 @@ p_L02b = build_sculpted_3d_phrase(
     size=0.82, id_size=0.420, extrude=0.145, bevel=0.0,
     front_lit=(0.95, 1.00, 1.00, 1.0), front_dim=(0.70, 0.85, 0.98, 1.0),
     side_metal_col=(0.055, 0.130, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
-    chrome_front=True, tracking=1.04, lit_emit_cap=1.42, center_sub_to_bbox=True
+    chrome_front=True, tracking=1.04, lit_emit_cap=1.42, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 # Vivid Nina Ai Coral-Crimson Lacquer Climax ("kimi ga" / "kirai da") - high-contrast luminous rose-crimson over midnight navy!
@@ -619,7 +622,7 @@ p_L02c_1 = build_sculpted_3d_phrase(
     size=1.02, id_size=0.440, extrude=0.140, bevel=0.0,
     front_lit=(1.00, 0.24, 0.46, 1.0), front_dim=(0.88, 0.22, 0.42, 1.0),
     side_metal_col=(0.98, 0.64, 0.74, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.50, italic_shear=0.18, center_sub_to_bbox=True
+    tracking=1.08, lit_emit_cap=1.50, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L02c_2 = build_sculpted_3d_phrase(
@@ -632,18 +635,18 @@ p_L02c_2 = build_sculpted_3d_phrase(
     size=1.08, id_size=0.480, extrude=0.146, bevel=0.0,
     front_lit=(1.00, 0.22, 0.44, 1.0), front_dim=(0.88, 0.20, 0.40, 1.0),
     side_metal_col=(0.98, 0.66, 0.76, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.54, italic_shear=0.18, center_sub_to_bbox=True
+    tracking=1.08, lit_emit_cap=1.54, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 # L03a..b Dawn Rooftop Beats (Deep velvet wine-crimson & ink-navy silhouettes cutting razor-sharp against bright sakura sky!)
 p_L03a_1 = build_sculpted_3d_phrase(
     "L03a1", typo_col,
-    words_data=[{"text": "Mitorete", "start": 17.50, "end": 18.40}],
+    words_data=[{"text": "Mitorete", "start": 17.42, "end": 18.40}],
     font_obj=FONT_MINCHO_EB, id_text="Seolah terpesona", font_id=FONT_SF_HEAVY,
     size=0.88, id_size=0.460, extrude=0.135, bevel=0.0,
     front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True
+    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
+    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L03a_2 = build_sculpted_3d_phrase(
@@ -655,8 +658,8 @@ p_L03a_2 = build_sculpted_3d_phrase(
     font_obj=FONT_MINCHO_EB, id_text="bagaikan sedang", font_id=FONT_SF_HEAVY,
     size=0.86, id_size=0.420, extrude=0.132, bevel=0.0,
     front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True
+    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
+    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L03a_3 = build_sculpted_3d_phrase(
@@ -665,8 +668,8 @@ p_L03a_3 = build_sculpted_3d_phrase(
     font_obj=FONT_CORMORANT_B, id_text="terpaku indah,", font_id=FONT_SF_HEAVY,
     size=1.06, id_size=0.480, extrude=0.136, bevel=0.0,
     front_lit=(0.24, 0.008, 0.056, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18, center_sub_to_bbox=True
+    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
+    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L03b_1 = build_sculpted_3d_phrase(
@@ -678,8 +681,8 @@ p_L03b_1 = build_sculpted_3d_phrase(
     font_obj=FONT_MINCHO_EB, id_text="seolah sedang", font_id=FONT_SF_HEAVY,
     size=0.90, id_size=0.460, extrude=0.138, bevel=0.0,
     front_lit=(0.014, 0.070, 0.195, 1.0), front_dim=(0.024, 0.055, 0.140, 1.0),
-    side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.11, side_metallic=0.94,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.0, center_sub_to_bbox=True
+    side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.22, side_metallic=0.94,
+    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.0, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 p_L03b_2 = build_sculpted_3d_phrase(
@@ -688,8 +691,8 @@ p_L03b_2 = build_sculpted_3d_phrase(
     font_obj=FONT_CORMORANT_B, id_text="jatuh cinta", font_id=FONT_SF_HEAVY,
     size=1.18, id_size=0.640, extrude=0.145, bevel=0.0,
     front_lit=(0.008, 0.068, 0.190, 1.0), front_dim=(0.018, 0.052, 0.138, 1.0),
-    side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.10, side_metallic=0.95,
-    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18, center_sub_to_bbox=True
+    side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.22, side_metallic=0.95,
+    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 # ---------------------------------------------------------------------------
@@ -924,34 +927,34 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V17 ZERO-OVERLAP RELAY + 5-FAMILY KINETIC TYPOGRAPHY + WORD-BEAT SYNC + LIFTED NIGHT-CITY EYE-LINE
-# Strict relay: t_max[N] <= t_min[N+1] (0.00s overlap across all 11 pairs!) + L03b2 cleanly cleared by 22.16s (< 22.20s Act II seam!)
+# V18 ON-BEAT VOCAL-SYNCED ZERO-OVERLAP RELAY + 5-FAMILY KINETIC TYPOGRAPHY + LIFTED NIGHT-CITY EYE-LINE
+# Strict relay: t_max[N] <= t_min[N+1] (0.00s overlap across all 11 pairs!) + 80% landed on vocal onset + L03b2 clean by 22.14s (< 22.20s Act II seam!)
 # (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, v16_cfg)
 ACT1_BEATS = [
-    (p_L01a,   11.82,  6.15,  0.10, -0.18,  -5.0, -2.0, 11.10, 12.10, 'mech_flip',      0.32, 0.16,
-     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up",      "min_word_hold": 0.24}),
-    (p_L01b,   12.48,  6.00, -0.04, -0.08,   4.0, -2.0, 12.10, 12.76, 'lateral_whip',   0.26, 0.16,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left",    "min_word_hold": 0.24}),
-    (p_L01c,   13.44,  6.45,  0.56, -0.31,  -6.0, -2.0, 12.76, 13.94, 'arch_fan',       0.42, 0.24,
-     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.24}),
-    (p_L02a,   14.64,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.96, 14.92, 'gravity_drop',   0.32, 0.16,
-     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "float_up",      "min_word_hold": 0.24}),
-    (p_L02b,   15.45,  6.20, -0.16, -0.20,   6.0, -2.0, 14.92, 15.80, 'corridor_push',  0.36, 0.18,
-     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe", "min_word_hold": 0.24}),
-    (p_L02c_1, 16.28,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.80, 16.58, 'mech_track',     0.26, 0.18,
-     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "still_poise",   "min_word_hold": 0.24}),
-    (p_L02c_2, 17.09,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.58, 17.46, 'beat_snap',      0.30, 0.24,
-     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "still_poise",   "min_word_hold": 0.25}),
-    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.52, 18.44, 'horizon_rise',   0.38, 0.18,
-     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.24}),
-    (p_L03a_2, 19.21,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.44, 19.52, 'lateral_whip_r', 0.30, 0.18,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "drift_right",   "min_word_hold": 0.24}),
-    (p_L03a_3, 20.02,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.52, 20.36, 'arch_fan',       0.36, 0.20,
-     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.24}),
-    (p_L03b_1, 20.90,  6.20, -0.48,  0.34,   7.0, -2.0, 20.36, 21.18, 'orbital_arc',    0.26, 0.16,
-     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "drift_left",    "min_word_hold": 0.24}),
-    (p_L03b_2, 21.74,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.18, 22.16, 'petal_bloom',    0.42, 0.28,
-     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.24}),
+    (p_L01a,   11.68,  6.15,  0.10, -0.18,  -5.0, -2.0, 11.12, 11.96, 'mech_flip',      0.24, 0.14,
+     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L01b,   12.32,  6.00, -0.04, -0.08,   4.0, -2.0, 11.96, 12.60, 'lateral_whip',   0.22, 0.14,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L01c,   13.40,  6.45,  0.62, -0.44,  -6.0, -2.0, 12.60, 13.86, 'arch_fan',       0.28, 0.20,
+     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L02a,   14.48,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.94, 14.78, 'gravity_drop',   0.24, 0.14,
+     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L02b,   15.28,  6.20, -0.16, -0.20,   6.0, -2.0, 14.78, 15.68, 'corridor_push',  0.26, 0.16,
+     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe", "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L02c_1, 16.16,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.68, 16.46, 'mech_track',     0.22, 0.14,
+     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L02c_2, 17.02,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.46, 17.44, 'beat_snap',      0.24, 0.22,
+     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L03a_1, 17.98,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.47, 18.30, 'horizon_rise',   0.34, 0.16,
+     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L03a_2, 19.00,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.30, 19.40, 'lateral_whip_r', 0.24, 0.16,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "drift_right",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L03a_3, 19.87,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.40, 20.26, 'arch_fan',       0.26, 0.18,
+     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L03b_1, 20.76,  6.20, -0.48,  0.34,   7.0, -2.0, 20.26, 21.06, 'orbital_arc',    0.22, 0.14,
+     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L03b_2, 21.61,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.06, 22.14, 'petal_bloom',    0.28, 0.26,
+     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
@@ -1235,7 +1238,7 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V17 CYCLES COMPREHENSIVE FLOOR-CLIP, PROP-COLLISION, SPEED-RAMP, ZERO-OVERLAP & LYRIC PROBE ===", flush=True)
+    print("=== ACT I V18 CYCLES FLOOR-CLIP, PROP-COLLISION, SPEED-RAMP, VOCAL-SYNC, SHADOWS & LYRIC PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
     all_rolls = [abs(r) for ks in (Z0_ROLL_KEYS, Z12_ROLL_KEYS, Z3_ROLL_KEYS) for _, r, _ in ks]
     max_roll_deg = max(all_rolls)
@@ -1381,9 +1384,12 @@ if MODE == "probe":
             word_sync=v16_b.get("word_sync", False),
             word_ent_dur=v16_b.get("word_ent_dur"),
             min_word_hold=v16_b.get("min_word_hold", 0.25),
+            word_lead=v16_b.get("word_lead", 0.10),
         )
         t_all_set = max(w[2] for w in wins_b) if wins_b else (t_min_b + ed_b)
         min_w_hold = min(w[3] for w in wins_b) if wins_b else ((t_max_b - xd_b) - (t_min_b + ed_b))
+        v_start0 = p_ent["words_meta"][0][1] if p_ent.get("words_meta") else t_min_b
+        d80_ms = int(round(((t_min_b + ed_b * 0.279) - v_start0) * 1000.0))
         f_r0 = int(round(t_all_set * FPS))
         f_r1 = int(round((t_max_b - xd_b) * FPS))
         u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
@@ -1468,7 +1474,7 @@ if MODE == "probe":
         ws_tag = "WS" if v16_b.get("word_sync") else "--"
         v_mid_b = 0.5 * (v_lo + v_hi)
         msg = (
-            f"[{lbl:6s} {ws_tag} read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
+            f"[{lbl:6s} {ws_tag} d80={d80_ms:+4d}ms read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
             f"{sty_b:14s}->{ex_lbl:14s}] "
             f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
             f"H={h_hold*100:.1f}% sm={max_smear:4.1f}px ang={max_ang:4.1f}d/s rib={rib_hits}"
@@ -1534,6 +1540,35 @@ if MODE == "probe":
         flush=True,
     )
     if phrase_overlap_hits or dual_sub_frames or (not end_clean):
+        all_ok = False
+
+    # 6. PHYSICAL SHADOW HYGIENE AUDIT (3D text, CamVeil, Streetlights, DawnSkyBounce, Moon/Dawn Sun, Bedroom Petals/Lamp)
+    typo_shadow_casters = [o.name for o in typo_col.objects if o.type == 'MESH' and o.visible_shadow]
+    st_spots = [o.data for o in bpy.data.objects if o.type == 'LIGHT' and o.name.startswith("StSpot_")]
+    min_st_soft = min((ld_s.shadow_soft_size for ld_s in st_spots), default=0.0)
+    o_dsb = bpy.data.objects.get("DawnSkyBounce")
+    dsb_shadow = bool(o_dsb.data.use_shadow) if (o_dsb and o_dsb.type == 'LIGHT') else True
+    o_fp_chk = bpy.data.objects.get("MVFloorPetals")
+    o_shd_chk = bpy.data.objects.get("MVBedLampShade")
+    ok_sh = (
+        len(typo_shadow_casters) == 0
+        and (not veil_quad.visible_shadow)
+        and min_st_soft >= 0.40
+        and (not dsb_shadow)
+        and math.degrees(ld_moon.angle) >= 8.0
+        and math.degrees(ld_dsun.angle) >= 9.0
+        and (o_fp_chk is not None and o_fp_chk.visible_shadow)
+        and (o_shd_chk is not None and (not o_shd_chk.visible_shadow))
+    )
+    print(
+        f"[AUDIT_SHADOWS] typo_sh={len(typo_shadow_casters)} veil_sh={veil_quad.visible_shadow} "
+        f"st_soft={min_st_soft:.2f}m dsb_sh={dsb_shadow} "
+        f"moon_ang={math.degrees(ld_moon.angle):.1f}d dsun_ang={math.degrees(ld_dsun.angle):.1f}d "
+        f"petals_sh={bool(o_fp_chk and o_fp_chk.visible_shadow)} shade_sh={bool(o_shd_chk and o_shd_chk.visible_shadow)} "
+        f"-> {'PASS' if ok_sh else 'FAIL'}",
+        flush=True,
+    )
+    if not ok_sh:
         all_ok = False
     print(f"=== ACT I PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 

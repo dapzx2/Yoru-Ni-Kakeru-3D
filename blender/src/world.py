@@ -1887,9 +1887,10 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
     lathe_mesh("MVBedLampBase", [
         (0.095, 0.0), (0.105, 0.02), (0.068, 0.08), (0.082, 0.17), (0.042, 0.26), (0.024, 0.30)
     ], (lamp_nx, lamp_ny, ns_top), mat_pedestal, segs=32)
-    lathe_mesh("MVBedLampShade", [
+    o_bed_shd = lathe_mesh("MVBedLampShade", [
         (0.185, 0.24), (0.125, 0.48), (0.120, 0.48), (0.178, 0.24)
     ], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, segs=32)
+    o_bed_shd.visible_shadow = False
     import_cc0_model("RealAlarmClock", os.path.join(mod_dir, "alarm_clock_01"), col, parent=root,
                      location=(ns_x - 0.12, bed_y - 1.30, ns_top),
                      rotation=(0.0, 0.0, math.radians(-118.0)), scale=1.05)
@@ -2077,13 +2078,13 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
         ( 0.42,  0.12, 42, 0.026), (-0.42,  0.18, 145, 0.032), (0.12,  0.38, 88, 0.030),
         (-0.08,  0.26, 15, 0.024), ( 0.32,  0.34, 130, 0.028),
     ]):
-        rm_fp = Matrix.Translation((pt_x + px_o, pt_y + py_o, z_fl + 0.006)) @ Matrix.Rotation(math.radians(p_ang), 4, 'Z')
+        rm_fp = Matrix.Translation((pt_x + px_o, pt_y + py_o, z_fl + 0.002)) @ Matrix.Rotation(math.radians(p_ang), 4, 'Z')
         ret_fp = bmesh.ops.create_uvsphere(bm_fp, u_segments=8, v_segments=5, radius=1.0)
         for v in ret_fp["verts"]:
             v.co = rm_fp @ Vector((v.co.x * p_sc, v.co.y * p_sc * 0.52, v.co.z * 0.003))
     m_fp = bpy.data.meshes.new("MVFloorPetalsM"); bm_fp.to_mesh(m_fp); bm_fp.free(); set_smooth(m_fp)
     o_fp = bpy.data.objects.new("MVFloorPetals", m_fp); o_fp.data.materials.append(mat_floor_petal)
-    o_fp.visible_shadow = False; link_obj(o_fp, col); o_fp.parent = root
+    o_fp.visible_shadow = True; link_obj(o_fp, col); o_fp.parent = root
 
     # 8G. Overhead CC0 Modern Ceiling Pendant Lamp above Lounge Coffee Table (safe clearance Z >= +1.28!)
     pend_o = import_cc0_model(
@@ -2422,6 +2423,7 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
                 # Official MV Aqua-Mint & Sakura-Coral downward street spotlights casting vivid reflections on wet asphalt!
                 ld = bpy.data.lights.new(f"StSpot_{int(side)}_{int(ly)}", type='SPOT')
                 ld.energy = 340.0; ld.spot_size = math.radians(105.0); ld.spot_blend = 0.65
+                ld.shadow_soft_size = 0.45
                 ld.color = (0.42, 0.88, 0.96) if (int(ly) % 32 == 6) else (1.0, 0.46, 0.68)
                 lo = bpy.data.objects.new(f"StSpot_{int(side)}_{int(ly)}", ld)
                 lo.location = (side * 6.8, ly, -6.4)
@@ -2900,6 +2902,7 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     ld_db = bpy.data.lights.new("DawnSkyBounce", type='AREA')
     ld_db.shape = 'RECTANGLE'; ld_db.size = 24.0; ld_db.size_y = 14.0
     ld_db.energy = 640.0; ld_db.color = (1.0, 0.80, 0.85)
+    ld_db.use_shadow = False
     lo_db = bpy.data.objects.new("DawnSkyBounce", ld_db)
     lo_db.location = (-2.0, y_center - 4.0, 9.5)
     lo_db.rotation_euler = (math.radians(52.0), math.radians(-12.0), 0.0)
@@ -2944,7 +2947,8 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
                              side_rough=0.22, side_metallic=0.72, chrome_front=False,
                              curve_radius=0.0, tracking=1.06, word_space=1.15, id_dark=False,
                              lit_emit_cap=1.32, italic_shear=0.0,
-                             create_3d_sub=True, add_soft_scrim=False, center_sub_to_bbox=False):
+                             create_3d_sub=True, add_soft_scrim=False, center_sub_to_bbox=False,
+                             cast_world_shadow=True):
     """
     V8 RAZOR-READABLE & 100% MANIFOLD-CLEAN Dual-Material 3D Sculpted Typography:
     - Watertight 2D->3D border-edge extruder + EdgeSplit(38 deg) -> ZERO front cap glitches!
@@ -3128,6 +3132,8 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         mesh.materials.append(mat_side)
 
         obj = bpy.data.objects.new(f"C_{name}_{i}", mesh)
+        if not cast_world_shadow:
+            obj.visible_shadow = False
         link_obj(obj, col)
         obj.parent = root
 
@@ -3299,6 +3305,8 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
             if xs_ink:
                 sub_cx = 0.5 * (min(xs_ink) + max(xs_ink))
         id_obj.location = (sub_cx, -0.014, -size * 0.36 - id_size * 0.72)
+        if not cast_world_shadow:
+            id_obj.visible_shadow = False
         link_obj(id_obj, col); id_obj.parent = root
         es_sub = id_obj.modifiers.new("CrispEdgeSplit", 'EDGE_SPLIT')
         es_sub.split_angle = math.radians(38.0)
@@ -3317,7 +3325,8 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
     }
 
 def compute_word_sync_windows(entry, t_min, t_max, ent_dur, exit_dur,
-                              word_sync=False, word_ent_dur=None, min_word_hold=0.25):
+                              word_sync=False, word_ent_dur=None, min_word_hold=0.25,
+                              word_lead=0.10):
     """
     Compute deterministic per-word (t_in_start, t_in_dur, t_settled, hold_sec) windows.
     Guarantees every word in word_sync mode finishes arriving at least `min_word_hold` seconds
@@ -3339,7 +3348,7 @@ def compute_word_sync_windows(entry, t_min, t_max, ent_dur, exit_dur,
             w_dur = ent_dur
         else:
             w_dur = word_ent_dur if word_ent_dur is not None else min(0.24, max(0.20, ent_dur * 0.60))
-            ideal_start = ws - 0.10
+            ideal_start = ws - word_lead
             max_start = t_exit_start - min_word_hold - w_dur
             min_start = t_min + min(0.18, ent_dur * 0.52) * w_idx
             if max_start < min_start:
@@ -3394,9 +3403,10 @@ def _apply_v16_char_shader(entry, ce, lit, pulse, vis_fade):
 
 def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
                                  exit_style=None, sub_style=None, word_sync=False,
-                                 word_ent_dur=None, hold_drift=None, min_word_hold=0.25):
+                                 word_ent_dur=None, hold_drift=None, min_word_hold=0.25,
+                                 word_lead=0.10, stagger_scale=1.0):
     """
-    V16 5-FAMILY EDITORIAL 3D KINETIC TYPOGRAPHY ENGINE (opt-in via v16_mode=True):
+    V16/V18 5-FAMILY EDITORIAL 3D KINETIC TYPOGRAPHY ENGINE (opt-in via v16_mode=True):
     - Editorial readable easing (ease_typo_in / ease_typo_out) so 3D motion is visibly sculpted, never instant!
     - True word-beat sync with guaranteed >= min_word_hold before t_exit_start (zero collision with exit).
     - Per-character staggered 3D exits (11 distinct directional/fold/split/recede/unfurl signatures).
@@ -3407,6 +3417,7 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
     windows = compute_word_sync_windows(
         entry, t0, t1, ent_dur, exit_dur,
         word_sync=word_sync, word_ent_dur=word_ent_dur, min_word_hold=min_word_hold,
+        word_lead=word_lead,
     )
     t_all_settled = max(w[2] for w in windows) if windows else (t0 + ent_dur)
     hold_span = max(0.10, t_exit_start - t_all_settled)
@@ -3421,27 +3432,28 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
     ex_stagger = min(ex_cap, (exit_dur * 0.24) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
     ex_char_dur = max(0.09, exit_dur - ex_stagger * (n_ch - 1))
 
+    st_s = max(0.40, min(1.25, float(stagger_scale)))
     for idx_c, ce in enumerate(entry["chars"]):
         w_idx = int(ce.get("word_idx", 0))
         w_start, w_dur, _w_set, _w_hold = windows[min(w_idx, len(windows) - 1)]
         if word_sync and entry.get("num_words", 1) > 1:
             local_i = int(ce.get("char_in_word", 0))
             local_n = max(1, int(ce.get("word_len", 1)))
-            st_cap = 0.032 if w_idx == 0 else 0.018
-            st_frac = 0.38 if w_idx == 0 else 0.26
+            st_cap = (0.032 if w_idx == 0 else 0.018) * st_s
+            st_frac = (0.38 if w_idx == 0 else 0.26) * st_s
             stagger_c = min(st_cap, (w_dur * st_frac) / max(1, local_n - 1)) if local_n > 1 else 0.0
-            char_in_dur = max(0.11, w_dur - stagger_c * (local_n - 1))
+            char_in_dur = max(0.10, w_dur - stagger_c * (local_n - 1))
             t_ch_in = w_start + local_i * stagger_c
         else:
             if style == 'arch_fan':
-                stagger_c = min(0.028, (ent_dur * 0.28) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-                char_in_dur = max(0.16, ent_dur - stagger_c * (n_ch - 1))
+                stagger_c = min(0.028 * st_s, (ent_dur * 0.28 * st_s) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+                char_in_dur = max(0.14, ent_dur - stagger_c * (n_ch - 1))
                 # Center-outward stagger for convex 3D arch fan!
                 dist_rank = abs(idx_c - (n_ch - 1) * 0.5) / max(0.5, (n_ch - 1) * 0.5)
                 t_ch_in = t0 + dist_rank * stagger_c * max(1, n_ch - 1)
             else:
-                stagger_c = min(0.036, (ent_dur * 0.38) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-                char_in_dur = max(0.15, ent_dur - stagger_c * (n_ch - 1))
+                stagger_c = min(0.036 * st_s, (ent_dur * 0.38 * st_s) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+                char_in_dur = max(0.13, ent_dur - stagger_c * (n_ch - 1))
                 t_ch_in = t0 + idx_c * stagger_c
 
         u_in = clamp01((t - t_ch_in) / char_in_dur)
@@ -3696,11 +3708,12 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
 
 def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None, ent_dur=0.40, exit_dur=0.18,
                             v16_mode=False, exit_style=None, sub_style=None,
-                            word_sync=False, word_ent_dur=None, hold_drift=None, min_word_hold=0.25):
+                            word_sync=False, word_ent_dur=None, hold_drift=None, min_word_hold=0.25,
+                            word_lead=0.10, stagger_scale=1.0):
     """
-    V9 / V16 VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
+    V9 / V16 / V18 VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
     - Default (v16_mode=False): 100% backwards-compatible V9 path for Act II-IV.
-    - Opt-in (v16_mode=True): V16 5-family editorial kinetic engine with readable curves,
+    - Opt-in (v16_mode=True): V16/V18 5-family editorial kinetic engine with readable curves,
       word-beat sync, living hold drift, staggered 3D exits, and varied subtitle motion.
     """
     t0 = entry["t_start"] if t_min is None else t_min
@@ -3715,6 +3728,7 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
             exit_style=exit_style, sub_style=sub_style,
             word_sync=word_sync, word_ent_dur=word_ent_dur,
             hold_drift=hold_drift, min_word_hold=min_word_hold,
+            word_lead=word_lead, stagger_scale=stagger_scale,
         )
 
     n_ch = max(1, len(entry["chars"]))
