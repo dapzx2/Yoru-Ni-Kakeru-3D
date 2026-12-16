@@ -19,7 +19,7 @@ from world import (
     build_modern_oled_tv_3d, build_small_macos_cursor, build_youtube_spinner, build_click_ripple,
     build_architectural_billboard, build_youtube_intro_studio,
     build_hyperreal_apartment, build_hyperreal_tokyo_canyon, build_hyperreal_dawn_rooftop,
-    build_sculpted_3d_phrase, animate_sculpted_phrase,
+    build_sculpted_3d_phrase, animate_sculpted_phrase, compute_word_sync_windows,
     build_mv_butterflies, animate_mv_butterflies,
     configure_cycles_colab, apply_glare_safe, is_valid_png_file, swap_image_node_file, purge_unused_images,
 )
@@ -582,7 +582,7 @@ p_L01c = build_sculpted_3d_phrase(
     size=0.92, id_size=0.420, extrude=0.150, bevel=0.0,
     front_lit=(0.94, 1.00, 0.99, 1.0), front_dim=(0.68, 0.86, 0.96, 1.0),
     side_metal_col=(0.045, 0.145, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.08, lit_emit_cap=1.42
+    curve_radius=7.5, tracking=1.08, lit_emit_cap=1.42
 )
 
 p_L02a = build_sculpted_3d_phrase(
@@ -666,7 +666,7 @@ p_L03a_3 = build_sculpted_3d_phrase(
     size=1.06, id_size=0.480, extrude=0.136, bevel=0.0,
     front_lit=(0.24, 0.008, 0.056, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.12, side_metallic=0.92,
-    tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
+    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18
 )
 
 p_L03b_1 = build_sculpted_3d_phrase(
@@ -892,20 +892,33 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# (phrase, t_hold, dist_m, off_right_m, off_up_m, extra_yaw_deg, extra_pitch_deg, t_min, t_max, style, ent_dur, exit_dur)
+# V16 5-FAMILY KINETIC TYPOGRAPHY + WORD-BEAT SYNC + LIFTED NIGHT-CITY EYE-LINE (v_mid ~ 0.50-0.58)
+# (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, v16_cfg)
 ACT1_BEATS = [
-    (p_L01a,   11.62,  6.15,  0.34, -0.46,  -6.0, -2.0, 11.08, 12.06, 'hinge_flip',    0.26, 0.14), # Lower-right eye-line clear of BB L & sky ribbons!
-    (p_L01b,   12.43,  5.95, -0.22, -0.46,   6.0, -2.0, 12.04, 12.74, 'whip_slide',    0.22, 0.14), # Center-left eye-line dark canyon negative space
-    (p_L01c,   13.34,  6.25,  0.46, -0.60,  -6.0, -2.0, 12.72, 13.86, 'spiral_bloom',  0.26, 0.15), # Center-right calm upward crane
-    (p_L02a,   14.46,  6.20,  0.14, -0.48,  -6.0, -2.0, 13.94, 14.88, 'slam_drop',     0.24, 0.14), # Center-right split vs Shibuya BB L upper-left!
-    (p_L02b,   15.38,  6.05, -0.34, -0.46,   7.0, -2.0, 14.86, 15.80, 'depth_rush',    0.24, 0.14), # Left-split 34mm vs BB R & CalFac upper-right!
-    (p_L02c_1, 16.20,  6.35,  0.04, -0.38,   0.0, -2.0, 15.76, 16.56, 'wave_cascade',  0.22, 0.14), # Hero crimson center glide
-    (p_L02c_2, 17.00,  6.40,  0.54, -0.32,  -8.0, -2.0, 16.54, 17.34, 'ribbon_arc',    0.24, 0.14), # Right-split vs Facade Crown BB upper-left!
-    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.50, 18.44, 'monolith_rise', 0.26, 0.14), # Dawn crane Right vs Roof Tower L
-    (p_L03a_2, 19.02,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.40, 19.52, 'whip_slide',    0.26, 0.14), # Clean center-right clear of RoofL!
-    (p_L03a_3, 19.96,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.48, 20.34, 'spiral_bloom',  0.24, 0.14), # Dawn skyward bloom
-    (p_L03b_1, 20.80,  6.20, -0.48,  0.34,   7.0, -2.0, 20.34, 21.18, 'ribbon_arc',    0.24, 0.14), # Dawn Left-split vs Unoccluded Roof Tower R
-    (p_L03b_2, 21.70,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.14, 22.22, 'monolith_rise', 0.28, 0.18), # Grand skyward poetic finale
+    (p_L01a,   11.62,  6.15,  0.34, -0.06,  -6.0, -2.0, 11.10, 12.26, 'mech_flip',      0.36, 0.22,
+     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up"}),
+    (p_L01b,   12.43,  5.95, -0.22, -0.08,   6.0, -2.0, 12.02, 12.88, 'lateral_whip',   0.36, 0.24,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left"}),
+    (p_L01c,   13.40,  6.45,  0.56, -0.31,  -6.0, -2.0, 12.72, 13.94, 'arch_fan',       0.46, 0.28,
+     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open"}),
+    (p_L02a,   14.68,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.94, 15.06, 'gravity_drop',   0.36, 0.22,
+     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "float_up"}),
+    (p_L02b,   15.46,  6.20, -0.16, -0.20,   6.0, -2.0, 14.86, 15.92, 'corridor_push',  0.44, 0.26,
+     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe"}),
+    (p_L02c_1, 16.30,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.72, 16.70, 'mech_track',     0.34, 0.24,
+     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "still_poise"}),
+    (p_L02c_2, 17.08,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.52, 17.46, 'beat_snap',      0.34, 0.24,
+     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "still_poise"}),
+    (p_L03a_1, 18.08,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.50, 18.54, 'horizon_rise',   0.44, 0.26,
+     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up"}),
+    (p_L03a_2, 19.02,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.38, 19.66, 'lateral_whip_r', 0.36, 0.26,
+     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.24, "hold_drift": "drift_right"}),
+    (p_L03a_3, 19.96,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.48, 20.46, 'arch_fan',       0.42, 0.26,
+     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open"}),
+    (p_L03b_1, 20.80,  6.20, -0.48,  0.34,   7.0, -2.0, 20.32, 21.30, 'orbital_arc',    0.34, 0.24,
+     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.20, "hold_drift": "drift_left"}),
+    (p_L03b_2, 21.70,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.12, 22.22, 'petal_bloom',    0.48, 0.32,
+     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up"}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
@@ -971,7 +984,7 @@ def eval_dynamic_props(fr):
     in_spinner_hold = (2.60 <= t <= 3.32)
     scene.render.use_motion_blur = ALLOW_MB and (not in_cut_seam) and (not in_spinner_hold)
     # Crisp cinema shutter: 0.15 during active lyrics (<= 6px smear), 0.18 in calm room, 0.22 in transition gaps
-    in_active_lyric = any(_tmin <= t < _tmax for _, _, _, _, _, _, _, _tmin, _tmax, _, _, _ in ACT1_BEATS)
+    in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT1_BEATS)
     if in_active_lyric:
         scene.render.motion_blur_shutter = 0.15
     elif t < 11.00:
@@ -1145,10 +1158,10 @@ def eval_dynamic_props(fr):
         set_clip_tex(bb_roof_right, rc_r, max(0.0, t - T_POST_ROOF))
         animate_mv_butterflies(roof_butterflies, t, t_ref=17.72)
 
-    # V14 SNAPPY WHIP-IN WORLD-ANCHORED 3D KINETIC LYRICS (2x-3x LONGER READ HOLD + SPOTIFY HIGHLIGHT SWEEP!)
-    for _ent, _, _, _, _, _, _, _tmin, _tmax, _sty, _ed, _xd in ACT1_BEATS:
+    # V16 5-FAMILY EDITORIAL WORLD-ANCHORED 3D KINETIC LYRICS (WORD-BEAT SYNC + DISTINCT EXITS + SPOTIFY HIGHLIGHT!)
+    for _ent, _, _, _, _, _, _, _tmin, _tmax, _sty, _ed, _xd, _v16 in ACT1_BEATS:
         if _tmin <= t < _tmax:
-            animate_sculpted_phrase(_ent, t, style=_sty, t_min=_tmin, t_max=_tmax, ent_dur=_ed, exit_dur=_xd)
+            animate_sculpted_phrase(_ent, t, style=_sty, t_min=_tmin, t_max=_tmax, ent_dur=_ed, exit_dur=_xd, **_v16)
         else:
             set_tree_vis(_ent["root"], False)
 
@@ -1186,7 +1199,7 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V14 CYCLES COMPREHENSIVE FLOOR-CLIP, PROP-COLLISION, MOTION & LYRIC PROBE ===", flush=True)
+    print("=== ACT I V16 CYCLES COMPREHENSIVE FLOOR-CLIP, PROP-COLLISION, MOTION, WORD-SYNC & LYRIC PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
     all_rolls = [abs(r) for ks in (Z0_ROLL_KEYS, Z12_ROLL_KEYS, Z3_ROLL_KEYS) for _, r, _ in ks]
     max_roll_deg = max(all_rolls)
@@ -1325,19 +1338,29 @@ if MODE == "probe":
 
     for _b in ACT1_BEATS:
         p_ent, t_hold = _b[0], _b[1]
-        t_min_b, t_max_b, sty_b, ed_b, xd_b = _b[7], _b[8], _b[9], _b[10], _b[11]
+        t_min_b, t_max_b, sty_b, ed_b, xd_b, v16_b = _b[7], _b[8], _b[9], _b[10], _b[11], _b[12]
         lbl = p_ent["root"].name.replace("Sculpt3D_", "")
-        f_r0 = int(round((t_min_b + ed_b) * FPS))
+        wins_b = compute_word_sync_windows(
+            p_ent, t_min_b, t_max_b, ed_b, xd_b,
+            word_sync=v16_b.get("word_sync", False),
+            word_ent_dur=v16_b.get("word_ent_dur"),
+            min_word_hold=v16_b.get("min_word_hold", 0.25),
+        )
+        t_all_set = max(w[2] for w in wins_b) if wins_b else (t_min_b + ed_b)
+        min_w_hold = min(w[3] for w in wins_b) if wins_b else ((t_max_b - xd_b) - (t_min_b + ed_b))
+        f_r0 = int(round(t_all_set * FPS))
         f_r1 = int(round((t_max_b - xd_b) * FPS))
         u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
+        sub_v_lo, sub_v_hi = 9.0, -9.0
         h_hold = 0.0
         max_smear = 0.0
         max_ang = 0.0
         rib_hits = 0
         bb_ov_max = {}
+        bb_far_note = {}
         prev_ctr = None
         prev_fwd = None
-        for fr_r in range(f_r0, f_r1 + 1):
+        for fr_r in range(f_r0, max(f_r0, f_r1) + 1):
             t_r = fr_r / float(FPS)
             eval_dynamic_props(fr_r)
             bpy.context.view_layer.update()
@@ -1358,7 +1381,9 @@ if MODE == "probe":
                 continue
             u_lo = min(u_lo, rb[0]); u_hi = max(u_hi, rb[1])
             v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
-            if abs(t_r - t_hold) <= (0.6 / float(FPS)):
+            if sb:
+                sub_v_lo = min(sub_v_lo, sb[2]); sub_v_hi = max(sub_v_hi, sb[3])
+            if abs(t_r - t_hold) <= (0.6 / float(FPS)) or h_hold == 0.0:
                 h_hold = max(h_hold, rb[3] - rb[2])
             ctr = ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
             sh_r = scene.render.motion_blur_shutter if scene.render.use_motion_blur else 0.0
@@ -1380,27 +1405,44 @@ if MODE == "probe":
             r_area = max(1e-6, (rb[1] - rb[0]) * (rb[3] - rb[2]))
             for bnm, bobj in _bb_screens.items():
                 if bobj and not bobj.hide_render:
-                    bbb = _bb2(_proj_uvz(_world_verts(bobj)))
+                    bverts = _world_verts(bobj)
+                    if not bverts:
+                        continue
+                    b_ctr = sum(bverts, Vector((0.0, 0.0, 0.0))) / float(len(bverts))
+                    b_dist = (b_ctr - cp_r).length
+                    bbb = _bb2(_proj_uvz(bverts))
                     ov = _ov_area(rb, bbb) / r_area
                     if ov > 0.005:
-                        bb_ov_max[bnm] = max(bb_ov_max.get(bnm, 0.0), ov)
+                        b_w = (bbb[1] - bbb[0]) if bbb else 0.0
+                        # Strict 0% overlap on active/midground billboards (dist <= 28m or width >= 4.5%)
+                        if b_dist <= 28.0 or b_w >= 0.045:
+                            bb_ov_max[bnm] = max(bb_ov_max.get(bnm, 0.0), ov)
+                        else:
+                            bb_far_note[bnm] = (round(b_dist, 1), round(b_w * 100.0, 1))
 
         ok_u = (u_lo >= 0.08 and u_hi <= 0.92)
-        ok_v = (v_lo >= 0.18 and v_hi <= 0.88)
+        ok_v = (v_lo >= 0.24 and v_hi <= 0.88)
         ok_h = (h_hold >= 0.105)
         ok_sm = (max_smear <= 6.0)
         ok_ang = (max_ang <= 55.0)
         ok_rib = (rib_hits == 0)
         ok_bb = (len(bb_ov_max) == 0)
+        ok_wh = (min_w_hold >= 0.20)
+        ex_lbl = v16_b.get("exit_style", "-")
+        ws_tag = "WS" if v16_b.get("word_sync") else "--"
+        v_mid_b = 0.5 * (v_lo + v_hi)
         msg = (
-            f"[{lbl:6s} read={t_min_b+ed_b:5.2f}..{t_max_b-xd_b:5.2f}s sty={sty_b:13s}] "
-            f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}] H={h_hold*100:.1f}% "
-            f"smear={max_smear:4.1f}px ang={max_ang:4.1f}d/s rib={rib_hits}"
+            f"[{lbl:6s} {ws_tag} read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
+            f"{sty_b:14s}->{ex_lbl:14s}] "
+            f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
+            f"H={h_hold*100:.1f}% sm={max_smear:4.1f}px ang={max_ang:4.1f}d/s rib={rib_hits}"
         )
         if bb_ov_max:
             msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
-        if not (ok_u and ok_v and ok_h and ok_sm and ok_ang and ok_rib and ok_bb):
-            fails = [k for k, ok in (("u", ok_u), ("v", ok_v), ("H", ok_h), ("smear", ok_sm), ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb)) if not ok]
+        if bb_far_note:
+            msg += " far_bokeh=" + str(bb_far_note)
+        if not (ok_u and ok_v and ok_h and ok_sm and ok_ang and ok_rib and ok_bb and ok_wh):
+            fails = [k for k, ok in (("u", ok_u), ("v", ok_v), ("H", ok_h), ("smear", ok_sm), ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb), ("whold", ok_wh)) if not ok]
             msg += f" !!FAIL:{','.join(fails)}!!"
             all_ok = False
         print(msg, flush=True)

@@ -74,6 +74,14 @@ def ease_arrive(x):
     """Fluid cinema deceleration into continuous floating hold."""
     return cubic_bezier_ease(0.12, 0.92, 0.22, 1.0, x)
 
+def ease_typo_in(x):
+    """V16 editorial readable entrance curve: dynamic launch with visible 3D deceleration into crisp hold."""
+    return cubic_bezier_ease(0.20, 0.92, 0.32, 1.0, x)
+
+def ease_typo_out(x):
+    """V16 editorial visible departure curve: 3D exit motion develops clearly before final taper."""
+    return cubic_bezier_ease(0.55, 0.0, 0.85, 0.38, x)
+
 def cam_whip_in(x):
     """Cinema-calibrated asymmetric fast entry -> continuous floating drift (v_peak <= 2.4x, v_end > 0)."""
     x = clamp01(x)
@@ -2958,10 +2966,10 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
             full_str += ch
             cs = ws + (c_idx / n_ch) * w_dur
             ce = ws + ((c_idx + 1) / n_ch) * w_dur
-            char_timings.append((ch, cs, ce))
+            char_timings.append((ch, cs, ce, w_idx, ws, we, c_idx, n_ch))
         if w_idx < len(words_data) - 1:
             full_str += " "
-            char_timings.append((" ", we, we))
+            char_timings.append((" ", we, we, w_idx, ws, we, n_ch, n_ch))
 
     xs = measure_blender_char_offsets(full_str, font_obj, size, tracking=tracking, word_space=word_space)
     total_w = xs[-1]
@@ -3000,11 +3008,12 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
     bsdf_s.inputs["Coat Roughness"].default_value = 0.08
 
     char_entries = []
-    for i, (ch, cs, ce) in enumerate(char_timings):
+    for i, (ch, cs, ce, w_idx, ws, we, c_idx, w_len) in enumerate(char_timings):
         if ch == " ":
             continue
         x_left = xs[i] - total_w * 0.5
         x_mid  = (xs[i] + xs[i + 1]) * 0.5 - total_w * 0.5
+        x_norm = x_mid / max(0.05, total_w * 0.5)
 
         cv = bpy.data.curves.new(f"_TmpC_{name}_{i}", type='FONT')
         cv.body = ch
@@ -3130,10 +3139,12 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
         # V12 ZERO CHEAP BLACK STICKER OUTLINE (CRim REMOVED -> pure sculptural 3D Blender porcelain + brushed metallic bevel & extrusion!)
 
         if curve_radius > 0.5:
+            # Smooth tangent-continuous convex 3D editorial arch centered at (0, +R)
             ang = x_mid / curve_radius
-            bx = math.sin(ang) * curve_radius - (x_mid - x_left) * math.cos(ang)
-            by = (1.0 - math.cos(ang)) * curve_radius
-            rot_z = -ang
+            half_g = x_mid - x_left
+            bx = math.sin(ang) * curve_radius - half_g * math.cos(ang)
+            by = (1.0 - math.cos(ang)) * curve_radius - half_g * math.sin(ang)
+            rot_z = ang
         else:
             bx, by, rot_z = x_left, 0.0, 0.0
 
@@ -3144,6 +3155,9 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
             "bx": bx, "by": by, "rot_z": rot_z,
             "lit_col": front_lit, "dim_col": front_dim,
             "chrome": chrome_front, "emit_cap": lit_emit_cap,
+            "word_idx": w_idx, "word_start": ws, "word_end": we,
+            "char_in_word": c_idx, "word_len": w_len,
+            "x_mid": x_mid, "x_norm": x_norm,
         })
 
     # WATERTIGHT DUAL-MATERIAL SCULPTED 3D INDONESIAN SUBTITLE (Principled BSDF + AO + Chamfer Bevel + Brushed Metallic Side!)
@@ -3283,22 +3297,396 @@ def build_sculpted_3d_phrase(name, col, words_data, font_obj, id_text, font_id,
     return {
         "root": root, "chars": char_entries,
         "id_obj": id_obj, "id_val": id_val, "sh_obj": sh_obj, "sh_val": sh_val,
+        "id_base_loc": tuple(id_obj.location) if id_obj else None,
+        "sh_base_loc": tuple(sh_obj.location) if sh_obj else None,
         "t_start": words_data[0]["start"], "t_end": words_data[-1]["end"],
         "id_dark": id_dark,
+        "total_w": total_w,
+        "num_words": len(words_data),
+        "words_meta": [(wd["text"], wd["start"], wd["end"]) for wd in words_data],
     }
 
-def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None, ent_dur=0.40, exit_dur=0.18):
+def compute_word_sync_windows(entry, t_min, t_max, ent_dur, exit_dur,
+                              word_sync=False, word_ent_dur=None, min_word_hold=0.25):
     """
-    V9 6-STYLE VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
-    - Always starts entrance strictly at u_in = 0.000 at t == t_min (ZERO 1-frame pop-in!)
-    - Always performs a clean physical 3D exit across [t_max - exit_dur, t_max] (ZERO static vanish!)
-    - 6 genuinely distinct physical 3D styles:
-      1. 'hinge_flip'    : 90-deg edge-on domino/flip-clock unfold -> upward 85-deg flip exit
-      2. 'zipper_split'  : Left/right opposing slide + tracking snap -> horizontal split exit
-      3. 'slam_drop'     : Overhead gravity drop (+1.6m) + subtle settle overshoot -> camera fly-past exit
-      4. 'depth_rush'    : Deep corridor Z/Y rush (+4.4m -> 0) -> lens fly-past exit
-      5. 'ribbon_arc'    : 3D curved orbital swing + stagger wave -> continued arc sweep exit
-      6. 'monolith_rise' : Architectural horizon emergence (-1.5m -> 0) -> gentle skyward drift exit
+    Compute deterministic per-word (t_in_start, t_in_dur, t_settled, hold_sec) windows.
+    Guarantees every word in word_sync mode finishes arriving at least `min_word_hold` seconds
+    before `t_exit_start = t_max - exit_dur` so word 2 NEVER collides with phrase exit!
+    """
+    words_meta = entry.get("words_meta") or [("", t_min, t_max)]
+    t_exit_start = t_max - exit_dur
+    windows = []
+    if (not word_sync) or len(words_meta) <= 1:
+        t_set = t_min + ent_dur
+        hold = t_exit_start - t_set
+        for _ in words_meta:
+            windows.append((t_min, ent_dur, t_set, hold))
+        return windows
+
+    for w_idx, (_, ws, _we) in enumerate(words_meta):
+        if w_idx == 0:
+            w_start = t_min
+            w_dur = ent_dur
+        else:
+            w_dur = word_ent_dur if word_ent_dur is not None else min(0.24, max(0.20, ent_dur * 0.60))
+            ideal_start = ws - 0.10
+            max_start = t_exit_start - min_word_hold - w_dur
+            min_start = t_min + min(0.18, ent_dur * 0.52) * w_idx
+            if max_start < min_start:
+                w_start = max(t_min, max_start)
+            else:
+                w_start = max(min_start, min(ideal_start, max_start))
+        t_set = w_start + w_dur
+        hold = t_exit_start - t_set
+        windows.append((w_start, w_dur, t_set, hold))
+    return windows
+
+def _apply_v16_char_shader(entry, ce, lit, pulse, vis_fade):
+    dc, lc = ce["dim_col"], ce["lit_col"]
+    ec = (lerp(dc[0], lc[0], lit), lerp(dc[1], lc[1], lit), lerp(dc[2], lc[2], lit), 1.0)
+    emit_cap = min(1.55, float(ce.get("emit_cap", 1.32)))
+    bsdf = ce["bsdf"]
+    col_node = ce["col_node"]
+    if ce["chrome"]:
+        col_node.outputs[0].default_value = (0.98, 0.99, 1.0, 1.0) if lit > 0.15 else (0.76, 0.84, 0.96, 1.0)
+        bsdf.inputs["Metallic"].default_value = 0.28
+        bsdf.inputs["Specular IOR Level"].default_value = 0.62
+        bsdf.inputs["Coat Weight"].default_value = 0.68
+        bsdf.inputs["Coat Roughness"].default_value = 0.06
+        bsdf.inputs["Emission Color"].default_value = (0.94, 0.97, 1.0, 1.0)
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.38, 0.95, lit) * emit_cap + 0.24 * pulse) * vis_fade
+    elif entry["id_dark"]:
+        col_node.outputs[0].default_value = ec
+        bsdf.inputs["Metallic"].default_value = 0.05
+        bsdf.inputs["Specular IOR Level"].default_value = 0.45
+        bsdf.inputs["Coat Weight"].default_value = 0.48
+        bsdf.inputs["Coat Roughness"].default_value = 0.08
+        bsdf.inputs["Emission Color"].default_value = ec
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.0, 0.025, lit) + 0.02 * pulse) * vis_fade
+    elif lc[0] > 0.60 and lc[1] < 0.28:
+        col_node.outputs[0].default_value = ec
+        bsdf.inputs["Metallic"].default_value = 0.06
+        bsdf.inputs["Specular IOR Level"].default_value = 0.58
+        bsdf.inputs["Coat Weight"].default_value = 0.78
+        bsdf.inputs["Coat Roughness"].default_value = 0.06
+        bsdf.inputs["Emission Color"].default_value = ec
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.36, 1.02, lit) * emit_cap + 0.28 * pulse) * vis_fade
+    else:
+        col_node.outputs[0].default_value = ec
+        bsdf.inputs["Metallic"].default_value = 0.03
+        bsdf.inputs["Specular IOR Level"].default_value = 0.48
+        bsdf.inputs["Coat Weight"].default_value = 0.56
+        bsdf.inputs["Coat Roughness"].default_value = 0.06
+        bsdf.inputs["Emission Color"].default_value = ec
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.34, 0.92, lit) * emit_cap + 0.26 * pulse) * vis_fade
+    # Keep porcelain front solid during visible 3D moves so dark back cap never ghosts through!
+    bsdf.inputs["Alpha"].default_value = vis_fade
+
+def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
+                                 exit_style=None, sub_style=None, word_sync=False,
+                                 word_ent_dur=None, hold_drift=None, min_word_hold=0.25):
+    """
+    V16 5-FAMILY EDITORIAL 3D KINETIC TYPOGRAPHY ENGINE (opt-in via v16_mode=True):
+    - Editorial readable easing (ease_typo_in / ease_typo_out) so 3D motion is visibly sculpted, never instant!
+    - True word-beat sync with guaranteed >= min_word_hold before t_exit_start (zero collision with exit).
+    - Per-character staggered 3D exits (11 distinct directional/fold/split/recede/unfurl signatures).
+    - Living subtle hold drift + varied 3D Indonesian subtitle choreography (6 distinct signatures).
+    """
+    n_ch = max(1, len(entry["chars"]))
+    t_exit_start = t1 - exit_dur
+    windows = compute_word_sync_windows(
+        entry, t0, t1, ent_dur, exit_dur,
+        word_sync=word_sync, word_ent_dur=word_ent_dur, min_word_hold=min_word_hold,
+    )
+    t_all_settled = max(w[2] for w in windows) if windows else (t0 + ent_dur)
+    hold_span = max(0.10, t_exit_start - t_all_settled)
+    u_hold = clamp01((t - t_all_settled) / hold_span)
+
+    u_out_global = clamp01((t - t_exit_start) / max(0.06, exit_dur))
+    global_fade = 1.0 - smootherstep(clamp01((u_out_global - 0.35) / 0.65))
+
+    ex_stagger = min(0.024, (exit_dur * 0.34) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+    ex_char_dur = max(0.12, exit_dur - ex_stagger * (n_ch - 1))
+
+    for idx_c, ce in enumerate(entry["chars"]):
+        w_idx = int(ce.get("word_idx", 0))
+        w_start, w_dur, _w_set, _w_hold = windows[min(w_idx, len(windows) - 1)]
+        if word_sync and entry.get("num_words", 1) > 1:
+            local_i = int(ce.get("char_in_word", 0))
+            local_n = max(1, int(ce.get("word_len", 1)))
+            st_cap = 0.036 if w_idx == 0 else 0.026
+            st_frac = 0.42 if w_idx == 0 else 0.34
+            stagger_c = min(st_cap, (w_dur * st_frac) / max(1, local_n - 1)) if local_n > 1 else 0.0
+            char_in_dur = max(0.11, w_dur - stagger_c * (local_n - 1))
+            t_ch_in = w_start + local_i * stagger_c
+        else:
+            stagger_c = min(0.040, (ent_dur * 0.44) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+            char_in_dur = max(0.16, ent_dur - stagger_c * (n_ch - 1))
+            if style == 'arch_fan':
+                # Center-outward stagger for convex 3D arch fan!
+                dist_rank = abs(idx_c - (n_ch - 1) * 0.5) / max(0.5, (n_ch - 1) * 0.5)
+                t_ch_in = t0 + dist_rank * stagger_c * max(1, n_ch - 1)
+            else:
+                t_ch_in = t0 + idx_c * stagger_c
+
+        u_in = clamp01((t - t_ch_in) / char_in_dur)
+
+        # Per-character staggered exit order matched to exit direction
+        if exit_style in ('reverse_flip', 'ethereal_rise', 'wind_right'):
+            ex_rank = (n_ch - 1 - idx_c)
+        elif exit_style in ('curtain_split', 'arch_dissolve'):
+            ex_rank = abs(idx_c - (n_ch - 1) * 0.5) * 1.6
+        else:
+            ex_rank = idx_c
+        t_ch_out = t_exit_start + min(ex_rank, n_ch - 1) * ex_stagger
+        u_out_c = clamp01((t - t_ch_out) / ex_char_dur)
+
+        # Hide completely before character launches or after exit finishes (prevents dark sidewall ghosts!)
+        if u_in <= 1e-4 or u_out_c >= 0.996:
+            ce["obj"].hide_render = True
+            ce["obj"].hide_viewport = True
+            ce["obj"].scale = (0.001, 0.001, 0.001)
+            continue
+
+        ce["obj"].hide_render = False
+        ce["obj"].hide_viewport = False
+
+        e_in = ease_typo_in(u_in)
+        rem = 1.0 - e_in
+        ov = 0.042 * math.sin(math.pi * clamp01((u_in - 0.45) / 0.55)) if u_in > 0.45 else 0.0
+
+        e_out = ease_typo_out(u_out_c)
+        # Clean physical scale envelope: rapid crisp reveal (0..0.14) and crisp end-fold (0.72..1.0)
+        in_env = smootherstep(clamp01(u_in / 0.14))
+        out_env = 1.0 - smootherstep(clamp01((u_out_c - 0.72) / 0.28))
+        vis_fade = clamp01(u_in / 0.12) * (1.0 - smootherstep(clamp01((u_out_c - 0.68) / 0.32)))
+
+        cs, cend = ce["cs"], ce["ce"]
+        u_lit = clamp01((t - (cs - 0.03)) / max(0.05, cend - cs))
+        pulse = math.sin(math.pi * u_lit) if (0.0 < u_lit < 1.0) else 0.0
+        lit = smootherstep(u_lit)
+        pop_scale = 1.0 + 0.055 * pulse
+        pop_fwd = -0.055 * pulse
+
+        xn = float(ce.get("x_norm", 0.0))
+        sign_c = -1.0 if (idx_c % 2 == 0) else 1.0
+        dx, dy, dz = 0.0, pop_fwd, 0.020 * pulse
+        rx, ry, rz = math.pi * 0.5, 0.0, ce["rot_z"]
+        sc_in = 1.0
+
+        # ---- 1. ENTRANCE CHOREOGRAPHY (5 FAMILIES) ----
+        if style == 'mech_flip':
+            # Family A: 3D vertical louver/flip-clock unfold + tight tracking lock
+            rz += math.radians(78.0 * rem)
+            rx += math.radians(-12.0 * rem)
+            dx += 0.22 * xn * rem
+            dy += 0.28 * rem
+            dz += -0.22 * rem
+            sc_in = lerp(0.55, 1.0, e_in) + ov
+
+        elif style == 'mech_track':
+            # Family A (Dava Ulus): Horizontal tracking collapse + alternating Z-plane convergence
+            dx += 0.72 * xn * rem
+            dy += 0.42 * sign_c * rem
+            dz += 0.12 * sign_c * rem
+            rz += math.radians(-26.0 * sign_c * rem)
+            sc_in = lerp(0.76, 1.0, e_in) + ov * 0.8
+
+        elif style == 'lateral_whip':
+            # Family B: Directional left-to-right whip-slide with expressive yaw bank
+            dx += -1.55 * rem
+            dy += 0.24 * rem
+            rz += math.radians(-20.0 * rem)
+            sc_in = lerp(0.78, 1.0, e_in) + ov
+
+        elif style == 'lateral_whip_r':
+            # Family B (opposing axis): Right-to-left whip-slide
+            dx += 1.55 * rem
+            dy += 0.24 * rem
+            rz += math.radians(20.0 * rem)
+            sc_in = lerp(0.78, 1.0, e_in) + ov
+
+        elif style == 'beat_snap':
+            # Family B (my mine gueh / WEST SIIIIIIIDE): Punchy beat-pop snap with crisp overshoot
+            dz += 0.44 * rem - 0.04 * ov
+            dy += 0.30 * rem
+            rx += math.radians(-14.0 * rem)
+            sc_in = lerp(0.74, 1.0, e_in) + ov * 1.25
+
+        elif style == 'arch_fan':
+            # Family C (Just The Way You Are 3D): Convex arch center-outward petal fan-out
+            dx += -0.52 * xn * rem
+            dy += 0.46 * rem
+            dz += -0.26 * rem
+            rz += math.radians(-30.0 * xn * rem)
+            rx += math.radians(-14.0 * rem)
+            sc_in = lerp(0.52, 1.0, e_in) + ov
+
+        elif style == 'orbital_arc':
+            # Family C (Dolphin in Town): Curved perspective arc sweep into reading plane
+            ang_in = math.radians(48.0 * rem)
+            dx += -0.82 * math.sin(ang_in)
+            dy += 0.92 * (1.0 - math.cos(ang_in))
+            dz += -0.28 * rem
+            rz += ang_in * 0.65
+            sc_in = lerp(0.54, 1.0, e_in) + ov
+
+        elif style == 'gravity_drop':
+            # Family D: Weighted overhead gravity drop with damped settle
+            dz += 1.05 * rem - 0.05 * ov
+            dy += 0.24 * rem
+            rx += math.radians(-22.0 * rem)
+            sc_in = lerp(1.24, 1.0, e_in) - ov * 0.30
+
+        elif style == 'corridor_push':
+            # Family D: Deep corridor parallax rush into focus plane
+            dy += 2.55 * rem
+            dz += -0.18 * rem
+            rx += math.radians(14.0 * rem)
+            sc_in = lerp(0.42, 1.0, e_in) + ov * 0.8
+
+        elif style == 'horizon_rise':
+            # Family E: Architectural dawn emergence rising over rooftop horizon
+            dz += -0.92 * rem
+            dy += 0.24 * rem
+            rx += math.radians(-24.0 * rem)
+            sc_in = lerp(0.62, 1.0, e_in) + ov * 0.7
+
+        else:  # 'petal_bloom'
+            # Family E: Delicate poetic radial bloom for dawn finale
+            ang_p = math.radians(38.0 * rem)
+            dx += 0.42 * xn * rem
+            dy += 0.55 * rem
+            dz += -0.34 * rem + 0.16 * sign_c * math.sin(ang_p)
+            rz += math.radians(18.0 * sign_c * rem)
+            rx += math.radians(-14.0 * rem)
+            sc_in = lerp(0.48, 1.0, e_in) + ov * 0.8
+
+        # ---- 2. SUBTLE LIVING HOLD DRIFT (keeps 3D typography alive, never frozen, <=0.05m) ----
+        h_amt = (u_hold - 0.5) * (1.0 - e_out)
+        if hold_drift == 'float_up':
+            dz += 0.055 * h_amt
+        elif hold_drift == 'track_breathe':
+            dx += 0.045 * xn * u_hold * (1.0 - e_out)
+        elif hold_drift == 'drift_left':
+            dx += -0.060 * h_amt
+        elif hold_drift == 'drift_right':
+            dx += 0.060 * h_amt
+        elif hold_drift == 'arch_open':
+            dx += 0.040 * xn * u_hold * (1.0 - e_out)
+            dz += 0.030 * h_amt
+        elif hold_drift == 'still_poise':
+            dz += 0.022 * h_amt
+
+        # ---- 3. DISTINCT STAGGERED 3D EXIT CHOREOGRAPHY (visible BEFORE scale-fold!) ----
+        sc_out = 1.0
+        if e_out > 0.0:
+            ex = exit_style or 'top_flip'
+            if ex == 'top_flip':
+                rx += math.radians(78.0 * e_out)
+                dz += 0.36 * e_out
+                dy += -0.40 * e_out
+            elif ex == 'sweep_left':
+                dx += -1.35 * e_out
+                rz += math.radians(-16.0 * e_out)
+                dy += -0.32 * e_out
+            elif ex == 'curtain_split':
+                side_s = -1.0 if xn < 0.0 else 1.0
+                dx += side_s * (0.45 + 0.65 * abs(xn)) * e_out
+                rz += math.radians(side_s * 22.0 * e_out)
+                dy += -0.48 * e_out
+            elif ex == 'drop_away':
+                dz += -0.92 * e_out
+                rx += math.radians(26.0 * e_out)
+                dy += -0.28 * e_out
+            elif ex == 'depth_recede':
+                dy += 2.15 * e_out
+                dz += 0.18 * e_out
+                sc_out = lerp(1.0, 0.52, e_out)
+            elif ex == 'reverse_flip':
+                rz += math.radians(-82.0 * e_out)
+                dy += -0.38 * e_out
+                dz += 0.14 * e_out
+            elif ex == 'sky_unfurl':
+                dz += 1.05 * e_out
+                dx += 0.35 * xn * e_out
+                rx += math.radians(-24.0 * e_out)
+                dy += -0.48 * e_out
+            elif ex == 'wind_right':
+                dx += 1.48 * e_out
+                dz += 0.28 * e_out
+                rz += math.radians(18.0 * e_out)
+            elif ex == 'arch_dissolve':
+                dx += 0.58 * xn * e_out
+                dz += 0.44 * e_out
+                dy += 0.60 * e_out
+                sc_out = lerp(1.0, 0.78, e_out)
+            elif ex == 'sweep_right_up':
+                dx += 1.22 * e_out
+                dz += 0.52 * e_out
+                rz += math.radians(14.0 * e_out)
+            else:  # 'ethereal_rise'
+                dz += 0.78 * e_out
+                dy += 0.35 * e_out
+                sc_out = lerp(1.0, 1.08, e_out)
+
+        sc = max(0.002, sc_in * pop_scale * sc_out * in_env * out_env)
+        ce["obj"].location = (ce["bx"] + dx, ce["by"] + dy, dz)
+        ce["obj"].rotation_euler = (rx, ry, rz)
+        ce["obj"].scale = (sc, sc, sc)
+        _apply_v16_char_shader(entry, ce, lit, pulse, vis_fade)
+
+    # ---- 4. VARIED 3D INDONESIAN SUBTITLE CHOREOGRAPHY ----
+    sst = sub_style or 'rise_soft'
+    sub_t0 = (windows[1][0] - 0.04) if (sst == 'word2_sync' and len(windows) > 1) else (t0 + 0.07)
+    sub_in_dur = 0.22 if sst == 'word2_sync' else 0.28
+    u_sub_in = clamp01((t - sub_t0) / sub_in_dur)
+    e_sub_in = ease_typo_in(u_sub_in)
+    e_sub_out = ease_typo_out(u_out_global)
+    sub_rem = 1.0 - e_sub_in
+    sub_alpha = clamp01(u_sub_in / 0.35) * global_fade
+
+    sub_dx, sub_dy, sub_dz, sub_sc = 0.0, 0.0, 0.0, 1.0
+    if sst == 'slide_left':
+        sub_dx = 0.42 * sub_rem - 0.34 * e_sub_out
+    elif sst == 'slide_right':
+        sub_dx = -0.42 * sub_rem + 0.34 * e_sub_out
+    elif sst == 'scale_center':
+        sub_sc = max(0.02, lerp(0.72, 1.0, e_sub_in) * lerp(1.0, 0.80, e_sub_out))
+        sub_dz = -0.06 * sub_rem + 0.08 * e_sub_out
+    elif sst == 'drop_soft':
+        sub_dz = 0.16 * sub_rem - 0.20 * e_sub_out
+    elif sst == 'word2_sync':
+        sub_dz = -0.18 * sub_rem + 0.16 * e_sub_out
+        sub_sc = max(0.02, lerp(0.88, 1.0, e_sub_in) * lerp(1.0, 0.90, e_sub_out))
+    else:  # 'rise_soft'
+        sub_dz = -0.22 * sub_rem + 0.16 * e_sub_out
+
+    for key_o, key_loc in (("id_obj", "id_base_loc"), ("sh_obj", "sh_base_loc")):
+        so = entry.get(key_o)
+        if so:
+            bl = entry.get(key_loc)
+            if bl is None:
+                bl = (so.get("base_x", so.location.x), so.get("base_y", so.location.y), so.get("base_z", so.location.z))
+                entry[key_loc] = bl
+            so.location = (bl[0] + sub_dx, bl[1] + sub_dy, bl[2] + sub_dz)
+            so.scale = (sub_sc, sub_sc, sub_sc)
+            so.hide_render = (sub_alpha < 0.005)
+            so.hide_viewport = (sub_alpha < 0.005)
+    if entry["id_val"]:
+        entry["id_val"].outputs[0].default_value = 0.98 * sub_alpha
+    if entry["sh_val"]:
+        entry["sh_val"].outputs[0].default_value = 0.98 * sub_alpha
+    return float(global_fade)
+
+def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None, ent_dur=0.40, exit_dur=0.18,
+                            v16_mode=False, exit_style=None, sub_style=None,
+                            word_sync=False, word_ent_dur=None, hold_drift=None, min_word_hold=0.25):
+    """
+    V9 / V16 VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
+    - Default (v16_mode=False): 100% backwards-compatible V9 path for Act II-IV.
+    - Opt-in (v16_mode=True): V16 5-family editorial kinetic engine with readable curves,
+      word-beat sync, living hold drift, staggered 3D exits, and varied subtitle motion.
     """
     t0 = entry["t_start"] if t_min is None else t_min
     t1 = entry["t_end"]   if t_max is None else t_max
@@ -3306,6 +3694,13 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
     set_tree_vis(entry["root"], vis)
     if not vis:
         return 0.0
+    if v16_mode:
+        return _animate_sculpted_phrase_v16(
+            entry, t, style, t0, t1, ent_dur, exit_dur,
+            exit_style=exit_style, sub_style=sub_style,
+            word_sync=word_sync, word_ent_dur=word_ent_dur,
+            hold_drift=hold_drift, min_word_hold=min_word_hold,
+        )
 
     n_ch = max(1, len(entry["chars"]))
     u_out = clamp01((t - (t1 - exit_dur)) / max(0.06, exit_dur))
