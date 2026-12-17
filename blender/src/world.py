@@ -623,9 +623,14 @@ def clone_hierarchy_linked(src_root, new_name, col, parent=None, location=(0,0,0
     def rec(orig, dst_parent):
         for ch in orig.children:
             d = bpy.data.objects.new(f"{new_name}_{ch.name}", ch.data)
-            d.matrix_local = ch.matrix_local.copy()
             link_obj(d, col)
             d.parent = dst_parent
+            d.matrix_parent_inverse = ch.matrix_parent_inverse.copy()
+            d.location = ch.location.copy()
+            d.rotation_mode = ch.rotation_mode
+            d.rotation_euler = ch.rotation_euler.copy()
+            d.rotation_quaternion = ch.rotation_quaternion.copy()
+            d.scale = ch.scale.copy()
             rec(ch, d)
     rec(src_root, dup_root)
     return dup_root
@@ -1715,10 +1720,10 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
                      location=(-width*0.5 + 0.48, y_start + 7.80, z_fl),
                      rotation=(0.0, 0.0, math.radians(90.0)), scale=cab_sc)
     import_cc0_model("CabBoombox", os.path.join(mod_dir, "boombox"), col, parent=root,
-                     location=(-width*0.5 + 0.52, y_start + 6.75, cab_top),
+                     location=(-width*0.5 + 0.63, y_start + 6.73, cab_top),
                      rotation=(0.0, 0.0, math.radians(78.0)), scale=0.66)
     import_cc0_model("CabCeramicVase", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=root,
-                     location=(-width*0.5 + 0.52, y_start + 8.85, cab_top),
+                     location=(-width*0.5 + 0.62, y_start + 8.85, cab_top),
                      rotation=(0.0, 0.0, math.radians(20.0)), scale=0.80)
     import_cc0_model("CabVintageCam", os.path.join(mod_dir, "Camera_01"), col, parent=root,
                      location=(-width*0.5 + 0.60, y_start + 7.12, cab_top),
@@ -1854,7 +1859,7 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
         link_obj(o_p, col); o_p.parent = root
     # Real CC0 Decorative Throw Pillows in MV Sakura-Rose & Muted Teal nestled cleanly in front!
     pil_hold = import_cc0_model("RealPillows", os.path.join(mod_dir, "throw_pillows_01"), col, parent=root,
-                                location=(hb_x - 0.58, bed_y, z_fl + 0.60),
+                                location=(hb_x - 0.80, bed_y, z_fl + 0.60),
                                 rotation=(0.0, 0.0, math.radians(-90.0)), scale=0.78)
     if pil_hold:
         p_c = 0
@@ -2154,9 +2159,9 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
     box("WinHead",  (0.0, y_win - 0.04, z_fl + 0.28 + win_h), (win_w + 0.2, 0.48, 0.065), mat_alum)
     box("WinJambL", (-win_w*0.5, y_win - 0.04, z_wc), (0.08, 0.48, win_h), mat_alum)
     box("WinJambR", ( win_w*0.5, y_win - 0.04, z_wc), (0.08, 0.48, win_h), mat_alum)
-    box("CurtainTrack", (0.0, y_win - 0.48, z_fl + height - 0.14), (win_w + 1.2, 0.04, 0.03), mat_alum)
-    build_draped_linen_curtain("CurtainL", col, -win_w*0.50, y_win - 0.52, z_fl + height*0.5 - 0.06, 1.05, height - 0.20, -1.0, mat_curtain, root)
-    build_draped_linen_curtain("CurtainR", col,  win_w*0.50, y_win - 0.52, z_fl + height*0.5 - 0.06, 1.05, height - 0.20,  1.0, mat_curtain, root)
+    box("CurtainTrack", (0.0, y_win - 0.62, z_fl + height - 0.14), (win_w + 1.2, 0.04, 0.03), mat_alum)
+    build_draped_linen_curtain("CurtainL", col, -win_w*0.50, y_win - 0.66, z_fl + height*0.5 - 0.06, 1.05, height - 0.20, -1.0, mat_curtain, root)
+    build_draped_linen_curtain("CurtainR", col,  win_w*0.50, y_win - 0.66, z_fl + height*0.5 - 0.06, 1.05, height - 0.20,  1.0, mat_curtain, root)
     # Soft Sheer Inner Voile Curtain Layer catching aqua-sakura moonlight from Tokyo canyon!
     mat_sheer = bpy.data.materials.new("AptSheerVoileMat")
     mat_sheer.use_nodes = True
@@ -2172,8 +2177,8 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
     snt.links.new(s_tr.outputs["BSDF"], s_mx.inputs[1])
     snt.links.new(s_bs.outputs["BSDF"], s_mx.inputs[2])
     snt.links.new(s_mx.outputs["Shader"], s_out.inputs["Surface"])
-    sh_l = build_draped_linen_curtain("SheerCurtainL", col, -win_w*0.36, y_win - 0.34, z_fl + height*0.5 - 0.06, 0.65, height - 0.24, -1.0, mat_sheer, root)
-    sh_r = build_draped_linen_curtain("SheerCurtainR", col,  win_w*0.36, y_win - 0.34, z_fl + height*0.5 - 0.06, 0.65, height - 0.24,  1.0, mat_sheer, root)
+    sh_l = build_draped_linen_curtain("SheerCurtainL", col, -win_w*0.31, y_win - 0.52, z_fl + height*0.5 - 0.06, 0.60, height - 0.24, -1.0, mat_sheer, root)
+    sh_r = build_draped_linen_curtain("SheerCurtainR", col,  win_w*0.31, y_win - 0.52, z_fl + height*0.5 - 0.06, 0.60, height - 0.24,  1.0, mat_sheer, root)
     sh_l.visible_shadow = False; sh_r.visible_shadow = False
     box("BalcDeck", (0.0, y_win + 1.1, z_fl - 0.08), (win_w + 2.2, 2.2, 0.22), mat_alum)
     box("BalcRailTop", (0.0, y_win + 1.85, z_fl + 1.16), (win_w + 2.0, 0.052, 0.052), mat_alum)
@@ -2226,6 +2231,7 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
             v.co.x = v.co.x * sx + cx; v.co.y = v.co.y * sy + cy; v.co.z = v.co.z * sz + cz
 
     # 1. Dense Watertight Tokyo High-Rise Corridor along Left & Right (|X| >= 8.2m -> clean open sky corridor!)
+    row0_facades = []
     for side in (-1.0, 1.0):
         for row in range(2):
             y = y_start + 1.0 + row * 3.0
@@ -2243,6 +2249,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
 
                 # Recessed glass curtain-wall cladding on canyon-facing & camera-facing walls
                 face_x = x - side * (bw * 0.5)
+                if row == 0:
+                    row0_facades.append((int(side), y - bd * 0.5, y + bd * 0.5, abs(face_x)))
                 front_y = y - bd * 0.5
                 add_box(bm_gl, face_x - side * 0.04, y, z_base + bh * 0.5, 0.08, bd * 0.90, bh - 2.2)
                 add_box(bm_gl, x, front_y - 0.04, z_base + bh * 0.5, bw * 0.90, 0.08, bh - 2.2)
@@ -2455,56 +2463,81 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         for s in range(steps):
             add_seg(bm, pts[s], pts[s+1], rad, segs=5)
 
-    pole_ys = [34.0, 43.5, 53.0, 62.5, 72.0, 85.6]
+    # V19 FORMAL 3D HERO EXCLUSION ZONES (side, y_min, y_max, z_min, z_max) for all 5 Night-City Billboards/Banners:
+    # BBCanyonShibuyaL, BBCanyonShinjukuR, TkyMVKanjiBanner, TkyMVCalendarFacade, BBCanyonCrown
+    CITY_HERO_EXCLUSION_ZONES = (
+        (-1, 45.31, 51.08, 3.73,  7.75),  # BBCanyonShibuyaL
+        ( 1, 55.71, 61.48, 3.63,  7.65),  # BBCanyonShinjukuR
+        (-1, 58.55, 62.46, 4.99,  8.91),  # TkyMVKanjiBanner
+        ( 1, 65.65, 69.56, 4.64, 10.46),  # TkyMVCalendarFacade
+        (-1, 78.45, 83.94, 6.31, 10.17),  # BBCanyonCrown
+    )
+    def _violates_hero_zone(sd, cy, cz, hy=0.20, hz=1.12, pad_y=1.45, pad_z=0.35):
+        for h_sd, hy0, hy1, hz0, hz1 in CITY_HERO_EXCLUSION_ZONES:
+            if int(sd) == h_sd:
+                if (cy + hy > hy0 - pad_y) and (cy - hy < hy1 + pad_y) and (cz + hz > hz0 - pad_z) and (cz - hz < hz1 + pad_z):
+                    return True
+        return False
+
+    # Pole Y positions strictly outside all 5 hero billboard/banner Y spans (>= 1.47m..2.82m Y-clearance!)
+    pole_ys = [34.0, 43.2, 53.2, 64.05, 72.5, 86.0]
     for py in pole_ys:
         for side in (-1.0, 1.0):
             px = side * 7.65
-            add_seg(bm_pole, (px, py, -11.5), (px, py, 5.65), 0.12, segs=10)
-            # Twin steel crossarms + ceramic insulators high above the lyric band
-            for cz in (4.95, 4.35):
+            add_seg(bm_pole, (px, py, -11.5), (px, py, 5.55), 0.12, segs=10)
+            # Lower twin steel crossarms (Z=3.38, 2.98 -> longitudinal wires cleanly BELOW all 5 billboards Z>=3.63!)
+            for cz in (3.38, 2.98):
                 add_seg(bm_pole, (px - side * 0.95, py, cz), (px + side * 0.45, py, cz), 0.042, segs=6)
                 for ox in (-0.82, -0.36, 0.28):
                     add_box(bm_ins, px + side * ox, py, cz + 0.08, 0.08, 0.08, 0.12)
-        # Iconic diagonal overhead Japanese powerlines sweeping gracefully across deeper canyon (skip 34m & 43.5m spans so ZERO wires slash foreground Nanika wo!)
+            # Upper crossarm (Z=5.15) exclusively for high overhead cross-canyon diagonals at clean pole bays
+            if py >= 53.0:
+                add_seg(bm_pole, (px - side * 0.95, py, 5.15), (px + side * 0.45, py, 5.15), 0.042, segs=6)
+                for ox in (-0.82, -0.36):
+                    add_box(bm_ins, px + side * ox, py, 5.23, 0.08, 0.08, 0.12)
+        # Iconic diagonal overhead Japanese powerlines routed strictly across clear canyon bays (0 billboard/sign hits!)
         if py >= 53.0:
-            add_catenary(bm_wcat, (-6.85, py, 5.02), ( 6.85, py + 2.8, 4.42), sag=0.68, rad=0.020)
-            add_catenary(bm_wcat, ( 6.85, py, 5.02), (-6.85, py + 3.4, 4.42), sag=0.75, rad=0.018)
-            add_catenary(bm_wcat, (-7.25, py, 4.42), ( 7.25, py - 1.2, 4.42), sag=0.58, rad=0.016)
-    # Longitudinal powerlines running parallel along both sides of the canyon
+            dy_r = 1.2 if abs(py - 53.2) < 0.2 else (0.40 if abs(py - 64.05) < 0.2 else 2.2)
+            dy_l = 2.2 if abs(py - 53.2) < 0.2 else (1.75 if abs(py - 64.05) < 0.2 else 2.5)
+            add_catenary(bm_wcat, (-6.85, py, 5.22), ( 6.85, py + dy_r, 4.78), sag=0.62, rad=0.020)
+            add_catenary(bm_wcat, ( 6.85, py, 5.22), (-6.85, py + dy_l, 4.78), sag=0.68, rad=0.018)
+    # Longitudinal powerlines running cleanly along both canyon sidewalks strictly BELOW billboards (Z=2.78..3.46)
     for idx_p in range(len(pole_ys) - 1):
         y0, y1 = pole_ys[idx_p], pole_ys[idx_p + 1]
         for side in (-1.0, 1.0):
-            for cz, ox in ((5.02, -0.82), (4.42, -0.36)):
-                add_catenary(bm_wcat, (side * (7.65 + ox), y0, cz), (side * (7.65 + ox), y1, cz), sag=0.42, rad=0.018)
+            for cz, ox in ((3.44, -0.82), (3.04, -0.36)):
+                add_catenary(bm_wcat, (side * (7.65 + ox), y0, cz), (side * (7.65 + ox), y1, cz), sag=0.24, rad=0.018)
 
     for nm, bmx, mt in (("TkyUtilPoles", bm_pole, mat_pole), ("TkyPowerLines", bm_wcat, mat_wire), ("TkyInsulators", bm_ins, mat_ins)):
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free(); set_smooth(m)
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = root
 
-    # 14 Illuminated 3D Japanese Vertical Neon Blade Signs along Left & Right Canyon Facades!
+    # 14 Illuminated 3D Japanese Vertical Neon Blade Signs strictly honoring CITY_HERO_EXCLUSION_ZONES & wire clearance!
     if tex_assets_dir:
         neon_dir = os.path.join(tex_assets_dir, "neon_signs")
         sign_files = sorted(glob.glob(os.path.join(neon_dir, "*.png")))
         if sign_files:
             sign_placements = [
-                (-1, 33.5,  3.8, 0), ( 1, 35.2,  4.4, 1),
-                (-1, 40.5, -1.6, 2), ( 1, 42.6,  4.2, 3),
-                (-1, 51.4,  4.6, 4), ( 1, 50.4, -1.5, 5),
-                (-1, 54.5, -1.6, 1), ( 1, 64.2,  4.5, 0),
-                (-1, 61.5,  4.8, 3), ( 1, 63.2, -1.5, 2),
-                (-1, 68.4, -1.4, 4), ( 1, 70.0,  4.8, 5),
-                (-1, 71.2,  4.2, 0), ( 1, 77.5,  3.8, 1),
+                (-1, 35.8,  4.85, 0), ( 1, 36.2,  4.85, 1),
+                (-1, 40.5, -1.55, 2), ( 1, 46.2,  4.95, 3),
+                (-1, 48.2, -1.55, 4), ( 1, 50.4, -1.55, 5),
+                (-1, 56.4, -1.55, 1), ( 1, 58.6, -1.55, 0),
+                (-1, 62.8, -1.55, 3), ( 1, 63.1, -1.55, 2),
+                (-1, 68.4,  4.95, 4), ( 1, 70.6, -1.55, 5),
+                (-1, 76.2, -1.55, 0), ( 1, 77.5,  4.95, 1),
             ]
             for s_idx, (sd, sy, sz, fi) in enumerate(sign_placements):
+                if _violates_hero_zone(sd, sy, sz):
+                    continue
                 sfp = sign_files[fi % len(sign_files)]
                 sg = build_oled_frame(
                     f"TkyNeonSign_{s_idx}", col, w=0.72, h=2.16, depth=0.14, radius=0.04, bezel_pad=0.04,
                     image_path=sfp, bezel_color=(0.04, 0.05, 0.08, 1.0), bezel_rough=0.25, bezel_metal=0.85,
                     emission_strength=2.35
                 )
-                # Blade sign projects cleanly from building wall facing oncoming camera (-Y) with slight inward cant!
-                sg["root"].location = (sd * 7.45, sy, sz)
+                # Blade sign projects cleanly from building wall facing oncoming camera (-Y) with 0 mullion/wire clip!
+                sg["root"].location = (sd * 7.28, sy, sz)
                 sg["root"].rotation_euler = (0.0, 0.0, math.radians(-sd * 14.0))
                 sg["root"].parent = root
         # Official MV Iconic Architectural Hairline Calendar Grid Facade (01-08, 02:12-02:16!) mounted flush on right canyon tower!
@@ -2554,8 +2587,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         for si_r in range(n_seg_r + 1):
             ur = si_r / float(n_seg_r)
             ry = lerp(30.5, 84.0, ur)
-            rx = r_side * (7.10 + 0.45 * math.sin(ur * math.tau * 2.0 + r_phase))
-            rz = max(7.10, min(10.18, r_z0 + ur * 2.35 + r_amp * math.sin(ur * math.tau * 1.5 + r_phase)))
+            rx = r_side * (5.95 + 0.30 * math.sin(ur * math.tau * 2.0 + r_phase))
+            rz = max(7.45, min(10.25, r_z0 + ur * 2.35 + r_amp * math.sin(ur * math.tau * 1.5 + r_phase)))
             rw = 0.13 * (0.65 + 0.35 * math.sin(ur * math.pi))
             v_lo = bm_rb.verts.new((rx, ry, rz - rw))
             v_hi = bm_rb.verts.new((rx + r_side * 0.05, ry, rz + rw))
@@ -2568,20 +2601,31 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         o_rb.visible_shadow = False; o_rb.visible_diffuse = False
         link_obj(o_rb, col); o_rb.parent = root
 
-    # Real CC0 Exterior Aircon Condenser Units instanced along canyon balconies (zero extra RAM!)
+    # Real CC0 Exterior Aircon Condenser Units mounted cleanly on actual row-0 tower cornices (0 wall/wire/hero clip!)
+    def _ac_wall_xy(sd, target_y):
+        cands = [t for t in row0_facades if t[0] == int(sd)]
+        if not cands:
+            return sd * 7.72, target_y
+        best = min(cands, key=lambda t: 0.0 if (t[1] + 0.6 <= target_y <= t[2] - 0.6) else min(abs(target_y - t[1]), abs(target_y - t[2])))
+        snapped_y = max(best[1] + 0.65, min(best[2] - 0.65, target_y))
+        # Building concrete cornice inner edge is at face_x - 0.33; AC half-depth is ~0.22 -> mount cleanly at face_x - 0.58!
+        return sd * (best[3] - 0.58), snapped_y
+
+    m_ac_x, m_ac_y = _ac_wall_xy(-1, 36.0)
     master_ac = import_cc0_model(
         "MasterCanyonAC", os.path.join(mod_dir, "exterior_aircon_unit"), col,
-        parent=root, location=(-8.05, 36.0, 0.20), rotation=(0.0, 0.0, math.radians(-90.0)),
+        parent=root, location=(m_ac_x, m_ac_y, 0.20), rotation=(0.0, 0.0, math.radians(-90.0)),
         scale=1.15, pick_mesh_indices=[0]
     )
     if master_ac:
         for ac_i, (sd, ay, az) in enumerate([
-            (1, 37.5, 2.6), (-1, 44.2, -2.2), (1, 46.8, -2.2), (-1, 52.0, 2.6),
-            (1, 55.2, 0.2), (-1, 60.2, -2.2), (1, 65.0, 2.6), (-1, 69.5, 0.2),
+            (1, 37.5, 1.4), (-1, 44.2, -2.2), (1, 46.8, -2.2), (-1, 52.0, 1.4),
+            (1, 55.2, 0.2), (-1, 60.0, -2.2), (1, 65.5, 1.4), (-1, 69.5, 0.2),
         ]):
+            ax_w, ay_w = _ac_wall_xy(sd, ay)
             clone_hierarchy_linked(
                 master_ac, f"CanyonAC_{ac_i}", col, parent=root,
-                location=(sd * 8.05, ay, az),
+                location=(ax_w, ay_w, az),
                 rotation=(0.0, 0.0, math.radians(90.0 if sd > 0 else -90.0)), scale=1.15
             )
 
@@ -2877,12 +2921,12 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         clone_hierarchy_linked(roof_ac, "RoofAC_1", col, parent=root,
                                location=(-3.3, y_edge - 2.65, -0.85), rotation=(0.0, 0.0, math.radians(15.0)), scale=1.12)
         clone_hierarchy_linked(roof_ac, "RoofAC_2", col, parent=root,
-                               location=( 4.5, y_edge - 2.55, -0.85), rotation=(0.0, 0.0, math.radians(-18.0)), scale=1.12)
+                               location=( 2.45, y_edge - 2.65, -0.85), rotation=(0.0, 0.0, math.radians(-18.0)), scale=1.12)
 
     # 4. Authentic Japanese Rooftop Mechanical Details (ZERO random park bench! Galvanized exhaust hood, conduit tray & antenna mast!)
-    # Low-profile roof exhaust stack + steel cable conduit neatly routed along parapet base
-    rbox("RoofCableTrayL", (-2.2, y_edge - 0.55, -0.78), (9.4, 0.22, 0.12), mat_steel, bev=0.01)
-    rbox("RoofCableTrayR", ( 4.2, y_edge - 0.55, -0.78), (5.2, 0.22, 0.12), mat_steel, bev=0.01)
+    # Low-profile roof exhaust stack + steel cable conduit neatly routed along parapet base (clean 0.30m gap, 0 overlap!)
+    rbox("RoofCableTrayL", (-2.75, y_edge - 0.55, -0.78), (8.3, 0.22, 0.12), mat_steel, bev=0.01)
+    rbox("RoofCableTrayR", ( 4.25, y_edge - 0.55, -0.78), (5.1, 0.22, 0.12), mat_steel, bev=0.01)
     # Galvanized rooftop exhaust ventilator hood & turbine stack beside stairwell bulkhead
     rbox("RoofVentCurb",   (bh_x - 3.05, bh_y + 1.35, -0.58), (0.95, 0.95, 0.54), mat_bulk, bev=0.015)
     rbox("RoofVentHood",   (bh_x - 3.05, bh_y + 1.35, -0.16), (1.12, 1.12, 0.32), mat_steel, bev=0.02)

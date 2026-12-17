@@ -1238,7 +1238,7 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V18 CYCLES FLOOR-CLIP, PROP-COLLISION, SPEED-RAMP, VOCAL-SYNC, SHADOWS & LYRIC PROBE ===", flush=True)
+    print("=== ACT I V19 CYCLES FLOOR-CLIP, 3D-CLIPPING, SPEED-RAMP, VOCAL-SYNC, SHADOWS & LYRIC PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
     all_rolls = [abs(r) for ks in (Z0_ROLL_KEYS, Z12_ROLL_KEYS, Z3_ROLL_KEYS) for _, r, _ in ks]
     max_roll_deg = max(all_rolls)
@@ -1569,6 +1569,156 @@ if MODE == "probe":
         flush=True,
     )
     if not ok_sh:
+        all_ok = False
+
+    # 7. STRICT 0% 3D BVH CLIPPING AUDIT (CITY HEROES vs ALL CLUTTER, NEON vs WIRES/WALLS, ROOFTOP & BEDROOM PROPS!)
+    from mathutils.bvhtree import BVHTree
+    for _o_v in bpy.data.objects:
+        _o_v.hide_viewport = False
+    bpy.context.view_layer.update()
+    _dg_clip = bpy.context.evaluated_depsgraph_get()
+
+    def _collect_m(rt):
+        res = []
+        if not rt:
+            return res
+        def _r(o):
+            if o.type == 'MESH' and o.data and len(o.data.polygons) > 0:
+                res.append(o)
+            for ch in o.children:
+                _r(ch)
+        _r(rt)
+        return res
+
+    def _bvh_of(objs):
+        bm_c = bmesh.new()
+        wpts = []
+        for o in objs:
+            eo = o.evaluated_get(_dg_clip)
+            me = eo.to_mesh()
+            if not me or len(me.polygons) == 0:
+                if me: eo.to_mesh_clear()
+                continue
+            mw = eo.matrix_world
+            vm = []
+            for v in me.vertices:
+                w = mw @ v.co
+                wpts.append(w)
+                vm.append(bm_c.verts.new(w))
+            bm_c.verts.ensure_lookup_table()
+            for p in me.polygons:
+                try:
+                    bm_c.faces.new([vm[vi] for vi in p.vertices])
+                except ValueError:
+                    pass
+            eo.to_mesh_clear()
+        bmesh.ops.triangulate(bm_c, faces=bm_c.faces)
+        bvh = BVHTree.FromBMesh(bm_c)
+        bm_c.free()
+        if wpts:
+            mn = Vector((min(p.x for p in wpts), min(p.y for p in wpts), min(p.z for p in wpts)))
+            mx = Vector((max(p.x for p in wpts), max(p.y for p in wpts), max(p.z for p in wpts)))
+        else:
+            mn = mx = Vector((0.0, 0.0, 0.0))
+        return bvh, mn, mx
+
+    def _gap3(mn1, mx1, mn2, mx2):
+        return (
+            max(0.0, max(mn1.x - mx2.x, mn2.x - mx1.x)),
+            max(0.0, max(mn1.y - mx2.y, mn2.y - mx1.y)),
+            max(0.0, max(mn1.z - mx2.z, mn2.z - mx1.z)),
+        )
+
+    city_hero_hits = []
+    city_corner_hits = []
+    city_clutter_hits = []
+    roof_clip_hits = []
+    apt_clip_hits = []
+
+    _hero_nms = ("BBCanyonShibuyaL_Root", "BBCanyonShinjukuR_Root", "BBCanyonCrown_Root", "TkyMVKanjiBanner_Root", "TkyMVCalendarFacade_Root")
+    _hero_data = {nm: _bvh_of(_collect_m(bpy.data.objects.get(nm))) for nm in _hero_nms if bpy.data.objects.get(nm)}
+    _neon_data = {ch.name: _bvh_of(_collect_m(ch)) for ch in city_root.children if ch.name.startswith("TkyNeonSign_")}
+    _ac_data   = {ch.name: _bvh_of(_collect_m(ch)) for ch in city_root.children if ch.name == "MasterCanyonAC" or ch.name.startswith("CanyonAC_")}
+    _lamp_data = {ch.name: _bvh_of(_collect_m(ch)) for ch in city_root.children if ch.name == "MasterStreetLamp" or ch.name.startswith("StLamp_")}
+    _rib_data  = {ch.name: _bvh_of(_collect_m(ch)) for ch in city_root.children if ch.name.startswith("TkyMVRibbon_")}
+    _wire_bvh  = _bvh_of(_collect_m(bpy.data.objects.get("TkyPowerLines")))
+    _pole_bvh  = _bvh_of(_collect_m(bpy.data.objects.get("TkyUtilPoles")))
+    _ins_bvh   = _bvh_of(_collect_m(bpy.data.objects.get("TkyInsulators")))
+    _bldg_bvh  = _bvh_of([bpy.data.objects[n] for n in ("TkyConcreteA", "TkyConcreteB", "TkyGlass", "TkyMullions") if n in bpy.data.objects])
+
+    for _hnm, (_hb, _hmn, _hmx) in _hero_data.items():
+        _hs = -1 if (_hmn.x + _hmx.x) < 0 else 1
+        for _cnm, (_cb, _cmn, _cmx) in list(_neon_data.items()) + list(_ac_data.items()) + list(_lamp_data.items()) + list(_rib_data.items()):
+            if _hb.overlap(_cb):
+                city_hero_hits.append(f"{_hnm.replace('_Root','')}x{_cnm.replace('_Root','')}")
+            elif _cnm.startswith(("TkyNeonSign_", "CanyonAC_", "MasterCanyonAC")):
+                _cs = -1 if (_cmn.x + _cmx.x) < 0 else 1
+                if _cs == _hs:
+                    _, _gy, _gz = _gap3(_hmn, _hmx, _cmn, _cmx)
+                    if _gy < 1.25 and _gz < 0.30:
+                        city_corner_hits.append(f"{_hnm.replace('_Root','')}~{_cnm.replace('_Root','')}(gy={_gy:.2f},gz={_gz:.2f})")
+        for _mnm, (_mb, _, _) in (("TkyPowerLines", _wire_bvh), ("TkyUtilPoles", _pole_bvh), ("TkyInsulators", _ins_bvh)):
+            if _hb.overlap(_mb):
+                city_hero_hits.append(f"{_hnm.replace('_Root','')}x{_mnm}")
+
+    for _nnm, (_nb, _, _) in _neon_data.items():
+        if _nb.overlap(_wire_bvh[0]):
+            city_clutter_hits.append(f"{_nnm.replace('_Root','')}xWire")
+        if _nb.overlap(_bldg_bvh[0]):
+            city_clutter_hits.append(f"{_nnm.replace('_Root','')}xBldg")
+        for _anm, (_ab, _, _) in _ac_data.items():
+            if _nb.overlap(_ab):
+                city_clutter_hits.append(f"{_nnm.replace('_Root','')}x{_anm}")
+    for _anm, (_ab, _, _) in _ac_data.items():
+        if _ab.overlap(_bldg_bvh[0]):
+            city_clutter_hits.append(f"{_anm}xBldg")
+        if _ab.overlap(_wire_bvh[0]):
+            city_clutter_hits.append(f"{_anm}xWire")
+
+    # Rooftop 3D prop clipping & AC deck-grounding audit
+    _r_objs = {nm: _bvh_of(_collect_m(bpy.data.objects.get(nm))) for nm in (
+        "RoofAC_0", "RoofAC_1", "RoofAC_2", "RoofVentCurb", "RoofVentHood",
+        "RoofBulkhead", "RoofHVACDuctL", "RoofHVACDuctR", "RoofCableTrayL", "RoofCableTrayR"
+    ) if bpy.data.objects.get(nm)}
+    for _rac in ("RoofAC_0", "RoofAC_1", "RoofAC_2"):
+        if _rac in _r_objs:
+            if _r_objs[_rac][1].z < -0.865:
+                roof_clip_hits.append(f"{_rac}_sunk(z={_r_objs[_rac][1].z:.2f})")
+            for _rob in ("RoofVentCurb", "RoofVentHood", "RoofBulkhead", "RoofHVACDuctL", "RoofHVACDuctR"):
+                if _rob in _r_objs and _r_objs[_rac][0].overlap(_r_objs[_rob][0]):
+                    roof_clip_hits.append(f"{_rac}x{_rob}")
+    if "RoofCableTrayL" in _r_objs and "RoofCableTrayR" in _r_objs:
+        if _r_objs["RoofCableTrayL"][0].overlap(_r_objs["RoofCableTrayR"][0]):
+            roof_clip_hits.append("RoofCableTrayLxR")
+
+    # Bedroom 3D prop clipping audit (TV credenza props, bed pillows, balcony sheer/outer curtains)
+    _a_pairs = [
+        ("CabBoombox", "MVAptModernTV_Root"),
+        ("CabCeramicVase", "MVAptModernTV_Root"),
+        ("CabBoombox", "CabVintageCam"),
+        ("MVBedPillow_0", "RealPillows"),
+        ("MVBedPillow_1", "RealPillows"),
+        ("SheerCurtainL", "WinSill"), ("SheerCurtainL", "WinBot"), ("SheerCurtainL", "WinHead"), ("SheerCurtainL", "CurtainL"),
+        ("SheerCurtainR", "WinSill"), ("SheerCurtainR", "WinBot"), ("SheerCurtainR", "WinHead"), ("SheerCurtainR", "CurtainR"),
+    ]
+    _a_cache = {}
+    for _a1, _a2 in _a_pairs:
+        for _ak in (_a1, _a2):
+            if _ak not in _a_cache and bpy.data.objects.get(_ak):
+                _a_cache[_ak] = _bvh_of(_collect_m(bpy.data.objects.get(_ak)))
+        if _a1 in _a_cache and _a2 in _a_cache and _a_cache[_a1][0].overlap(_a_cache[_a2][0]):
+            apt_clip_hits.append(f"{_a1}x{_a2}")
+
+    ok_clip = (not city_hero_hits) and (not city_corner_hits) and (not city_clutter_hits) and (not roof_clip_hits) and (not apt_clip_hits)
+    print(
+        f"[AUDIT_3D_CLIPPING] city_hero={len(city_hero_hits)} {city_hero_hits[:4]} | "
+        f"city_corner={len(city_corner_hits)} {city_corner_hits[:4]} | "
+        f"city_clutter={len(city_clutter_hits)} {city_clutter_hits[:4]} | "
+        f"roof={len(roof_clip_hits)} {roof_clip_hits[:4]} | "
+        f"apt={len(apt_clip_hits)} {apt_clip_hits[:4]} -> {'PASS' if ok_clip else 'FAIL'}",
+        flush=True,
+    )
+    if not ok_clip:
         all_ok = False
     print(f"=== ACT I PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
