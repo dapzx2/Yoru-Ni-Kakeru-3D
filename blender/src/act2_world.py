@@ -36,7 +36,7 @@ def _add_uv_panel(bm, uv_l, corners, u_range=(0.0, 1.0), v_range=(0.0, 1.0)):
         lp[uv_l].uv = uv
 
 
-def clamp_billboard_struts_radial(bb_entry, cx, cy, r_limit=21.72):
+def clamp_billboard_struts_radial(bb_entry, cx, cy, r_limit=21.74):
     """
     Trims rear wall-bracket vertices on circular rotunda billboards in-place so struts
     terminate flush against the circular rotunda wall plane without piercing through it.
@@ -222,25 +222,41 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         # Recessed backlit calendar glass monolith panels facing INWARD toward rotunda center!
         # CRITICAL UV ORIENTATION: standing at center facing outward (+rad_v), pL is viewer's LEFT (u=0) and pR is viewer's RIGHT (u=1),
         # z0 is BOTTOM (v=0) and z1 is TOP (v=1), AND (pR - pL) x (+Z) = -rad_v (pointing cleanly INWARD toward camera!).
+        # Exact 2:3 aspect ratio matching mv_calendar_hall_4k.png (2048x3072 -> 0.00% stretch!),
+        # framed cleanly by dark architectural side pilasters filling the remaining bay chord.
         hw = bay_chord * 0.5 - 0.30
+        hw_up = (16.20 - 6.96) * (2.0 / 3.0) * 0.5  # 3.080m -> 6.160m x 9.24m (exact 2:3)
+        hw_lo = (6.64 - (-1.92)) * (2.0 / 3.0) * 0.5  # 2.8533m -> 5.7067m x 8.56m (exact 2:3)
         p_in = Vector((0.0, cy_center, 0.0)) + rad_v * (radius - 0.06)
-        pL = p_in - tan_v * hw
-        pR = p_in + tan_v * hw
+        pL_up = p_in - tan_v * hw_up
+        pR_up = p_in + tan_v * hw_up
+        pL_lo = p_in - tan_v * hw_lo
+        pR_lo = p_in + tan_v * hw_lo
 
-        # Upper tier calendar monolith (Z = 6.96..16.20) always present
+        # Upper tier calendar monolith (Z = 6.96..16.20) always present + crisp side framing pilasters
         c_up = [
-            (pL.x, pL.y, 6.96), (pR.x, pR.y, 6.96),
-            (pR.x, pR.y, 16.20), (pL.x, pL.y, 16.20),
+            (pL_up.x, pL_up.y, 6.96), (pR_up.x, pR_up.y, 6.96),
+            (pR_up.x, pR_up.y, 16.20), (pL_up.x, pL_up.y, 16.20),
         ]
         _add_uv_panel(bm_pan, uv_pan, c_up)
+        pil_w_up = max(0.08, hw - hw_up - 0.02)
+        pil_c_up = hw_up + 0.02 + pil_w_up * 0.5
+        for side_p in (-1.0, 1.0):
+            pp_u = Vector((0.0, cy_center, 11.58)) + rad_v * (radius - 0.02) + tan_v * (side_p * pil_c_up)
+            _add_box(bm_rib, pp_u.x, pp_u.y, 11.58, pil_w_up, 0.16, 9.24, rot_z=-am)
 
         # Lower tier (Z = -1.92..6.64): either Calendar Glass Monolith OR Louvered MV Media Niche!
         if bi not in mv_recess_bays:
             c_lo = [
-                (pL.x, pL.y, -1.92), (pR.x, pR.y, -1.92),
-                (pR.x, pR.y,  6.64), (pL.x, pL.y,  6.64),
+                (pL_lo.x, pL_lo.y, -1.92), (pR_lo.x, pR_lo.y, -1.92),
+                (pR_lo.x, pR_lo.y,  6.64), (pL_lo.x, pL_lo.y,  6.64),
             ]
             _add_uv_panel(bm_pan, uv_pan, c_lo)
+            pil_w_lo = max(0.08, hw - hw_lo - 0.02)
+            pil_c_lo = hw_lo + 0.02 + pil_w_lo * 0.5
+            for side_p in (-1.0, 1.0):
+                pp_l = Vector((0.0, cy_center, 2.36)) + rad_v * (radius - 0.02) + tan_v * (side_p * pil_c_lo)
+                _add_box(bm_rib, pp_l.x, pp_l.y, 2.36, pil_w_lo, 0.16, 8.56, rot_z=-am)
         else:
             p_nb = Vector((0.0, cy_center, 2.36)) + rad_v * (radius - 0.04)
             _add_box(bm_wall, p_nb.x, p_nb.y, 2.36, bay_chord - 0.50, 0.14, 8.50, rot_z=-am)
@@ -292,6 +308,7 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         ld.energy = 320.0 if (idx_s % 2 == 0) else 260.0
         ld.spot_size = math.radians(88.0)
         ld.spot_blend = 0.70
+        ld.shadow_soft_size = 0.65
         ld.color = (0.46, 0.70, 1.0) if (idx_s % 2 == 0) else (0.96, 0.40, 0.68)
         lo = bpy.data.objects.new(f"RotundaSpot_{idx_s}", ld)
         lo.location = (11.5 * math.sin(ang), cy_center + 11.5 * math.cos(ang), 12.2)
@@ -488,17 +505,20 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
                 _add_box(bm_vc, side * 13.15, ya + sub_f * 1.05, 7.20, 0.96, 0.26, 19.00)
             _add_box(bm_vs, side * 12.64, ya, 7.20, 0.14, 1.08, 19.05)
 
-            # Tall backlit Kanji Crest recessed walls (2 monumental tiers)
+            # Tall backlit Kanji Crest recessed walls (2 monumental tiers, exact 1:1 square matching 2048x2048 -> 0.00% stretch!)
             y0_k = ya + 0.65
             y1_k = yb - 0.65
+            w_k = y1_k - y0_k  # 7.3667m exact 1:1 height
             xk = side * 13.88
-            for z0_k, z1_k in ((-1.92, 6.20), (6.58, 14.80)):
+            for z0_k, z1_k in ((-1.55, -1.55 + w_k), (6.66, 6.66 + w_k)):
                 if side < 0:
                     ck = [(xk, y0_k, z0_k), (xk, y1_k, z0_k), (xk, y1_k, z1_k), (xk, y0_k, z1_k)]
                 else:
                     ck = [(xk, y1_k, z0_k), (xk, y0_k, z0_k), (xk, y0_k, z1_k), (xk, y1_k, z1_k)]
                 _add_uv_panel(bm_kj, uv_kj, ck)
-            _add_box(bm_vs,  side * 13.75, ym, 6.39, 0.34, vlen - 1.0, 0.26)
+            _add_box(bm_vs,  side * 13.75, ym, -1.68, 0.34, vlen - 1.0, 0.24)
+            _add_box(bm_vs,  side * 13.75, ym,  6.24, 0.34, vlen - 1.0, 0.34)
+            _add_box(bm_vs,  side * 13.75, ym, 14.16, 0.34, vlen - 1.0, 0.24)
             _add_box(bm_vcr, side * 13.52, ym, -2.14, 0.09, vlen - 1.1, 0.10)
         _add_box(bm_vc, side * 13.15, y_vault_end, 7.20, 1.00, 1.15, 19.00)
         _add_box(bm_vs, side * 13.15, 222.0, 16.20, 0.72, 52.0, 0.48)
@@ -519,6 +539,7 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     for idx_v, vy in enumerate((205.0, 220.0, 236.0)):
         ld = bpy.data.lights.new(f"VaultCrimsonSpot_{idx_v}", type='SPOT')
         ld.energy = 320.0; ld.spot_size = math.radians(92.0); ld.spot_blend = 0.72
+        ld.shadow_soft_size = 0.65
         ld.color = (0.98, 0.18, 0.48) if (idx_v % 2 == 0) else (0.36, 0.60, 1.0)
         lo = bpy.data.objects.new(f"VaultCrimsonSpot_{idx_v}", ld)
         lo.location = ((-3.8 if idx_v % 2 == 0 else 3.8), vy, 11.4)
@@ -547,12 +568,16 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         for v in r_g["verts"]:
             v.co.x *= 1.18; v.co.y *= 1.65; v.co.z *= h_p
             v.co = rot_p @ v.co
-        r_s = bmesh.ops.create_cube(bm_sc_st, size=1.0)
-        for v in r_s["verts"]:
-            v.co.x *= 1.32; v.co.y *= 0.30; v.co.z *= h_p + 0.15
-            v.co = rot_p @ v.co
+        # Exterior left/right structural steel flange fins outside glass half-width (|x|=0.595..0.675 -> 0 BVH overlap!)
+        for fl_s in (-1.0, 1.0):
+            r_s = bmesh.ops.create_cube(bm_sc_st, size=1.0)
+            for v in r_s["verts"]:
+                v.co.x = v.co.x * 0.08 + fl_s * 0.635
+                v.co.y *= 0.34
+                v.co.z *= h_p + 0.12
+                v.co = rot_p @ v.co
         bm_trim = bm_sc_cr if (i_p % 3 == 0) else bm_sc_ic
-        in_off = rot_p @ Vector((-math.copysign(0.60, th_deg), -0.68, 0.0))
+        in_off = rot_p @ Vector((-math.copysign(0.635, th_deg), -0.68, 0.0))
         r_t = bmesh.ops.create_cube(bm_trim, size=1.0)
         for v in r_t["verts"]:
             v.co = Vector((v.co.x * 0.055 + in_off.x, v.co.y * 0.055 + in_off.y, v.co.z * (h_p - 0.6) + cz_p))
@@ -640,11 +665,12 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     bnt.links.new(b_em_v.outputs[0], b_bsdf.inputs["Emission Strength"])
     bnt.links.new(b_bsdf.outputs["BSDF"], b_out.inputs["Surface"])
 
-    bm_bd = bmesh.new(); bmesh.ops.create_grid(bm_bd, x_segments=1, y_segments=1, size=7.50)
+    bm_bd = bmesh.new()
+    bmesh.ops.create_circle(bm_bd, cap_ends=True, radius=7.42, segments=96)
     uv_bd = bm_bd.loops.layers.uv.new("UVMap")
     for f in bm_bd.faces:
         for lp in f.loops:
-            lp[uv_bd].uv = ((lp.vert.co.x / 7.50) * 0.5 + 0.5, (lp.vert.co.y / 7.50) * 0.5 + 0.5)
+            lp[uv_bd].uv = ((lp.vert.co.x / 7.42) * 0.5 + 0.5, (lp.vert.co.y / 7.42) * 0.5 + 0.5)
     m_bd = bpy.data.meshes.new("SancWaterBedM"); bm_bd.to_mesh(m_bd); bm_bd.free()
     o_bd = bpy.data.objects.new("SancWaterBed", m_bd)
     o_bd.location = (0.0, cy_sanc, -2.196)
@@ -667,10 +693,11 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     w_bsdf.inputs["Specular IOR Level"].default_value = 0.58
     wnt.links.new(w_bsdf.outputs["BSDF"], w_out.inputs["Surface"])
 
-    m_wt, wt_polar = _build_polar_water_mesh("SancRealWaterM", radius=7.50, n_ang=96, n_rad=56)
+    m_wt, wt_polar = _build_polar_water_mesh("SancRealWaterM", radius=7.42, n_ang=96, n_rad=56)
     o_wt = bpy.data.objects.new("SancWaterBasin", m_wt)
     o_wt.location = (0.0, cy_sanc, -2.14)  # elevated 6cm above obsidian curb base so 3D waves sit inside basin!
     o_wt.data.materials.append(mat_water)
+    o_wt.visible_shadow = False  # let caustic rays pass cleanly onto submerged bed
     link_obj(o_wt, col); o_wt.parent = root
 
     # Beveled obsidian stone basin curb ring (R=7.44..7.90m, Z=-2.20..-2.01m -> cradles the water pool cleanly!)
@@ -895,19 +922,19 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
     if dt <= 0.0:
         # Subtle organic breeze capillary ripples across pool before impact
         for idx, (r, ang) in enumerate(wt_polar):
-            edge_fade = clamp01((7.45 - r) / 0.85)
+            edge_fade = clamp01((7.40 - r) / 0.85)
             z = 0.008 * edge_fade * (
                 math.sin(2.1 * r - 2.6 * t + 0.4 * math.sin(2.0 * ang))
                 + 0.45 * math.cos(3.7 * r + 1.8 * t - ang)
             )
-            verts_wt[idx].co.z = z
+            verts_wt[idx].co.z = max(-0.046, z)
     else:
         r_front = 0.28 + 5.20 * (dt ** 0.88)
         cav_amp = -0.34 * math.sin(math.pi * clamp01(dt / 0.42)) * (1.0 - clamp01((dt - 0.36) / 0.16))
         swell_amp = 0.16 * math.sin(math.pi * clamp01((dt - 0.36) / 0.56))
         wave_env = clamp01(dt / 0.08) * lerp(1.0, 0.62, clamp01(dt / 1.10))
         for idx, (r, ang) in enumerate(wt_polar):
-            edge_fade = clamp01((7.45 - r) / 0.65)
+            edge_fade = clamp01((7.40 - r) / 0.65)
             # Central impact cavity -> Worthington base swell
             z_cav = (cav_amp + swell_amp) * math.exp(-((r / 0.68) ** 2))
             # Physical damped concentric gravity-capillary wave train
@@ -923,7 +950,7 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
             z_rip = wave_env * front_win * back_win * math.exp(-0.34 * r) * k_wave
             # Ambient micro-shimmer outside wavefront
             z_amb = 0.007 * math.sin(2.2 * r - 2.6 * t + ang)
-            verts_wt[idx].co.z = edge_fade * (z_cav + z_rip + z_amb)
+            verts_wt[idx].co.z = max(-0.046, edge_fade * (z_cav + z_rip + z_amb))
     me_wt.update()
 
     # 2. ORGANIC WOBBLING FALLING RUBY LIQUID SPHERE (ZERO CONE, ZERO KETUPAT!)
@@ -968,7 +995,9 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
             y32 = 0.032 * (1.0 - nz * nz) * nz * math.cos(2.0 * ang + wob_t * 0.78)
             y33 = 0.024 * ((1.0 - nz * nz) ** 1.5) * math.sin(3.0 * ang - wob_t * 0.64)
             rr = rad_base * (1.0 + y20 + y32 + y33)
-            me_d.vertices[idx].co = Vector((nx * rr * inv_xy, ny * rr * inv_xy, nz * rr * stretch_z))
+            # Keep impact squash strictly above SancWaterBed (world Z=-2.196 -> fluid local Z=-0.056)
+            dz_v = max(-0.042 - z_loc, nz * rr * stretch_z)
+            me_d.vertices[idx].co = Vector((nx * rr * inv_xy, ny * rr * inv_xy, dz_v))
         me_d.update()
 
         # 3 Organic wake micro-droplets trailing behind during descent
@@ -1013,7 +1042,7 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
                 # 30..31  : Submerged smooth base seal beneath water surface
                 if ip <= 11:
                     u = ip / 11.0
-                    z_p = lerp(-0.06, h_ang - lip_rad, u)
+                    z_p = lerp(-0.032, h_ang - lip_rad, u)
                     r_mid = r_base + (r_top_ang - r_base) * (u ** 1.38) + 0.24 * ((1.0 - u) ** 2.8)
                     thk = half_thk_wall * (1.0 + 0.55 * ((1.0 - u) ** 2))
                     r_p = r_mid + thk
@@ -1024,15 +1053,15 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
                     z_p = (h_ang - lip_rad) + lip_rad * math.sin(phi) * 1.15
                 elif ip <= 29:
                     u = 1.0 - (ip - 19) / 10.0  # 1 at top -> 0 at inner base
-                    z_p = lerp(-0.06, h_ang - lip_rad, u)
+                    z_p = lerp(-0.032, h_ang - lip_rad, u)
                     r_mid = r_base + (r_top_ang - r_base) * (u ** 1.38)
                     thk = half_thk_wall * (1.0 + 0.35 * ((1.0 - u) ** 2))
                     r_p = max(0.12, r_mid - thk)
                 else:
-                    # Smooth bottom submerged U-seal connecting inner base to outer base
+                    # Smooth bottom submerged U-seal strictly above SancWaterBed (local Z >= -0.044 -> world Z >= -2.184)
                     u_b = (ip - 29) / 3.0
                     r_p = lerp(max(0.12, r_base - half_thk_wall * 1.35), r_base + 0.24 + half_thk_wall * 1.55, u_b)
-                    z_p = -0.10
+                    z_p = -0.044
                 v_c[ip * cr_nang + ia].co = Vector((r_p * ca, r_p * sa, z_p))
         me_c.update()
 
@@ -1095,7 +1124,7 @@ def update_sanctuary_fluid(finfo, t, t_impact=39.20):
         for ih in range(jet_nh):
             if ih < n_stem:
                 u = ih / float(n_stem)
-                z_u = lerp(-0.05, z_bulb_c - 0.05, u)
+                z_u = lerp(-0.042, z_bulb_c - 0.05, u)
                 r_base_j = 0.54 * ((1.0 - u) ** 2.6) + 0.145
                 neck_pinch = 1.0 - 0.36 * math.exp(-(((u - 0.86) / 0.14) ** 2)) * clamp01(u_j * 1.6)
                 r_u = max(0.075, r_base_j * neck_pinch)
