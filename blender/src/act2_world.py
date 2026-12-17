@@ -147,10 +147,23 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     mat_cove_r = make_pbr_mat("CalCoveRose", (0.94, 0.16, 0.48, 1.0), 0.0, 0.2, 0.0, emission=(0.90, 0.14, 0.44, 1.0), emission_str=2.0)
 
     cal_tex_p = os.path.join(tex_assets_dir, "mv_calendar_hall_4k.png")
-    mat_cal_panel, _, _, _ = make_oled_glass_mat(
-        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.84,
-        glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.14
+    mat_cal_panel, tex_cal, _, _ = make_oled_glass_mat(
+        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.36,
+        glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.24
     )
+    # Act II V5: tame p98=0.955 calendar grid glare into refined editorial ice-blue (0% change to world.py!)
+    _cnt_cal = mat_cal_panel.node_tree
+    _bsdf_cal = _cnt_cal.nodes["Principled BSDF"]
+    _gam_cal = _cnt_cal.nodes.new("ShaderNodeGamma")
+    _gam_cal.inputs["Gamma"].default_value = 1.25
+    _tint_cal = _cnt_cal.nodes.new("ShaderNodeMix")
+    _tint_cal.data_type = 'RGBA'
+    _tint_cal.blend_type = 'MULTIPLY'
+    _tint_cal.inputs[0].default_value = 1.0
+    _tint_cal.inputs[7].default_value = (0.76, 0.86, 1.00, 1.0)
+    _cnt_cal.links.new(tex_cal.outputs["Color"], _gam_cal.inputs["Color"])
+    _cnt_cal.links.new(_gam_cal.outputs["Color"], _tint_cal.inputs[6])
+    _cnt_cal.links.new(_tint_cal.outputs[2], _bsdf_cal.inputs["Emission Color"])
 
     bm_wall, bm_rib, bm_niche, bm_cb, bm_cr = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     bm_pan = bmesh.new()
@@ -305,7 +318,7 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     for idx_s in range(6):
         ang = math.radians(idx_s * 60.0 + 20.0)
         ld = bpy.data.lights.new(f"RotundaSpot_{idx_s}", type='SPOT')
-        ld.energy = 320.0 if (idx_s % 2 == 0) else 260.0
+        ld.energy = 220.0 if (idx_s % 2 == 0) else 180.0
         ld.spot_size = math.radians(88.0)
         ld.spot_blend = 0.70
         ld.shadow_soft_size = 0.65

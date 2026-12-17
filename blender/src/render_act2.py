@@ -552,9 +552,9 @@ p_L06b = build_sculpted_3d_phrase(
     words_data=[{"text": "kitto", "start": 28.74, "end": 29.16}],
     font_obj=FONT_CORMORANT_B, id_text="pastilah...", font_id=FONT_SF_HEAVY,
     size=1.06, id_size=0.520, extrude=0.138, bevel=0.0,
-    front_lit=(0.94, 0.018, 0.055, 1.0), front_dim=(0.56, 0.010, 0.032, 1.0),
-    side_metal_col=(0.44, 0.050, 0.115, 1.0), side_rough=0.24, side_metallic=0.86,
-    tracking=1.07, lit_emit_cap=0.92, italic_shear=0.18,
+    front_lit=(1.00, 0.08, 0.20, 1.0), front_dim=(0.62, 0.032, 0.095, 1.0),
+    side_metal_col=(0.14, 0.012, 0.036, 1.0), side_rough=0.24, side_metallic=0.86,
+    tracking=1.07, lit_emit_cap=1.48, italic_shear=0.18,
     center_sub_to_bbox=True, cast_world_shadow=False
 )
 for _ce6b in p_L06b["chars"]:
@@ -690,85 +690,97 @@ p_L10b = build_sculpted_3d_phrase(
     center_sub_to_bbox=True, cast_world_shadow=False
 )
 
+# Act II V5: Crisp editorial contrast on Rotunda 3D subtitles (L05a..L07b only; 0% change to world.py or locked 31.50..40.20s!)
+for _sub_nm in ("L05a", "L05b", "L06a", "L06b", "L07a", "L07b"):
+    _ms_fg = bpy.data.materials.get(f"IDMat_{_sub_nm}_Fg")
+    if _ms_fg and _ms_fg.use_nodes:
+        _bs_fg = _ms_fg.node_tree.nodes.get("Principled BSDF")
+        if _bs_fg:
+            _bs_fg.inputs["Emission Strength"].default_value = 1.22
+    _ms_sd = bpy.data.materials.get(f"IDMat_{_sub_nm}_Side")
+    if _ms_sd and _ms_sd.use_nodes:
+        _bs_sd = _ms_sd.node_tree.nodes.get("Principled BSDF")
+        if _bs_sd:
+            _bs_sd.inputs["Metallic"].default_value = 0.25
+            _bs_sd.inputs["Roughness"].default_value = 0.34
+            _bs_sd.inputs["Coat Weight"].default_value = 0.15
+            _bs_sd.inputs["Emission Strength"].default_value = 0.0
+        for _nd_s in _ms_sd.node_tree.nodes:
+            if _nd_s.type == 'MIX' and getattr(_nd_s, "data_type", "") == 'RGBA':
+                _nd_s.inputs[6].default_value = (0.004, 0.008, 0.024, 1.0)
+
 # ---------------------------------------------------------------------------
-# ACT II V4 OPTION A: CONTINUOUS ORBITAL / GLIDING SPEED-RAMP CHOREOGRAPHY
-# + INTEGER FRAME-LOCKED CUT SEAM (ZERO 60m Frame-176 teleport, ZERO 190m/s spikes!)
-# Single flowing spatial tour around the 360-deg Calendar Rotunda -> Kanji Cathedral -> Cobalt Sanctuary:
+# ACT II V5: ZERO-JOLT SEAM + ELEVATED HORIZON GLIDE + CALM 2-ARC ROTUNDA SPEED-RAMP
+# + 100% LOCKED KANJI CATHEDRAL / SANCTUARY / RUBY LIQUID SPLASH (31.50..40.20s)
 #   Z_ROOF (fr <= CUT_ROT_FR, 22.20..25.10s):
-#     1. 22.20-23.36s : Lateral Crab Truck Left across Dawn Rooftop (0.0000m Act I seam!)
-#     2. 23.36-25.10s : Twilight Eclipse Split (L04b + Right MV Tower) -> Vertical Boom-Dive after L04b exits!
+#     1. 22.20-23.24s : Zero-jolt smooth sky-to-horizon glide matching locked Act I V19 tangent (L04a)
+#     2. 23.24-25.10s : Twilight Eclipse Split (L04b + Right MV Tower) -> Elevated over-parapet horizon rush (Z>=2.15m!)
 #   Z_ROT_SANC (fr > CUT_ROT_FR, 25.12..40.20s):
-#     3. 25.12-26.58s : Low Worm's-Eye Pedestal Rise looking North inside 44m Calendar Rotunda (L05a)
-#     4. 26.58-27.46s : Smooth Arc-Pan onto West Bay 11 BBRotWest (L05b RIGHT, BBRotWest LEFT)
-#     5. 27.46-28.64s : Counter-Clockwise Canted Dutch (-10.5 deg) across pure SW Calendar Monoliths (L06a)
-#     6. 28.64-29.12s : Counter-Clockwise Hitchcock Vertigo Dolly-Zoom (24->42mm) on crimson "kitto" (L06b)
-#     7. 29.12-30.22s : Counter-Clockwise Reverse Dolly-Out Reveal from East Bay 3 BBRotEast (L07a LEFT, BBRotEast RIGHT)
-#     8. 30.22-30.98s : High 48-deg Bird's-Eye Overhead Crane Drift over glowing compass floor (L07b)
-#     9. 30.98-32.94s : Silky Jib Swoop onto NW Bay 14 BBRotNW (L08a) -> Portal Slide Reveal into Kanji Vault (L08b)
-#    10. 32.94-35.80s : Continuous Forward-Gliding Speed-Ramp through Kanji Cathedral (48mm Telephoto L09a -> Low Tilt-Up L09b -> Sanctuary Entry L09c)
-#    11. 35.80-37.40s : Wide Open Sanctuary Breathing Steadicam Glide (L10a LEFT, BBAct2SancR RIGHT)
-#    12. 37.40-40.20s : Calm Orbital Arc (L10b LEFT + Wobbling Ruby Liquid Drop RIGHT) ->
-#                       Low Waterline Macro Glide around 3D Splash Crown, 16 Droplets & Worthington Jet!
+#     3. 25.12-26.46s : Arc 1 Majestic Pedestal Rise inside Calendar Rotunda (L05a)
+#     4. 26.46-27.34s : Arc 1 Gentle Left Glide onto West Bay 11 BBRotWest (L05b RIGHT, BBRotWest LEFT)
+#     5. 27.34-28.50s : Arc 1 Continuous Right Sweep with soft -4.5 deg bank framing North Portal & Monoliths (L06a)
+#     6. 28.50-29.04s : Arc 2 Gentle Dolly-Zoom (26->38mm) on luminous coral-crimson "kitto" (L06b)
+#     7. 29.04-30.08s : Arc 2 Smooth Right Glide onto East Bay 3 BBRotEast (L07a LEFT with safe "K" margin, BBRotEast RIGHT)
+#     8. 30.08-30.88s : Arc 2 Elevated Arch Float (gentle -8 deg pitch, ZERO -42 deg floor plunge!) (L07b)
+#     9. 31.26-40.20s : 100% LOCKED L08a -> Kanji Cathedral -> Cobalt Sanctuary -> Hero Ruby Liquid Splash!
 # ---------------------------------------------------------------------------
 CUT_ROT_FR = int(round((25.10 - ACT2_START) * FPS))
 T_CUT_ROT  = ACT2_START + CUT_ROT_FR / float(FPS)
 T_POST_ROT = ACT2_START + (CUT_ROT_FR + 1) / float(FPS)
 
 Z_ROOF_POS = [
-    # Pre-seam Act I ghost tangent anchor -> exact 22.20s Act I handoff!
-    (21.44, ( 3.15, 102.00,  2.68), 'flow'),
-    (22.20, ( 2.35,  99.40,  2.86), 'arrive'),
-    (22.46, ( 0.35,  99.85,  2.98), 'flow'),     # L04a calm crab float
-    (23.24, (-2.50, 100.60,  3.08), 'silk'),
-    (23.54, (-2.75, 102.30,  3.00), 'flow'),     # L04b eclipse hold (Right MV Tower cleanly on RIGHT!)
-    (24.54, (-1.85, 104.10,  2.84), 'flow'),
-    (24.82, (-0.85, 107.20, -0.50), 'flow'),     # Vertical boom-dive strictly AFTER L04b exits (<=25m/s silky plunge!)
-    (25.10, ( 0.00, 110.20, -4.40), 'flow'),
+    # Exact locked Act I V19 pre-seam ghost anchor (21.56s) -> 0.0000m 22.20s handoff -> zero-jolt smooth glide!
+    (21.56, ( 2.66, 100.15,  2.82), 'flow'),
+    (22.20, ( 2.35,  99.40,  2.86), 'smooth'),
+    (22.84, ( 1.40,  99.90,  2.94), 'flow'),     # L04a silky sky-to-horizon glide (zero 22.23s jolt, smear<=4.8px!)
+    (23.24, ( 0.15, 100.60,  3.02), 'flow'),
+    (23.56, (-2.30, 102.20,  3.00), 'flow'),     # L04b eclipse hold (Right MV Tower cleanly on RIGHT!)
+    (24.50, (-1.60, 104.20,  2.86), 'flow'),     # L04b clears -> elevated forward glide over parapet (<=24m/s!)
+    (25.10, (-0.20, 113.40,  2.15), 'flow'),     # Strictly Z >= 2.15m (> fence 1.55m, > DawnDeck -0.85m!)
 ]
 Z_ROOF_LOOK = [
-    (21.44, ( 3.60, 109.20,  7.08), 'flow'),
-    (22.20, ( 3.60, 109.20,  7.55), 'arrive'),
-    (22.46, (-0.40, 113.20,  4.75), 'flow'),
-    (23.24, (-1.60, 114.60,  4.30), 'silk'),
-    (23.54, ( 4.10, 117.40,  3.85), 'flow'),
-    (24.54, ( 4.65, 117.60,  3.72), 'flow'),
-    (24.82, ( 0.40, 118.40, -3.60), 'flow'),
-    (25.10, ( 0.00, 121.00, -10.50), 'flow'),
+    (21.56, ( 3.68, 109.15,  7.18), 'flow'),
+    (22.20, ( 3.60, 109.20,  7.55), 'smooth'),
+    (22.84, ( 2.15, 111.50,  6.85), 'flow'),
+    (23.24, ( 0.90, 113.50,  6.05), 'flow'),
+    (23.56, ( 3.90, 117.20,  3.85), 'flow'),
+    (24.50, ( 4.40, 117.60,  3.70), 'flow'),
+    (25.10, ( 0.00, 134.00,  1.40), 'flow'),
 ]
 Z_ROOF_ROLL = [
     (22.20, 0.0, 'flow'),
     (25.10, 0.0, 'flow'),
 ]
 Z_ROOF_LENS = [
-    (22.20, 28.0, 'flow'),
-    (22.84, 28.5, 'silk'),
-    (23.54, 25.5, 'flow'),
-    (24.54, 25.0, 'silk'),
+    (22.20, 28.0, 'smooth'),
+    (23.24, 28.0, 'flow'),
+    (23.56, 25.5, 'flow'),
+    (24.50, 25.0, 'flow'),
     (25.10, 24.0, 'flow'),
 ]
 
 Z_ROT_POS = [
-    # 3. Low Worm's-Eye Pedestal Rise in Calendar Rotunda (L05a)
-    (25.12, (-1.80, 156.80, -1.35), 'arrive'),
-    (25.56, (-1.90, 158.60,  0.35), 'flow'),
-    (26.46, (-2.10, 161.40,  1.95), 'flow'),
-    # 4. Smooth Arc-Pan onto West Bay 11 BBRotWest (L05b RIGHT, BBRotWest LEFT)
-    (26.78, (-2.60, 167.20,  2.28), 'flow'),
-    (27.34, (-3.20, 168.10,  2.34), 'silk'),
-    # 5. Counter-Clockwise Canted Dutch Track (-10.5 deg) across pure SW Calendar Monoliths (L06a)
-    (27.72, (-2.20, 171.00,  1.75), 'flow'),
-    (28.52, (-0.20, 172.00,  2.40), 'flow'),
-    # 6. Counter-Clockwise Hitchcock Vertigo Dolly-Zoom (24->42mm) on SE Calendar Monoliths (L06b crimson "kitto")
-    (28.72, ( 1.40, 171.80,  2.15), 'flow'),
-    (29.02, ( 0.40, 174.00,  2.15), 'flow'),
-    # 7. Counter-Clockwise Reverse Dolly-Out Reveal from East Bay 3 BBRotEast (L07a LEFT, BBRotEast RIGHT)
-    (29.36, ( 4.80, 172.80,  2.48), 'flow'),
-    (30.08, ( 2.80, 171.20,  2.95), 'flow'),
-    # 8. High 44-deg Bird's-Eye Overhead Crane Drift over glowing radial compass floor (L07b)
-    (30.44, ( 1.00, 167.20,  6.75), 'flow'),
-    (30.86, (-0.20, 168.50,  6.65), 'flow'),
-    # 9. Silky Mid-Air Jib Swoop Down onto North-NW Bay 14 BBRotNW (L08a) -> Portal Slide Reveal (L08b)
-    (31.06, ( 0.40, 171.00,  4.55), 'flow'),
+    # 3. Arc 1 Majestic Pedestal Rise in Southern Calendar Rotunda (L05a)
+    (25.12, (-2.50, 154.50, -0.20), 'arrive'),
+    (25.56, (-3.20, 155.80,  1.45), 'flow'),
+    (26.46, (-3.80, 157.00,  2.25), 'flow'),
+    # 4. Arc 1 Gentle Left Glide onto West Bay 11 BBRotWest (L05b RIGHT, BBRotWest LEFT)
+    (26.74, (-4.80, 157.20,  2.38), 'flow'),
+    (27.34, (-4.80, 158.00,  2.42), 'flow'),
+    # 5. Arc 1 Continuous Right Sweep across Rotunda with Soft -4.5 deg Bank (L06a)
+    (27.68, (-1.60, 159.00,  2.48), 'flow'),
+    (28.50, (-0.40, 159.20,  2.55), 'flow'),
+    # 6. Arc 2 Gentle Dolly-Zoom (26->38mm) on East-NE Calendar Monoliths (L06b coral-crimson "kitto")
+    (28.74, ( 1.40, 158.80,  2.55), 'flow'),
+    (29.04, ( 0.40, 157.00,  2.55), 'flow'),
+    # 7. Arc 2 Smooth Right Glide onto East Bay 3 BBRotEast (L07a LEFT, BBRotEast RIGHT)
+    (29.34, ( 2.60, 159.40,  2.65), 'flow'),
+    (30.08, ( 3.00, 161.20,  2.75), 'flow'),
+    # 8. Arc 2 Elevated Arch Float (gentle -8 deg gaze, ZERO -42 deg floor plunge!) (L07b)
+    (30.38, ( 2.40, 165.80,  4.15), 'flow'),
+    (30.88, ( 1.60, 169.00,  3.80), 'flow'),
+    (31.06, ( 0.85, 171.80,  3.05), 'flow'),
+    # 9. LOCKED 31.26..40.20s: L08a -> Portal Slide (L08b) -> Kanji Cathedral -> Cobalt Sanctuary -> Hero Ruby Liquid!
     (31.26, ( 0.90, 173.40,  2.55), 'flow'),
     (31.92, ( 0.50, 174.50,  2.50), 'flow'),
     (32.20, ( 0.80, 182.80,  2.15), 'flow'),
@@ -794,27 +806,27 @@ Z_ROT_POS = [
 ]
 
 Z_ROT_LOOK = [
-    # 3. L05a looking North-NNE across Calendar Monoliths (0% MV bay behind text!)
-    (25.12, ( 2.20, 178.00,  4.60), 'arrive'),
-    (25.56, ( 1.80, 178.50,  3.80), 'flow'),
-    (26.46, ( 1.20, 179.00,  3.30), 'silk'),
-    # 4. L05b West Bay 11 BBRotWest LEFT + L05b RIGHT
-    (26.78, (-20.00, 171.40, 2.55), 'flow'),
-    (27.34, (-19.80, 171.90, 2.55), 'silk'),
-    # 5. L06a SW Bays 8/9 pure Calendar Monoliths (-160 deg)
-    (27.72, (-8.50, 150.50,  4.05), 'flow'),
-    (28.52, (-7.60, 150.80,  4.10), 'silk'),
-    # 6. L06b SE Bays 5/6 pure Calendar Monoliths (+140 deg) locked for Vertigo Dolly-Zoom!
-    (28.72, (14.00, 154.00,  2.35), 'flow'),
-    (29.04, (14.00, 154.00,  2.35), 'silk'),
-    # 7. L07a East Bay 3 BBRotEast RIGHT + L07a LEFT
-    (29.36, (20.20, 181.20,  2.55), 'flow'),
-    (30.10, (19.80, 181.60,  2.60), 'silk'),
-    # 8. L07b High 48-deg Bird's-Eye Overhead over radial compass floor
-    (30.42, ( 0.20, 175.00, -0.35), 'flow'),
-    (30.86, ( 0.50, 176.00, -0.35), 'silk'),
-    # 9. Mid-air look upward into illuminated arches -> Bay 14 BBRotNW LEFT + L08a RIGHT -> Portal Reveal (L08b)
-    (31.06, (-2.20, 182.50,  1.85), 'silk'),
+    # 3. L05a looking WNW across pure Bays 12-13 Calendar Monoliths
+    (25.12, (-14.00, 174.50,  5.20), 'arrive'),
+    (25.56, (-15.20, 174.20,  4.45), 'flow'),
+    (26.46, (-16.50, 173.80,  3.95), 'flow'),
+    # 4. L05b West Bay 11 BBRotWest LEFT + L05b RIGHT (calm arc, 0% RotNW overlap!)
+    (26.74, (-19.20, 173.40,  2.55), 'flow'),
+    (27.34, (-18.80, 174.00,  2.55), 'flow'),
+    # 5. L06a Smooth Right Sweep across North Portal & Towering Monoliths (soft -4.5 deg bank)
+    (27.68, ( -5.20, 181.00,  4.15), 'flow'),
+    (28.50, ( -0.40, 181.00,  4.05), 'flow'),
+    # 6. L06b Bay 1-2 pure Calendar Monoliths locked for Gentle Dolly-Zoom (26->38mm)!
+    (28.74, ( 10.20, 180.50,  2.75), 'flow'),
+    (29.04, ( 10.20, 180.50,  2.75), 'flow'),
+    # 7. L07a East Bay 3 BBRotEast RIGHT + L07a LEFT (safe "K" left margin!)
+    (29.34, ( 16.40, 181.20,  2.65), 'flow'),
+    (30.08, ( 16.80, 182.20,  2.68), 'flow'),
+    # 8. L07b Elevated Arch Float gazing gently -8 deg across glowing floor & Rotunda arches
+    (30.38, (  5.50, 185.00,  1.35), 'flow'),
+    (30.88, (  2.00, 187.50,  1.65), 'flow'),
+    (31.06, ( -2.60, 188.00,  2.50), 'flow'),
+    # 9. LOCKED 31.26..40.20s: Bay 14 BBRotNW LEFT + L08a RIGHT -> Portal Reveal (L08b) -> Kanji Cathedral -> Sanctuary -> Splash!
     (31.26, (-3.60, 188.20,  2.65), 'flow'),
     (31.92, (-3.20, 188.40,  2.65), 'silk'),
     (32.20, ( 0.00, 210.00,  2.65), 'flow'),
@@ -840,31 +852,31 @@ Z_ROT_LOOK = [
 ]
 
 Z_ROT_ROLL = [
-    (25.12,   0.0, 'flow'),
-    (27.34,   0.0, 'silk'),
-    (27.72, -10.5, 'flow'),  # -10.5 deg Canted Dutch Diagonal Track (strictly within [-12, +12] anti-dizzy limit!)
-    (28.52, -10.5, 'silk'),
-    (28.72,   0.0, 'flow'),  # Crisp 0.0 deg level for Hitchcock Vertigo Dolly-Zoom & onwards
-    (40.20,   0.0, 'flow'),
+    (25.12,  0.0, 'flow'),
+    (27.34,  0.0, 'silk'),
+    (27.68, -4.5, 'flow'),   # Gentle -4.5 deg directional banking (replaces dizzy -10.5 deg Dutch snap!)
+    (28.50, -4.5, 'silk'),
+    (28.74,  0.0, 'flow'),   # Crisp 0.0 deg level for Gentle Dolly-Zoom & locked 31.26..40.20s!
+    (40.20,  0.0, 'flow'),
 ]
 
 Z_ROT_LENS = [
-    (25.12, 23.0, 'flow'),
-    (26.46, 25.0, 'silk'),
-    (26.78, 27.5, 'flow'),   # Tight 27.5mm frames ONLY BBRotWest + L05b!
-    (27.34, 27.5, 'silk'),
-    (27.72, 24.5, 'flow'),
-    (28.52, 24.5, 'silk'),
-    # Hitchcock Vertigo Dolly-Zoom (24mm -> 42mm while pulling backward!)
-    (28.72, 24.0, 'flow'),
-    (29.04, 42.0, 'silk'),
-    # Reverse Dolly-Out Reveal (23mm wide)
-    (29.36, 23.0, 'flow'),
-    (30.10, 23.0, 'silk'),
-    # Bird's-Eye Overhead Drift (22mm wide)
-    (30.42, 22.0, 'flow'),
-    (30.86, 22.5, 'silk'),
-    # Jib Swoop + Portal Reveal
+    (25.12, 26.5, 'flow'),
+    (26.46, 28.0, 'flow'),
+    (26.74, 27.5, 'flow'),   # Clean 27.5mm framing BBRotWest LEFT + L05b RIGHT
+    (27.34, 27.5, 'flow'),
+    (27.68, 25.5, 'flow'),
+    (28.50, 25.5, 'silk'),
+    # Gentle Dolly-Zoom (26mm -> 38mm while pulling smoothly backward!)
+    (28.74, 26.0, 'flow'),
+    (29.04, 38.0, 'silk'),
+    # Smooth East Glide onto BBRotEast (25mm)
+    (29.34, 25.0, 'flow'),
+    (30.08, 25.0, 'silk'),
+    # Elevated Arch Float (23.5mm) -> LOCKED 31.26..40.20s!
+    (30.38, 23.5, 'flow'),
+    (30.88, 23.5, 'silk'),
+    # LOCKED Jib -> Portal Reveal -> Kanji Cathedral -> Sanctuary -> Splash
     (31.26, 23.5, 'flow'),
     (31.92, 23.5, 'silk'),
     (32.20, 26.0, 'flow'),
@@ -919,23 +931,23 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
 # Strict relay: t_max[N] <= t_min[N+1] (0.00s overlap across all 14 pairs!), Alpha=1.0 (0 Cycles dissolve grain!)
 # (phrase, t_hold, dist_m, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_dur, exit_dur, v16_cfg)
 ACT2_BEATS = [
-    (p_L04a, 22.84,  8.20,  0.00,  0.15,  -4.0, -2.0, 22.22, 23.36, 'horizon_rise',   0.24, 0.14,
+    (p_L04a, 22.84,  8.40,  0.10,  0.22,  -4.0, -2.0, 22.22, 23.36, 'horizon_rise',   0.24, 0.14,
      {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
     (p_L04b, 24.05,  7.60, -1.55,  0.08,   6.0, -2.0, 23.36, 24.68, 'beat_snap',      0.24, 0.18,
      {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L05a, 26.02,  6.80,  0.00,  0.05,   4.0, -2.0, 25.36, 26.58, 'mech_flip',      0.24, 0.14,
+    (p_L05a, 26.02,  7.45,  0.24,  0.46,   4.0, -2.0, 25.36, 26.58, 'mech_flip',      0.24, 0.14,
      {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L05b, 27.06,  8.10,  1.85,  0.12, -10.0, -2.0, 26.58, 27.46, 'corridor_push',  0.22, 0.14,
+    (p_L05b, 27.06,  8.10,  1.00,  0.12,  -8.0, -2.0, 26.58, 27.46, 'corridor_push',  0.22, 0.14,
      {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L06a, 28.18,  5.05,  0.00,  0.05,   4.0, -2.0, 27.46, 28.64, 'lateral_whip',   0.22, 0.14,
+    (p_L06a, 28.10,  5.85,  0.62,  0.18,   4.0, -2.0, 27.46, 28.64, 'lateral_whip',   0.22, 0.14,
      {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "drift_right",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L06b, 28.90,  9.20,  0.00,  0.10,  -3.0, -2.0, 28.64, 29.12, 'gravity_drop',   0.16, 0.11,
+    (p_L06b, 28.90,  9.00,  0.00,  0.10,  -3.0, -2.0, 28.64, 29.12, 'gravity_drop',   0.16, 0.11,
      {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "drop_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L07a, 29.96,  6.25, -1.24,  0.10,  10.0, -2.0, 29.12, 30.22, 'lateral_whip_r', 0.22, 0.14,
+    (p_L07a, 29.74,  6.55, -1.18,  0.10,   8.0, -2.0, 29.12, 30.22, 'lateral_whip_r', 0.22, 0.14,
      {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L07b, 30.64,  6.70,  0.00,  0.18,  -4.0, -2.0, 30.22, 30.98, 'arch_fan',       0.22, 0.14,
+    (p_L07b, 30.64,  5.55, -0.32,  0.16,  -4.0, -2.0, 30.22, 30.98, 'arch_fan',       0.22, 0.14,
      {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L08a, 31.78,  5.70,  0.75,  0.10, -10.0, -2.0, 30.98, 32.04, 'mech_track',     0.22, 0.14,
+    (p_L08a, 31.78,  5.50,  0.75,  0.10, -10.0, -2.0, 30.98, 32.04, 'mech_track',     0.22, 0.14,
      {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "track_breathe", "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
     (p_L08b, 32.66,  7.60,  0.00,  0.12,   0.0, -2.0, 32.04, 32.94, 'orbital_arc',    0.22, 0.14,
      {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "drift_right",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
@@ -1012,7 +1024,14 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False):
     scene.render.motion_blur_shutter = 0.14 if (in_active_lyric or t >= 39.00) else 0.22
 
     cam_data.dof.use_dof = True
-    cam_data.dof.aperture_fstop = 6.2 if (fr <= CUT_ROT_FR) else (5.6 if t < 35.0 else (4.2 if t >= 39.15 else 5.2))
+    if fr <= CUT_ROT_FR:
+        cam_data.dof.aperture_fstop = 6.2
+    elif t < 31.05:
+        cam_data.dof.aperture_fstop = 1.8  # Act II V5: shallow Rotunda bokeh separates lyrics from Calendar Monoliths!
+    elif t < 31.50:
+        cam_data.dof.aperture_fstop = lerp(1.8, 5.6, smootherstep((t - 31.05) / 0.45))
+    else:
+        cam_data.dof.aperture_fstop = 5.6 if t < 35.0 else (4.2 if t >= 39.15 else 5.2)
 
     # EXACT INTEGER FRAME-LOCKED Zone Visibility (ZERO Frame-176 Rooftop-in-Rotunda teleport at ANY FPS!)
     is_rooftop = (fr <= CUT_ROT_FR)
@@ -1077,12 +1096,12 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False):
         L_TYPO_RIM.data.color   = (1.0, 0.38, 0.64) if is_crim else (1.0, 0.34, 0.66)
         L_TYPO_WARM.data.energy = 0.0
 
-    # Camera Transition Veils (24.84..25.40s translucent eclipse plunge, 40.08..40.20s gentle nocturnal dissolve to Act III!)
-    if 24.84 <= t <= 25.40:
-        va = smootherstep((t - 24.84) / 0.26) * (1.0 - smootherstep((t - T_POST_ROT) / 0.28))
+    # Camera Transition Veils (24.76..25.40s eclipse horizon glide into Rotunda, 40.08..40.20s nocturnal dissolve to Act III!)
+    if 24.76 <= t <= 25.40:
+        va = smootherstep((t - 24.76) / 0.34) * (1.0 - smootherstep((t - T_POST_ROT) / 0.28))
         v_rad_on.outputs[0].default_value = 1.0
         v_em.inputs["Strength"].default_value = 1.25
-        v_al.outputs[0].default_value = va * 0.62
+        v_al.outputs[0].default_value = va * 0.78
         veil_quad.hide_render = (va < 0.005)
     elif t >= 40.08:
         va = smootherstep((t - 40.08) / 0.12) * 0.68
@@ -1161,7 +1180,7 @@ def _proj_bbox_2d(obj_root):
 
 if __name__ == "__main__":
     if MODE == "probe":
-        print(f"=== ACT II V4 STRICT PROBE (FPS={FPS}, CUT_ROT_FR={CUT_ROT_FR} @{T_CUT_ROT:.2f}s) ===", flush=True)
+        print(f"=== ACT II V5 STRICT PROBE (FPS={FPS}, CUT_ROT_FR={CUT_ROT_FR} @{T_CUT_ROT:.2f}s) ===", flush=True)
         all_ok = True
 
         # 1. SEAMS, CUT-FRAME LOCK, SPEED-RAMP & SPATIAL BOUNDS AUDIT
@@ -1171,22 +1190,63 @@ if __name__ == "__main__":
         max_roll = 0.0
         rot_r_max = 0.0
         vault_x_max = 0.0
+        seam_jolt_ang = 0.0; seam_jolt_t = ACT2_START
+        rot_peak_ang = 0.0; rot_peak_t = 25.12
+        rot_cum_yaw = 0.0
+        rot_min_pitch = 90.0
+        roof_dive_zmin = 99.0
+        roof_dive_deck_hit = False
+        roof_dive_hit_info = None
         prev_p = None
+        prev_fwd_v = None
+        prev_rot_yaw = None
         for fr_v in range(0, TOTAL_FRAMES + 1):
             t_v = ACT2_START + fr_v / float(FPS)
-            p_v, _, r_v, _ = eval_act2_camera(t_v, fr_int=fr_v)
+            p_v, l_v, r_v, _ = eval_act2_camera(t_v, fr_int=fr_v)
+            fwd_v = (l_v - p_v).normalized()
             if abs(r_v) > max_roll:
                 max_roll = abs(r_v)
             if prev_p is not None and fr_v != CUT_ROT_FR + 1:
                 spd = (p_v - prev_p).length * float(FPS)
                 if spd > max_spd:
                     max_spd = spd; max_spd_t = t_v
+                ang_v = math.degrees(prev_fwd_v.angle(fwd_v)) * float(FPS)
+                if t_v <= 22.40 + 1e-4 and ang_v > seam_jolt_ang:
+                    seam_jolt_ang = ang_v; seam_jolt_t = t_v
+                if fr_v > CUT_ROT_FR + 1 and t_v <= 31.50 + 1e-4 and ang_v > rot_peak_ang:
+                    rot_peak_ang = ang_v; rot_peak_t = t_v
             prev_p = p_v
+            prev_fwd_v = fwd_v
+            if fr_v <= CUT_ROT_FR and t_v >= 24.50 - 1e-4:
+                roof_dive_zmin = min(roof_dive_zmin, float(p_v.z))
             if fr_v > CUT_ROT_FR:
+                if t_v <= 31.50 + 1e-4:
+                    yaw_v = math.degrees(math.atan2(fwd_v.x, fwd_v.y))
+                    pitch_v = math.degrees(math.asin(max(-1.0, min(1.0, fwd_v.z))))
+                    rot_min_pitch = min(rot_min_pitch, pitch_v)
+                    if prev_rot_yaw is not None:
+                        dyaw = (yaw_v - prev_rot_yaw + 180.0) % 360.0 - 180.0
+                        rot_cum_yaw += abs(dyaw)
+                    prev_rot_yaw = yaw_v
                 if t_v < 32.10:
                     rot_r_max = max(rot_r_max, math.hypot(p_v.x, p_v.y - ROT_CY))
                 elif 32.85 <= t_v <= 35.10:
                     vault_x_max = max(vault_x_max, abs(p_v.x))
+
+        # Raycast audit on rooftop transition (24.50..25.10s) confirming camera never looks into DawnDeck/DawnParapet!
+        _f_d0 = max(0, int(round((24.50 - ACT2_START) * FPS)))
+        eval_dynamic_props(_f_d0, skip_tex=True, skip_fluid=True)
+        bpy.context.view_layer.update()
+        _dg_dive = bpy.context.evaluated_depsgraph_get()
+        for fr_d in range(_f_d0, CUT_ROT_FR + 1):
+            t_d = ACT2_START + fr_d / float(FPS)
+            cp_d, cl_d, _, _ = eval_act2_camera(t_d, fr_int=fr_d)
+            fwd_d = (cl_d - cp_d).normalized()
+            hit_ok, _, _, _, hit_obj, _ = scene.ray_cast(_dg_dive, cp_d, fwd_d, distance=20.0)
+            if hit_ok and hit_obj and any(k in hit_obj.name for k in ("DawnDeck", "DawnParapet")):
+                roof_dive_deck_hit = True
+                roof_dive_hit_info = f"{hit_obj.name}@{t_d:.2f}s"
+                break
 
         # Check F-Curve CONSTANT lock on CUT_ROT_FR and exact post-cut zone handoff
         cut_const_ok = True
@@ -1216,7 +1276,19 @@ if __name__ == "__main__":
             f"| rotR={rot_r_max:.2f}m(<21) vaultX={vault_x_max:.2f}m(<12) | Act3_veil={act3_veil_a:.3f} -> {'PASS' if ok_motion else 'FAIL'}",
             flush=True,
         )
-        if not ok_motion:
+        ok_v5_gates = (
+            seam_jolt_ang <= 40.0
+            and (not roof_dive_deck_hit) and roof_dive_zmin >= 1.75
+            and rot_peak_ang <= 125.0 and rot_cum_yaw <= 210.0 and rot_min_pitch >= -15.0
+        )
+        print(
+            f"[AUDIT_V5_GATES] seam_jolt={seam_jolt_ang:.1f}d/s(@{seam_jolt_t:.2f}s, <=40) "
+            f"| dive_zmin={roof_dive_zmin:.2f}m(>=1.75) deck_hit={roof_dive_deck_hit}({roof_dive_hit_info}) "
+            f"| rot_peak={rot_peak_ang:.1f}d/s(@{rot_peak_t:.2f}s, <=125) rot_yaw={rot_cum_yaw:.1f}d(<=210) "
+            f"rot_min_pitch={rot_min_pitch:+.1f}d(>=-15) -> {'PASS' if ok_v5_gates else 'FAIL'}",
+            flush=True,
+        )
+        if not (ok_motion and ok_v5_gates):
             all_ok = False
 
         # 2. FULL READ-WINDOW PER-FRAME LYRIC AUDIT (u, v, smear<=6px, ang<=55d/s, bb_ov=0%, min_word_hold>=0.20s!)
@@ -1253,11 +1325,12 @@ if __name__ == "__main__":
                 min_word_hold=v16_b.get("min_word_hold", 0.25),
                 word_lead=v16_b.get("word_lead", 0.10),
             )
+            t_w1_set = min(w[2] for w in wins_b) if wins_b else (t_min_b + ed_b)
             t_all_set = max(w[2] for w in wins_b) if wins_b else (t_min_b + ed_b)
             min_w_hold = min(w[3] for w in wins_b) if wins_b else ((t_max_b - xd_b) - (t_min_b + ed_b))
             v_start0 = p_ent["words_meta"][0][1] if p_ent.get("words_meta") else t_min_b
             d80_ms = int(round(((t_min_b + ed_b * 0.279) - v_start0) * 1000.0))
-            f_r0 = max(0, int(round((t_all_set - ACT2_START) * FPS)))
+            f_r0 = max(0, int(round((t_w1_set - ACT2_START) * FPS)))
             f_r1 = min(TOTAL_FRAMES, int(round((t_max_b - xd_b - ACT2_START) * FPS)))
             u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
             sub_v_lo, sub_v_hi = 9.0, -9.0
@@ -1267,6 +1340,7 @@ if __name__ == "__main__":
             bb_ov_max = {}
             bb_far_note = {}
             prev_ctr = None
+            prev_settled_n = 0
             prev_fwd = None
             for fr_r in range(f_r0, max(f_r0, f_r1) + 1):
                 t_r = ACT2_START + fr_r / float(FPS)
@@ -1280,9 +1354,14 @@ if __name__ == "__main__":
                 prev_fwd = fwd_r
 
                 rom_pts = []
+                settled_n = 0
                 for ce in p_ent["chars"]:
-                    rom_pts.extend(_world_verts(ce["obj"]))
-                sub_pts = _world_verts(p_ent["id_obj"]) if p_ent.get("id_obj") else []
+                    _wi = ce.get("word_idx", 0)
+                    _tws = wins_b[_wi][2] if _wi < len(wins_b) else (t_min_b + ed_b)
+                    if t_r >= _tws - 1e-4 and (not ce["obj"].hide_render) and ce["obj"].scale.x > 0.01:
+                        rom_pts.extend(_world_verts(ce["obj"]))
+                        settled_n += 1
+                sub_pts = _world_verts(p_ent["id_obj"]) if (p_ent.get("id_obj") and (not p_ent["id_obj"].hide_render)) else []
                 rb = _bb2(_proj_uvz(rom_pts))
                 sb = _bb2(_proj_uvz(sub_pts))
                 if not rb:
@@ -1291,14 +1370,15 @@ if __name__ == "__main__":
                 v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
                 if sb:
                     sub_v_lo = min(sub_v_lo, sb[2]); sub_v_hi = max(sub_v_hi, sb[3])
-                if abs(t_r - t_hold) <= (0.6 / float(FPS)) or h_hold == 0.0:
+                if abs(t_r - t_hold) <= (0.75 / float(FPS)) or h_hold == 0.0:
                     h_hold = max(h_hold, rb[3] - rb[2])
                 ctr = ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
                 sh_r = scene.render.motion_blur_shutter if scene.render.use_motion_blur else 0.0
-                if prev_ctr is not None:
+                if prev_ctr is not None and settled_n == prev_settled_n:
                     sm_r = math.hypot((ctr[0] - prev_ctr[0]) * 1920.0, (ctr[1] - prev_ctr[1]) * 1080.0) * sh_r
                     if sm_r > max_smear: max_smear = sm_r
                 prev_ctr = ctr
+                prev_settled_n = settled_n
 
                 r_area = max(1e-6, (rb[1] - rb[0]) * (rb[3] - rb[2]))
                 for bnm, bobj in _bb_screens.items():
@@ -1329,7 +1409,7 @@ if __name__ == "__main__":
             ws_tag = "WS" if v16_b.get("word_sync") else "--"
             v_mid_b = 0.5 * (v_lo + v_hi)
             msg = (
-                f"[{lbl:5s} {ws_tag} d80={d80_ms:+4d}ms read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
+                f"[{lbl:5s} {ws_tag} d80={d80_ms:+4d}ms read={t_w1_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
                 f"{sty_b:14s}->{ex_lbl:14s}] "
                 f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
                 f"H={h_hold*100:.1f}% sm={max_smear:4.1f}px ang={max_ang:4.1f}d/s"
@@ -1579,7 +1659,7 @@ if __name__ == "__main__":
         if not ok_ar:
             all_ok = False
 
-        print(f"=== ACT II V4 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
+        print(f"=== ACT II V5 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
     elif MODE in ("stills", "hero"):
         if ONLY_SET is None and not SKIP_EXISTING:
