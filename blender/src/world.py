@@ -115,6 +115,16 @@ def cam_arrive(x):
     x = clamp01(x)
     return 0.22 * x + 0.78 * cubic_bezier_ease(0.28, 0.62, 0.42, 1.0, x)
 
+def am_cam_glide(x):
+    """Alight Motion buttery asymmetric glide: C1 flow floor 0.70, gentle ~1.25x swell, long Out-Quint settle (ZERO spikes, ZERO JJ!)."""
+    x = clamp01(x)
+    return 0.70 * x + 0.30 * cubic_bezier_ease(0.38, 0.00, 0.22, 1.00, x)
+
+def am_cam_settle(x):
+    """C1 continuous residual drift for lyric reading windows: silky 1.09x -> 0.82x floating settle (never dead-stops!)."""
+    x = clamp01(x)
+    return 0.82 * x + 0.18 * cubic_bezier_ease(0.28, 0.42, 0.38, 1.00, x)
+
 def catmull_rom(p0, p1, p2, p3, u):
     u2 = u * u
     u3 = u2 * u
@@ -125,7 +135,25 @@ def catmull_rom(p0, p1, p2, p3, u):
         + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3
     )
 
-def eval_keyed_spline(keys, t, vec=True):
+def centripetal_catmull_rom(p0, p1, p2, p3, u, alpha=0.5):
+    """Barry-Goldman centripetal Catmull-Rom (alpha=0.5): mathematically guaranteed 0 cusps, 0 loops, 0 overshoot!"""
+    u = clamp01(u)
+    def _knot(ti, pa, pb):
+        d = (pb - pa).length
+        return ti + max(1e-4, d) ** alpha
+    t0 = 0.0
+    t1 = _knot(t0, p0, p1)
+    t2 = _knot(t1, p1, p2)
+    t3 = _knot(t2, p2, p3)
+    t = t1 + (t2 - t1) * u
+    A1 = p0 * ((t1 - t) / max(1e-6, t1 - t0)) + p1 * ((t - t0) / max(1e-6, t1 - t0))
+    A2 = p1 * ((t2 - t) / max(1e-6, t2 - t1)) + p2 * ((t - t1) / max(1e-6, t2 - t1))
+    A3 = p2 * ((t3 - t) / max(1e-6, t3 - t2)) + p3 * ((t - t2) / max(1e-6, t3 - t2))
+    B1 = A1 * ((t2 - t) / max(1e-6, t2 - t0)) + A2 * ((t - t0) / max(1e-6, t2 - t0))
+    B2 = A2 * ((t3 - t) / max(1e-6, t3 - t1)) + A3 * ((t - t1) / max(1e-6, t3 - t1))
+    return B1 * ((t2 - t) / max(1e-6, t2 - t1)) + B2 * ((t - t1) / max(1e-6, t2 - t1))
+
+def eval_keyed_spline(keys, t, vec=True, centripetal=False):
     if t <= keys[0][0]:
         return Vector(keys[0][1]) if vec else keys[0][1]
     if t >= keys[-1][0]:
@@ -137,6 +165,10 @@ def eval_keyed_spline(keys, t, vec=True):
             raw_u = clamp01((t - t0) / max(1e-5, t1 - t0))
             if mode == 'cut':
                 return Vector(v0) if vec else v0
+            elif mode == 'am_glide':
+                u = am_cam_glide(raw_u)
+            elif mode == 'am_settle':
+                u = am_cam_settle(raw_u)
             elif mode == 'whip_in':
                 u = cam_whip_in(raw_u)
             elif mode == 'whip_out':
@@ -168,8 +200,15 @@ def eval_keyed_spline(keys, t, vec=True):
             next_m = keys[i + 1][2] if (i + 1 < len(keys) - 1) else 'smooth'
             if mode in ('whip', 'quint') or prev_m in ('whip', 'cut') or next_m in ('cut',):
                 return vlerp(p1, p2, u)
+            if centripetal:
+                # Mirror phantom endpoints cleanly at start/end of spline so tangents never collapse
+                if i == 0:
+                    p0 = p1 - (p2 - p1)
+                if i + 2 >= len(keys):
+                    p3 = p2 + (p2 - p1)
+                return centripetal_catmull_rom(p0, p1, p2, p3, u, alpha=0.5)
             # Clamp neighbor control points cleanly (allows silky continuous C1 arcs without recoil!)
-            clamp_fac = 1.45 if mode in ('flow', 'silk', 'whip_in', 'whip_out', 'arrive') else 1.2
+            clamp_fac = 1.45 if mode in ('flow', 'silk', 'whip_in', 'whip_out', 'arrive', 'am_glide', 'am_settle') else 1.2
             d_prev = (p1 - p0).length
             d_next = (p3 - p2).length
             if d_prev > seg_len * clamp_fac:
@@ -178,6 +217,103 @@ def eval_keyed_spline(keys, t, vec=True):
                 p3 = p2 + (p3 - p2).normalized() * (seg_len * clamp_fac)
             return catmull_rom(p0, p1, p2, p3, u)
     return Vector(keys[-1][1]) if vec else keys[-1][1]
+
+def build_am_buttery_track(pos_keys, look_keys, roll_keys, lens_eval_fn, t_start, t_end,
+                           tau_fn=None, breath_fn=None, banking_fn=None, sim_hz=240):
+    """
+    Opt-in Alight Motion 'Buttery Silk' Camera Track Builder (0% diff to Act III-IV):
+    1. Evaluates centripetal Catmull-Rom (alpha=0.5) + asymmetric AM speed graphs (am_glide / am_settle).
+    2. Runs a deterministic 240Hz critically-damped 2nd-order look-at follow-through spring (FPS-invariant!).
+       When tau_fn(t) -> 0 (e.g. MacBook click or 22.20s Act seam), output blends to exact target (0.0000m error!).
+    3. Adds whisper-soft multi-harmonic Steadicam breathing & subtle velocity-coupled micro-banking.
+    """
+    dt = 1.0 / float(sim_hz)
+    t0_sim = min(float(t_start), float(pos_keys[0][0]))
+    t1_sim = max(float(t_end), float(pos_keys[-1][0])) + 0.10
+    n_steps = int(math.ceil((t1_sim - t0_sim) * sim_hz)) + 2
+
+    raw_pos  = [eval_keyed_spline(pos_keys,  t0_sim + k * dt, vec=True,  centripetal=True) for k in range(n_steps)]
+    raw_look = [eval_keyed_spline(look_keys, t0_sim + k * dt, vec=True,  centripetal=True) for k in range(n_steps)]
+    raw_roll = [eval_keyed_spline(roll_keys, t0_sim + k * dt, vec=False, centripetal=False) for k in range(n_steps)]
+    raw_lens = [float(lens_eval_fn(t0_sim + k * dt)) for k in range(n_steps)]
+
+    out_pos  = []
+    out_look = []
+    out_roll = []
+    out_lens = raw_lens
+
+    l_pos = raw_look[0].copy()
+    l_vel = (raw_look[min(1, n_steps - 1)] - raw_look[0]) / dt
+    bank_cur = 0.0
+
+    for k in range(n_steps):
+        t = t0_sim + k * dt
+        p = raw_pos[k]
+        tgt = raw_look[k]
+        tgt_vel = (raw_look[min(n_steps - 1, k + 1)] - raw_look[max(0, k - 1)]) / (dt * (2.0 if 0 < k < n_steps - 1 else 1.0))
+
+        tau = float(tau_fn(t)) if tau_fn is not None else 0.065
+        if tau <= 1e-4:
+            l_pos = tgt.copy()
+            l_vel = tgt_vel.copy()
+            l_out = tgt.copy()
+        else:
+            omega = 2.0 / max(0.012, tau)
+            # Critically-damped 2nd-order spring tracking moving target (zero steady-state lag, silky corner follow-through!)
+            acc = (tgt - l_pos) * (omega * omega) + (tgt_vel - l_vel) * (2.0 * omega)
+            l_vel = l_vel + acc * dt
+            l_pos = l_pos + l_vel * dt
+            tau_blend = clamp01(tau / 0.020)
+            l_out = vlerp(tgt, l_pos, tau_blend)
+
+        fwd = (l_out - p)
+        fwd = fwd.normalized() if fwd.length > 1e-5 else Vector((0.0, 1.0, 0.0))
+        cam_rot = fwd.to_track_quat('-Z', 'Y').to_matrix().to_4x4()
+        cam_right = (cam_rot @ Vector((1.0, 0.0, 0.0))).normalized()
+        cam_up    = (cam_rot @ Vector((0.0, 1.0, 0.0))).normalized()
+
+        # Subtle velocity-coupled lateral banking (clamped <= 2.6 deg, smoothly filtered, 0 during lyric holds & seams!)
+        b_bank_w = float(banking_fn(t)) if banking_fn is not None else 0.0
+        if 0 < k < n_steps - 1 and b_bank_w > 1e-4:
+            p_acc = (raw_pos[k + 1] - 2.0 * raw_pos[k] + raw_pos[k - 1]) / (dt * dt)
+            lat_a = p_acc.dot(cam_right)
+            bank_tgt = max(-2.6, min(2.6, -lat_a * 0.055)) * b_bank_w
+        else:
+            bank_tgt = 0.0
+        bank_cur += (bank_tgt - bank_cur) * clamp01(dt / 0.14)
+
+        # Whisper-soft multi-harmonic Steadicam micro-breathing (<= 1.6cm pos, <= 0.14 deg roll -> <0.12px smear!)
+        bw = float(breath_fn(t)) if breath_fn is not None else 0.0
+        if bw > 1e-4:
+            px_b = (0.012 * math.sin(t * 1.72 + 0.40) + 0.005 * math.sin(t * 2.81 + 1.30)) * bw
+            pz_b = (0.011 * math.sin(t * 1.38 + 1.90) + 0.004 * math.sin(t * 2.37 + 0.50)) * bw
+            p_out = p + cam_right * px_b + cam_up * pz_b
+            r_b = 0.14 * math.sin(t * 1.55 + 0.80) * bw
+        else:
+            p_out = p.copy()
+            r_b = 0.0
+
+        r_out = max(-4.8, min(4.8, raw_roll[k] + bank_cur + r_b))
+        out_pos.append(p_out)
+        out_look.append(l_out)
+        out_roll.append(r_out)
+
+    def _eval(t_sec):
+        f_idx = (float(t_sec) - t0_sim) * sim_hz
+        if f_idx <= 0.0:
+            return out_pos[0].copy(), out_look[0].copy(), out_roll[0], out_lens[0]
+        if f_idx >= n_steps - 1:
+            return out_pos[-1].copy(), out_look[-1].copy(), out_roll[-1], out_lens[-1]
+        i0 = int(f_idx)
+        frac = f_idx - i0
+        return (
+            vlerp(out_pos[i0], out_pos[i0 + 1], frac),
+            vlerp(out_look[i0], out_look[i0 + 1], frac),
+            lerp(out_roll[i0], out_roll[i0 + 1], frac),
+            lerp(out_lens[i0], out_lens[i0 + 1], frac),
+        )
+
+    return _eval
 
 def resolve_multicut_shots(shots_spec, fps, t_start=0.0, total_frames=None):
     """
@@ -1339,15 +1475,18 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     art_y   = wall_y - 0.44 if portal_mode else 4.28
     portal_open_val = None
     portal_shutter = None
+    portal_rear_wall_objs = []
 
     if portal_mode:
         # Real rectangular portal aperture strictly behind MacBook lid (|X|<2.58, Z[-1.58,+1.64]) -> 0% visible at 0..2.9s,
         # opens straight into 3D Japanese 1K Apartment behind the screen as camera flies THROUGH the display!
         ap_hx, ap_z0, ap_z1 = 2.58, -1.58, 1.64
-        sbox("YTBackWallL", (-(14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall)
-        sbox("YTBackWallR", ( (14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall)
-        sbox("YTBackWallT", (0.0, wall_y, (8.2 + ap_z1) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, 8.2 - ap_z1), mat_bgwall)
-        sbox("YTBackWallB", (0.0, wall_y, (-5.8 + ap_z0) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, ap_z0 - (-5.8)), mat_bgwall)
+        portal_rear_wall_objs.extend([
+            sbox("YTBackWallL", (-(14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall),
+            sbox("YTBackWallR", ( (14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall),
+            sbox("YTBackWallT", (0.0, wall_y, (8.2 + ap_z1) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, 8.2 - ap_z1), mat_bgwall),
+            sbox("YTBackWallB", (0.0, wall_y, (-5.8 + ap_z0) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, ap_z0 - (-5.8)), mat_bgwall),
+        ])
     else:
         sbox("YTBackWall", (0.0, wall_y, 1.2), (28.0, 0.3, 14.0), mat_bgwall)
     mat_slat = make_cc0_pbr_mat(
@@ -1358,19 +1497,23 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     for sx_i in range(-12, 13):
         sx_pos = sx_i * 0.56
         if portal_mode and abs(sx_pos) < 2.66:
-            sbox(f"YTSlatT_{sx_i}", (sx_pos, slat_y, (6.95 + 1.68) * 0.5), (0.20, 0.09, 6.95 - 1.68), mat_slat, bev=0.010)
-            sbox(f"YTSlatB_{sx_i}", (sx_pos, slat_y, (-4.55 + (-1.62)) * 0.5), (0.20, 0.09, (-1.62) - (-4.55)), mat_slat, bev=0.010)
+            portal_rear_wall_objs.append(sbox(f"YTSlatT_{sx_i}", (sx_pos, slat_y, (6.95 + 1.68) * 0.5), (0.20, 0.09, 6.95 - 1.68), mat_slat, bev=0.010))
+            portal_rear_wall_objs.append(sbox(f"YTSlatB_{sx_i}", (sx_pos, slat_y, (-4.55 + (-1.62)) * 0.5), (0.20, 0.09, (-1.62) - (-4.55)), mat_slat, bev=0.010))
         else:
-            sbox(f"YTSlat_{sx_i}", (sx_pos, slat_y, 1.2), (0.20, 0.09, 11.5), mat_slat, bev=0.010)
+            _o_sl = sbox(f"YTSlat_{sx_i}", (sx_pos, slat_y, 1.2), (0.20, 0.09, 11.5), mat_slat, bev=0.010)
+            if portal_mode:
+                portal_rear_wall_objs.append(_o_sl)
     # Floating dark-walnut desk wall shelf + curated Japanese books & framed Official MV art (natural depth, ZERO floating bokeh dots!)
-    sbox("YTWallShelf", (0.0, shelf_y, 2.35), (13.6, 0.95, 0.14), mat_slat, bev=0.014)
+    _o_shf = sbox("YTWallShelf", (0.0, shelf_y, 2.35), (13.6, 0.95, 0.14), mat_slat, bev=0.014)
     mat_shelf_led = make_pbr_mat("YTShelfBiasLED", (1.0, 0.78, 0.64, 1.0), 0.0, 0.2, 0.0,
                                  emission=(1.0, 0.76, 0.58, 1.0), emission_str=3.4)
-    sbox("YTShelfLEDStrip", (0.0, led_y, 2.26), (12.8, 0.04, 0.03), mat_shelf_led)
-    import_cc0_model("YTShelfBooksL", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=parent,
+    _o_led = sbox("YTShelfLEDStrip", (0.0, led_y, 2.26), (12.8, 0.04, 0.03), mat_shelf_led)
+    _o_bks = import_cc0_model("YTShelfBooksL", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=parent,
                      location=(-4.65, shelf_y - 0.05, 2.42), rotation=(0.0, 0.0, math.radians(8.0)), scale=3.85)
-    import_cc0_model("YTShelfVaseR", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=parent,
+    _o_vas = import_cc0_model("YTShelfVaseR", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=parent,
                      location=( 4.55, shelf_y - 0.07, 2.42), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.10)
+    if portal_mode:
+        portal_rear_wall_objs.extend([o for o in (_o_shf, _o_led, _o_bks, _o_vas) if o is not None])
     if tex_assets_dir:
         fp_yt_art = os.path.join(tex_assets_dir, "mv_clips", "poster_0_title.jpg")
         if os.path.exists(fp_yt_art):
@@ -1382,6 +1525,8 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
             sh_art["root"].location = (3.45, art_y, 3.18)
             sh_art["root"].rotation_euler = (math.radians(-6.0), 0.0, math.radians(-8.0))
             sh_art["root"].parent = parent
+            if portal_mode:
+                portal_rear_wall_objs.append(sh_art["root"])
 
     # 3. IMPORT REAL 92K-VERTEX MACBOOK PRO 3D MODEL (ALIGNED WITH SCREEN CENTER AT ORIGIN!)
     laptop_root = bpy.data.objects.new("YTLaptop_Root", None)
@@ -1567,8 +1712,8 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
 
         bpy.context.view_layer.update()
         inv_scr = screen_anchor.matrix_world.inverted()
-        hx_ap = yt_w * 0.478
-        hz_ap = scr_h_real * 0.468
+        hx_ap = yt_w * 0.486
+        hz_ap = scr_h_real * 0.478
         n_ap_polys = 0
         for o in new_mbp_objs:
             if o.type != 'MESH' or not o.data or len(o.data.polygons) == 0:
@@ -1577,7 +1722,8 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
             hit_idxs = []
             for poly in o.data.polygons:
                 c_s = mw_to_scr @ poly.center
-                if abs(c_s.x) < hx_ap and abs(c_s.z) < hz_ap and -0.18 < c_s.y < 0.36:
+                # Widen Y capture (-0.25..+0.75) so rear aluminum lid & inset Apple logo are 100% captured (ZERO black Apple ghost!)
+                if abs(c_s.x) < hx_ap and abs(c_s.z) < hz_ap and -0.25 < c_s.y < 0.75:
                     hit_idxs.append(poly.index)
             if hit_idxs:
                 slot_p = len(o.data.materials)
@@ -1586,7 +1732,7 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
                     o.data.polygons[pidx].material_index = slot_p
                 o.data.update()
                 n_ap_polys += len(hit_idxs)
-        print(f"[MBP_PORTAL] Converted {n_ap_polys} interior screen/lid-back polygons into transparent portal aperture (bezel stays 100% solid!)", flush=True)
+        print(f"[MBP_PORTAL] Converted {n_ap_polys} interior screen/lid-back/Apple-logo polygons into transparent portal aperture (bezel stays 100% solid!)", flush=True)
 
         # Light-tight back shutter behind aperture while portal_open_val == 0
         bm_sh = bmesh.new(); bmesh.ops.create_grid(bm_sh, x_segments=1, y_segments=1, size=0.5)
@@ -1748,6 +1894,7 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
         "screen_h": scr_h_real - 0.02,
         "portal_open_val": portal_open_val,
         "portal_shutter": portal_shutter,
+        "portal_rear_wall_objs": portal_rear_wall_objs,
     }
 
 # ---------------------------------------------------------------------------
@@ -2642,44 +2789,57 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         link_obj(oh, col); oh.parent = root
 
     if roof_clearance_z is not None:
-        # 2 horizontal atmospheric dawn cloud layers at Z=18m & Z=24.5m for physical vertical climb into Rooftop (non-DITHERED!)
+        # 2 luminous soft-feathered pastel dawn cloud wisps (radial UV falloff -> ZERO hard edges, ZERO muddy brown under AgX!)
         mat_sc = bpy.data.materials.new("TkySkyCloudLayerMat")
         mat_sc.use_nodes = True
         sc_nt = mat_sc.node_tree; sc_nt.nodes.clear()
         sc_out = sc_nt.nodes.new("ShaderNodeOutputMaterial")
         sc_tr  = sc_nt.nodes.new("ShaderNodeBsdfTransparent")
         sc_em  = sc_nt.nodes.new("ShaderNodeEmission")
-        sc_em.inputs["Strength"].default_value = 1.15
+        sc_em.inputs["Strength"].default_value = 1.65
         sc_tint = sc_nt.nodes.new("ShaderNodeRGB"); sc_tint.name = "CloudTint"
-        sc_tint.outputs[0].default_value = (1.00, 0.68, 0.76, 1.0)
+        sc_tint.outputs[0].default_value = (1.00, 0.78, 0.86, 1.0)
         sc_nt.links.new(sc_tint.outputs[0], sc_em.inputs["Color"])
         sc_tc = sc_nt.nodes.new("ShaderNodeTexCoord")
         sc_ns = sc_nt.nodes.new("ShaderNodeTexNoise")
-        sc_ns.inputs["Scale"].default_value = 4.2; sc_ns.inputs["Detail"].default_value = 5.0; sc_ns.inputs["Roughness"].default_value = 0.65
+        sc_ns.inputs["Scale"].default_value = 3.2; sc_ns.inputs["Detail"].default_value = 5.0; sc_ns.inputs["Roughness"].default_value = 0.58
         sc_nt.links.new(sc_tc.outputs["UV"], sc_ns.inputs["Vector"])
         sc_rmp = sc_nt.nodes.new("ShaderNodeValToRGB")
-        sc_rmp.color_ramp.elements[0].position = 0.42; sc_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        sc_rmp.color_ramp.elements[1].position = 0.78; sc_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+        sc_rmp.color_ramp.elements[0].position = 0.48; sc_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        sc_rmp.color_ramp.elements[1].position = 0.80; sc_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         sc_nt.links.new(sc_ns.outputs["Fac"], sc_rmp.inputs["Fac"])
+        # Smooth radial edge vignette so cloud quads melt organically into sky
+        sc_sub = sc_nt.nodes.new("ShaderNodeVectorMath"); sc_sub.operation = 'SUBTRACT'; sc_sub.inputs[1].default_value = (0.5, 0.5, 0.0)
+        sc_len = sc_nt.nodes.new("ShaderNodeVectorMath"); sc_len.operation = 'LENGTH'
+        sc_vrmp = sc_nt.nodes.new("ShaderNodeValToRGB")
+        sc_vrmp.color_ramp.interpolation = 'EASE'
+        sc_vrmp.color_ramp.elements[0].position = 0.12; sc_vrmp.color_ramp.elements[0].color = (1.0, 1.0, 1.0, 1.0)
+        sc_vrmp.color_ramp.elements[1].position = 0.48; sc_vrmp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
+        sc_nt.links.new(sc_tc.outputs["UV"], sc_sub.inputs[0])
+        sc_nt.links.new(sc_sub.outputs["Vector"], sc_len.inputs[0])
+        sc_nt.links.new(sc_len.outputs["Value"], sc_vrmp.inputs["Fac"])
+        sc_m1 = sc_nt.nodes.new("ShaderNodeMath"); sc_m1.operation = 'MULTIPLY'
+        sc_nt.links.new(sc_rmp.outputs["Color"], sc_m1.inputs[0])
+        sc_nt.links.new(sc_vrmp.outputs["Color"], sc_m1.inputs[1])
         sc_alpha = sc_nt.nodes.new("ShaderNodeValue"); sc_alpha.name = "CloudAlpha"; sc_alpha.outputs[0].default_value = 0.0
         sc_mul = sc_nt.nodes.new("ShaderNodeMath"); sc_mul.operation = 'MULTIPLY'
-        sc_nt.links.new(sc_rmp.outputs["Color"], sc_mul.inputs[0])
+        sc_nt.links.new(sc_m1.outputs["Value"], sc_mul.inputs[0])
         sc_nt.links.new(sc_alpha.outputs[0], sc_mul.inputs[1])
         sc_mx = sc_nt.nodes.new("ShaderNodeMixShader")
         sc_nt.links.new(sc_mul.outputs["Value"], sc_mx.inputs["Fac"])
         sc_nt.links.new(sc_tr.outputs["BSDF"], sc_mx.inputs[1])
         sc_nt.links.new(sc_em.outputs["Emission"], sc_mx.inputs[2])
         sc_nt.links.new(sc_mx.outputs["Shader"], sc_out.inputs["Surface"])
-        for ci_c, (cy_c, cz_c) in enumerate(((78.0, 15.5), (84.0, 21.5))):
+        for ci_c, (cy_c, cz_c) in enumerate(((78.0, 17.5), (84.0, 23.5))):
             bm_c = bmesh.new(); bmesh.ops.create_grid(bm_c, x_segments=1, y_segments=1, size=1.0)
             uv_c = bm_c.loops.layers.uv.new("UVMap")
             for f_c in bm_c.faces:
                 for lp_c in f_c.loops:
-                    lp_c[uv_c].uv = ((lp_c.vert.co.x + 0.5), (lp_c.vert.co.y + 0.5))
+                    lp_c[uv_c].uv = ((lp_c.vert.co.x + 1.0) * 0.5, (lp_c.vert.co.y + 1.0) * 0.5)
             mc = bpy.data.meshes.new(f"TkySkyCloudM_{ci_c}"); bm_c.to_mesh(mc); bm_c.free()
             oc = bpy.data.objects.new(f"TkySkyCloud_{ci_c}", mc)
             oc.location = (0.0, cy_c, cz_c)
-            oc.scale = (46.0, 34.0, 1.0)
+            oc.scale = (34.0, 24.0, 1.0)
             oc.data.materials.append(mat_sc)
             oc.visible_shadow = False; oc.visible_diffuse = False; oc.visible_glossy = False
             link_obj(oc, col); oc.parent = root
@@ -2762,33 +2922,34 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         return False
 
     # Pole Y positions strictly outside all 5 hero billboard/banner Y spans (>= 1.47m..2.82m Y-clearance!)
+    # Realistic Tokyo street utility pole height (10.6m above asphalt Z=-11.5m -> top Z=-0.90m, wires Z=-2.40..-1.40m -> 100% BELOW lyrics/subtitles/billboards!)
     pole_ys = [34.0, 43.2, 53.2, 64.05, 72.5, 86.0]
     for py in pole_ys:
         for side in (-1.0, 1.0):
             px = side * 7.65
-            add_seg(bm_pole, (px, py, -11.5), (px, py, 5.55), 0.12, segs=10)
-            # Lower twin steel crossarms (Z=3.38, 2.98 -> longitudinal wires cleanly BELOW all 5 billboards Z>=3.63!)
-            for cz in (3.38, 2.98):
+            add_seg(bm_pole, (px, py, -11.5), (px, py, -0.90), 0.12, segs=10)
+            # Lower twin steel crossarms (Z=-1.75, -2.15 -> realistic 9.4-9.8m above asphalt!)
+            for cz in (-1.75, -2.15):
                 add_seg(bm_pole, (px - side * 0.95, py, cz), (px + side * 0.45, py, cz), 0.042, segs=6)
                 for ox in (-0.82, -0.36, 0.28):
                     add_box(bm_ins, px + side * ox, py, cz + 0.08, 0.08, 0.08, 0.12)
-            # Upper crossarm (Z=5.15) exclusively for high overhead cross-canyon diagonals at clean pole bays
+            # Upper crossarm (Z=-1.40) for authentic Tokyo cross-street diagonal wires strictly below lyric sightlines!
             if py >= 53.0:
-                add_seg(bm_pole, (px - side * 0.95, py, 5.15), (px + side * 0.45, py, 5.15), 0.042, segs=6)
+                add_seg(bm_pole, (px - side * 0.95, py, -1.40), (px + side * 0.45, py, -1.40), 0.042, segs=6)
                 for ox in (-0.82, -0.36):
-                    add_box(bm_ins, px + side * ox, py, 5.23, 0.08, 0.08, 0.12)
-        # Iconic diagonal overhead Japanese powerlines routed strictly across clear canyon bays (0 billboard/sign hits!)
+                    add_box(bm_ins, px + side * ox, py, -1.32, 0.08, 0.08, 0.12)
+        # Authentic diagonal Tokyo powerlines strictly inside Z = -2.40m..-1.40m (9.1-10.1m above asphalt, 0% lyric intersection!)
         if py >= 53.0:
             dy_r = 1.2 if abs(py - 53.2) < 0.2 else (0.40 if abs(py - 64.05) < 0.2 else 2.2)
             dy_l = 2.2 if abs(py - 53.2) < 0.2 else (1.75 if abs(py - 64.05) < 0.2 else 2.5)
-            add_catenary(bm_wcat, (-6.85, py, 5.22), ( 6.85, py + dy_r, 4.78), sag=0.62, rad=0.020)
-            add_catenary(bm_wcat, ( 6.85, py, 5.22), (-6.85, py + dy_l, 4.78), sag=0.68, rad=0.018)
-    # Longitudinal powerlines running cleanly along both canyon sidewalks strictly BELOW billboards (Z=2.78..3.46)
+            add_catenary(bm_wcat, (-6.85, py, -1.40), ( 6.85, py + dy_r, -1.62), sag=0.52, rad=0.020)
+            add_catenary(bm_wcat, ( 6.85, py, -1.40), (-6.85, py + dy_l, -1.65), sag=0.58, rad=0.018)
+    # Longitudinal powerlines running cleanly along both canyon sidewalks at realistic street pole height (Z=-2.35..-1.68)
     for idx_p in range(len(pole_ys) - 1):
         y0, y1 = pole_ys[idx_p], pole_ys[idx_p + 1]
         for side in (-1.0, 1.0):
-            for cz, ox in ((3.44, -0.82), (3.04, -0.36)):
-                add_catenary(bm_wcat, (side * (7.65 + ox), y0, cz), (side * (7.65 + ox), y1, cz), sag=0.24, rad=0.018)
+            for cz, ox in ((-1.68, -0.82), (-2.08, -0.36)):
+                add_catenary(bm_wcat, (side * (7.65 + ox), y0, cz), (side * (7.65 + ox), y1, cz), sag=0.22, rad=0.018)
 
     for nm, bmx, mt in (("TkyUtilPoles", bm_pole, mat_pole), ("TkyPowerLines", bm_wcat, mat_wire), ("TkyInsulators", bm_ins, mat_ins)):
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free(); set_smooth(m)
@@ -2802,12 +2963,12 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         if sign_files:
             sign_placements = [
                 (-1, 35.8,  4.85, 0), ( 1, 36.2,  4.85, 1),
-                (-1, 40.5, -1.55, 2), ( 1, 46.2,  4.95, 3),
-                (-1, 48.2, -1.55, 4), ( 1, 50.4, -1.55, 5),
-                (-1, 56.4, -1.55, 1), ( 1, 58.6, -1.55, 0),
-                (-1, 62.8, -1.55, 3), ( 1, 63.1, -1.55, 2),
-                (-1, 68.4,  4.95, 4), ( 1, 70.6, -1.55, 5),
-                (-1, 76.2, -1.55, 0), ( 1, 77.5,  4.95, 1),
+                (-1, 40.5,  0.45, 2), ( 1, 46.2,  4.95, 3),
+                (-1, 48.2,  0.45, 4), ( 1, 50.4,  0.45, 5),
+                (-1, 56.4,  0.45, 1), ( 1, 58.6,  0.45, 0),
+                (-1, 62.8,  0.45, 3), ( 1, 63.1,  0.45, 2),
+                (-1, 68.4,  4.95, 4), ( 1, 70.6,  0.45, 5),
+                (-1, 76.2,  0.45, 0), ( 1, 77.5,  4.95, 1),
             ]
             for s_idx, (sd, sy, sz, fi) in enumerate(sign_placements):
                 if _violates_hero_zone(sd, sy, sz):
@@ -2935,8 +3096,33 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
 # ZONE 3: HYPER-REALISTIC TOKYO SUNRISE ROOFTOP (REAL 3D WIRE CHAINLINK FENCE + SKYLINE!)
 # ZERO broken opaque alpha slabs! ZERO rural green lake! Realistic matte-satin concrete!
 # ---------------------------------------------------------------------------
+def make_dawn_neighbor_mat(name="DawnNeighborGlassMat"):
+    """Shared windowed architectural facade material for Rooftop neighbor towers (1:1 identical across Act I & Act II!)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Metallic"].default_value = 0.24
+    bsdf.inputs["Roughness"].default_value = 0.42
+    bsdf.inputs["Coat Weight"].default_value = 0.28
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    br = nt.nodes.new("ShaderNodeTexBrick")
+    br.offset = 0.0; br.squash = 1.0
+    br.inputs["Scale"].default_value = 1.50
+    br.inputs["Mortar Size"].default_value = 0.055
+    br.inputs["Brick Width"].default_value = 0.72
+    br.inputs["Row Height"].default_value = 0.36
+    br.inputs["Color1"].default_value = (0.48, 0.40, 0.54, 1.0)
+    br.inputs["Color2"].default_value = (0.62, 0.52, 0.64, 1.0)
+    br.inputs["Mortar"].default_value = (0.28, 0.24, 0.34, 1.0)
+    nt.links.new(tc.outputs["Object"], br.inputs["Vector"])
+    nt.links.new(br.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Emission Color"].default_value = (0.78, 0.60, 0.70, 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 0.26
+    return mat
+
 def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100.0,
-                                 support_tower_h=0.0, horizon_min_y_off=24.0):
+                                 support_tower_h=0.0, horizon_min_y_off=24.0, horizon_z_base=-12.5):
     root = bpy.data.objects.new("Zone3_HyperDawn_Root", None)
     link_obj(root, col)
     tex_dir = os.path.join(cc0_dir, "textures")
@@ -2984,20 +3170,70 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     link_obj(o_d, col); o_d.parent = root
 
     if support_tower_h > 0.5:
-        # Solid grounded skyscraper shaft beneath DawnDeck (Y[96.8..112.0] -> clear of Tokyo Canyon <=96 & Rotunda >=112.8!)
-        mat_shaft = make_cc0_pbr_mat(
-            "DawnSupportTowerMat", os.path.join(tex_dir, "concrete_floor_worn_001"),
-            scale=(0.24, 0.24, 0.24), tint=(0.065, 0.110, 0.215, 1.0), tint_fac=0.88,
-            rough_mult=0.80, rough_add=0.14, normal_str=0.95, val_boost=1.35
-        )
+        # Sleek Tokyo Glass+Mullion Skyscraper Shaft beneath DawnDeck (Y[98.0..112.0], width=24m -> ZERO plain brown concrete wall!)
+        mat_shaft = bpy.data.materials.new("DawnSupportTowerMat")
+        mat_shaft.use_nodes = True
+        st_nt = mat_shaft.node_tree
+        st_bsdf = st_nt.nodes["Principled BSDF"]
+        st_bsdf.inputs["Metallic"].default_value = 0.46
+        st_bsdf.inputs["Roughness"].default_value = 0.26
+        st_bsdf.inputs["Coat Weight"].default_value = 0.55
+        st_bsdf.inputs["Coat Roughness"].default_value = 0.10
+        st_tc = st_nt.nodes.new("ShaderNodeTexCoord")
+        st_br = st_nt.nodes.new("ShaderNodeTexBrick")
+        st_br.offset = 0.0; st_br.squash = 1.0
+        st_br.inputs["Scale"].default_value = 1.25
+        st_br.inputs["Mortar Size"].default_value = 0.048
+        st_br.inputs["Mortar Smooth"].default_value = 0.1
+        st_br.inputs["Brick Width"].default_value = 0.80
+        st_br.inputs["Row Height"].default_value = 0.42
+        st_br.inputs["Color1"].default_value = (0.012, 0.032, 0.112, 1.0)
+        st_br.inputs["Color2"].default_value = (0.024, 0.058, 0.172, 1.0)
+        st_br.inputs["Mortar"].default_value = (0.005, 0.012, 0.040, 1.0)
+        st_em = st_nt.nodes.new("ShaderNodeTexBrick")
+        st_em.offset = 0.0; st_em.squash = 1.0
+        st_em.inputs["Scale"].default_value = 1.25
+        st_em.inputs["Mortar Size"].default_value = 0.12
+        st_em.inputs["Brick Width"].default_value = 0.80
+        st_em.inputs["Row Height"].default_value = 0.42
+        st_em.inputs["Color1"].default_value = (0.008, 0.024, 0.078, 1.0)
+        st_em.inputs["Color2"].default_value = (0.048, 0.105, 0.215, 1.0)
+        st_em.inputs["Mortar"].default_value = (0.0, 0.0, 0.0, 1.0)
+        st_nt.links.new(st_tc.outputs["Object"], st_br.inputs["Vector"])
+        st_nt.links.new(st_tc.outputs["Object"], st_em.inputs["Vector"])
+        st_nt.links.new(st_br.outputs["Color"], st_bsdf.inputs["Base Color"])
+        st_nt.links.new(st_em.outputs["Color"], st_bsdf.inputs["Emission Color"])
+        st_bsdf.inputs["Emission Strength"].default_value = 0.42
+
         bm_sh = bmesh.new(); bmesh.ops.create_cube(bm_sh, size=1.0)
         for v in bm_sh.verts:
-            v.co.x *= 29.8; v.co.y *= 15.2; v.co.z *= support_tower_h
+            v.co.x *= 24.0; v.co.y *= 14.0; v.co.z *= support_tower_h
         m_sh = bpy.data.meshes.new("DawnSupportTowerM"); bm_sh.to_mesh(m_sh); bm_sh.free()
         o_sh = bpy.data.objects.new("DawnSupportTower", m_sh)
-        o_sh.location = (0.0, y_center + 4.40, -0.88 - support_tower_h * 0.5)
+        o_sh.location = (0.0, y_center + 5.0, -0.88 - support_tower_h * 0.5)
         o_sh.data.materials.append(mat_shaft)
         link_obj(o_sh, col); o_sh.parent = root
+
+        # Subtle luminous office ribbon windows on south face of DawnSupportTower (natural Tokyo skyscraper skyline!)
+        mat_tw_w = make_pbr_mat("DawnTowerWinLit", (0.85, 0.92, 1.0, 1.0), 0.0, 0.2, 0.0,
+                                emission=(0.76, 0.88, 1.0, 1.0), emission_str=1.65)
+        bm_tw = bmesh.new()
+        rng_tw = random.Random(20260430)
+        for z_loc in range(-int(support_tower_h) + 3, -3, 3):
+            for x_loc in (-9.6, -6.4, -3.2, 0.0, 3.2, 6.4, 9.6):
+                # Keep central L02b gaze band calmer while illuminating flanks & upper tower stories
+                if abs(x_loc) <= 3.3 and (-29.0 <= z_loc <= -21.0):
+                    continue
+                if rng_tw.random() > 0.36:
+                    r_w = bmesh.ops.create_cube(bm_tw, size=1.0)
+                    for vw in r_w["verts"]:
+                        vw.co.x = vw.co.x * 2.1 + x_loc
+                        vw.co.y = vw.co.y * 0.08 + (y_center - 2.02)
+                        vw.co.z = vw.co.z * 0.55 + float(z_loc)
+        m_tw = bpy.data.meshes.new("DawnSupportTowerWinsM"); bm_tw.to_mesh(m_tw); bm_tw.free()
+        o_tw = bpy.data.objects.new("DawnSupportTowerWins", m_tw)
+        o_tw.data.materials.append(mat_tw_w)
+        link_obj(o_tw, col); o_tw.parent = root
 
     # Concrete rooftop parapet wall + metal coping along edge (X = -24..+24)
     y_edge = y_center + 11.8
@@ -3081,7 +3317,8 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         bh = rng.uniform(7.2, 12.6) if abs(sx) > 20 else rng.uniform(5.0, 8.8)
         sy = y_edge + rng.uniform(horizon_min_y_off, horizon_min_y_off + 20.0)
         zt = -12.5 + bh
-        add_sil(sx + rng.uniform(-0.5, 0.5), sy, -12.5 + bh * 0.5, bw, 3.6, bh)
+        h_full = max(2.0, zt - horizon_z_base)
+        add_sil(sx + rng.uniform(-0.5, 0.5), sy, horizon_z_base + h_full * 0.5, bw, 3.6, h_full)
         if rng.random() > 0.35:
             add_sil(sx, sy, zt + 0.70, bw * 0.62, 2.4, 1.4)
     m_sk = bpy.data.meshes.new("DawnTokyoHorizonM"); bm_sk.to_mesh(m_sk); bm_sk.free()
@@ -4257,13 +4494,14 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
         ce["obj"].scale = (sc, sc, sc)
         _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade)
 
-    # OPSI 3A: 3D Indonesian subtitle enters TOGETHER with clause (zero word2_sync delay) and fades out LAST!
+    # OPSI 3A: 3D Indonesian subtitle enters TOGETHER with clause and fades out softly ~35-50ms AFTER Romaji (ZERO orphaned subtitle!)
     sub_t0 = t0 + 0.04
     sub_in_dur = min(0.32, ent_dur * 0.90)
     u_sub_in = clamp01((t - sub_t0) / max(0.10, sub_in_dur))
     e_sub_in = ease_editorial_in(u_sub_in)
-    e_sub_out = ease_editorial_out(clamp01((u_out_global - 0.42) / 0.58))
-    sub_alpha = smootherstep(clamp01(u_sub_in / 0.48)) * (1.0 - smootherstep(clamp01((u_out_global - 0.42) / 0.58)))
+    u_sub_out = clamp01((u_out_global - 0.14) / 0.72)
+    e_sub_out = ease_editorial_out(u_sub_out)
+    sub_alpha = smootherstep(clamp01(u_sub_in / 0.48)) * (1.0 - smootherstep(u_sub_out))
     sub_dz = -0.10 * (1.0 - e_sub_in) + 0.08 * e_sub_out
     sub_sc = max(0.02, lerp(0.94, 1.0, e_sub_in) * lerp(1.0, 0.96, e_sub_out))
 
