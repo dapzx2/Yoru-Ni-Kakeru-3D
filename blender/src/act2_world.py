@@ -147,7 +147,7 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     mat_cove_r = make_pbr_mat("CalCoveRose", (0.94, 0.16, 0.48, 1.0), 0.0, 0.2, 0.0, emission=(0.90, 0.14, 0.44, 1.0), emission_str=2.0)
 
     cal_tex_p = os.path.join(tex_assets_dir, "mv_calendar_hall_4k.png")
-    mat_cal_panel, tex_cal, _, _ = make_oled_glass_mat(
+    mat_cal_panel, tex_cal, _, cal_em_v = make_oled_glass_mat(
         "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.36,
         glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.24
     )
@@ -315,21 +315,305 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         link_obj(o, col); o.parent = root
 
     # 4. Calibrated Architectural Downward Accent Spots distributed around 360 deg of Rotunda
+    rot_spots = []
     for idx_s in range(6):
         ang = math.radians(idx_s * 60.0 + 20.0)
         ld = bpy.data.lights.new(f"RotundaSpot_{idx_s}", type='SPOT')
-        ld.energy = 220.0 if (idx_s % 2 == 0) else 180.0
+        base_en = 220.0 if (idx_s % 2 == 0) else 180.0
+        ld.energy = base_en
         ld.spot_size = math.radians(88.0)
         ld.spot_blend = 0.70
         ld.shadow_soft_size = 0.65
-        ld.color = (0.46, 0.70, 1.0) if (idx_s % 2 == 0) else (0.96, 0.40, 0.68)
+        base_col = (0.46, 0.70, 1.0) if (idx_s % 2 == 0) else (0.96, 0.40, 0.68)
+        ld.color = base_col
         lo = bpy.data.objects.new(f"RotundaSpot_{idx_s}", ld)
         lo.location = (11.5 * math.sin(ang), cy_center + 11.5 * math.cos(ang), 12.2)
         lo.rotation_euler = (math.radians(6.0), 0.0, -ang)
         lo.visible_camera = False; lo.visible_glossy = False
         link_obj(lo, col); lo.parent = root
+        rot_spots.append({"light": ld, "idx": idx_s, "is_blue": (idx_s % 2 == 0), "base_energy": base_en})
 
-    return {"root": root, "bay_centers": bay_centers, "cy": cy_center, "radius": radius}
+    # 5. Act II V6: Zero-Gravity Floating Calendar Sheets & Light Dust Motes (100% opaque, visible_shadow=False -> ~0 Cycles cost!)
+    zero_g_rot = build_rotunda_zero_g_sheets(col, root, tex_assets_dir, cy_center=cy_center, radius=radius)
+
+    return {
+        "root": root,
+        "bay_centers": bay_centers,
+        "cy": cy_center,
+        "radius": radius,
+        "rot_spots": rot_spots,
+        "cal_em_val": cal_em_v,
+        "cove_blue_bsdf": mat_cove_b.node_tree.nodes["Principled BSDF"],
+        "cove_rose_bsdf": mat_cove_r.node_tree.nodes["Principled BSDF"],
+        "floor_glow_b_bsdf": mat_floor_glow_b.node_tree.nodes["Principled BSDF"],
+        "floor_glow_r_bsdf": mat_floor_glow_r.node_tree.nodes["Principled BSDF"],
+        "zero_g_rot": zero_g_rot,
+    }
+
+
+def _build_curved_paper_mesh(name, w=0.56, h=0.84, uv_crop=(0.0, 0.0, 1.0, 1.0), curl=0.055):
+    """Low-poly 3x4 gently S-curved paper sheet (12 quads, 100% opaque -> negligible Cycles cost)."""
+    bm = bmesh.new()
+    uv_l = bm.loops.layers.uv.new("UVMap")
+    nx, ny = 3, 4
+    u0, v0, u1, v1 = uv_crop
+    grid = []
+    for iy in range(ny + 1):
+        vy = iy / float(ny)
+        row = []
+        for ix in range(nx + 1):
+            ux = ix / float(nx)
+            px = (ux - 0.5) * w
+            pz = (vy - 0.5) * h
+            py = curl * math.sin((ux - 0.5) * math.pi) * math.cos((vy - 0.5) * math.pi * 0.85) + 0.35 * curl * math.sin(vy * math.pi)
+            row.append(bm.verts.new((px, py, pz)))
+        grid.append(row)
+    for iy in range(ny):
+        for ix in range(nx):
+            f = bm.faces.new((grid[iy][ix], grid[iy][ix + 1], grid[iy + 1][ix + 1], grid[iy + 1][ix]))
+            uvs = [
+                (lerp(u0, u1, ix / float(nx)),       lerp(v0, v1, iy / float(ny))),
+                (lerp(u0, u1, (ix + 1) / float(nx)), lerp(v0, v1, iy / float(ny))),
+                (lerp(u0, u1, (ix + 1) / float(nx)), lerp(v0, v1, (iy + 1) / float(ny))),
+                (lerp(u0, u1, ix / float(nx)),       lerp(v0, v1, (iy + 1) / float(ny))),
+            ]
+            for lp, uv in zip(f.loops, uvs):
+                lp[uv_l].uv = uv
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m = bpy.data.meshes.new(name); bm.to_mesh(m); bm.free(); set_smooth(m)
+    return m
+
+
+def _make_calendar_paper_mat(name, tex_assets_dir, tint=(0.94, 0.90, 0.96, 1.0), em_str=0.30):
+    """Opaque matte editorial paper shader sampling mv_calendar_hall_4k.png (0% transparency bounce overhead)."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree; nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Roughness"].default_value = 0.72
+    bsdf.inputs["Specular IOR Level"].default_value = 0.18
+    bsdf.inputs["Emission Strength"].default_value = em_str
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    cal_p = os.path.join(tex_assets_dir, "mv_calendar_hall_4k.png")
+    if os.path.exists(cal_p):
+        img = bpy.data.images.load(cal_p, check_existing=True)
+        img.colorspace_settings.name = 'sRGB'
+        tex.image = img
+    mix_c = nt.nodes.new("ShaderNodeMix")
+    mix_c.data_type = 'RGBA'; mix_c.blend_type = 'MULTIPLY'
+    mix_c.inputs[0].default_value = 1.0
+    mix_c.inputs[7].default_value = tint
+    nt.links.new(tex.outputs["Color"], mix_c.inputs[6])
+    nt.links.new(mix_c.outputs[2], bsdf.inputs["Base Color"])
+    nt.links.new(mix_c.outputs[2], bsdf.inputs["Emission Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def build_rooftop_zero_g_drift(col, parent, tex_assets_dir):
+    """
+    Act II V6 (22.20 - 25.10s): Restrained anti-gravity foreshadowing near the Dawn Rooftop parapet.
+    10 coral/sakura petals + 6 crisp calendar paper sheets lift gently upward during the eclipse vertigo
+    without crossing the active lyric reading corridor (X in [-3.2, +2.6], Y in [105, 112]).
+    """
+    grp = bpy.data.objects.new("RoofZeroG_Root", None)
+    link_obj(grp, col); grp.parent = parent
+
+    mat_sheet = _make_calendar_paper_mat("RoofZeroGSheetMat", tex_assets_dir, tint=(1.00, 0.86, 0.90, 1.0), em_str=0.22)
+    mat_petal = make_pbr_mat(
+        "RoofZeroGPetalMat", (0.98, 0.36, 0.56, 1.0), metallic=0.0, roughness=0.45, coat=0.10,
+        emission=(0.98, 0.32, 0.52, 1.0), emission_str=0.35
+    )
+
+    # 6 Calendar sheets strictly in left/right/far parapet zones (zero L04a/L04b text overlap!)
+    sheet_specs = [
+        {"pos": (-7.4, 111.5, 0.65), "sc": 0.72, "vy": 0.45, "vz": 1.35, "rx": 18, "ry": -22, "rz":  25, "ph": 0.2, "crop": (0.05, 0.50, 0.48, 0.95)},
+        {"pos": ( 8.2, 113.2, 0.90), "sc": 0.78, "vy": 0.35, "vz": 1.50, "rx": -14, "ry": 26, "rz": -35, "ph": 1.3, "crop": (0.50, 0.50, 0.95, 0.95)},
+        {"pos": (-5.8, 115.8, 1.40), "sc": 0.86, "vy": 0.30, "vz": 1.65, "rx": 24, "ry":  14, "rz":  12, "ph": 2.4, "crop": (0.05, 0.05, 0.48, 0.48)},
+        {"pos": ( 9.8, 116.5, 1.90), "sc": 0.90, "vy": 0.25, "vz": 1.45, "rx": -20, "ry": -18, "rz": -48, "ph": 3.5, "crop": (0.50, 0.05, 0.95, 0.48)},
+        {"pos": (-4.4, 118.2, 1.15), "sc": 0.82, "vy": 0.40, "vz": 1.55, "rx": 12, "ry": -28, "rz":  40, "ph": 4.6, "crop": (0.20, 0.25, 0.70, 0.75)},
+        {"pos": ( 6.5, 119.0, 2.20), "sc": 0.88, "vy": 0.30, "vz": 1.40, "rx": -16, "ry": 20, "rz": -20, "ph": 5.3, "crop": (0.30, 0.45, 0.80, 0.95)},
+    ]
+    sheets = []
+    for idx, sp in enumerate(sheet_specs):
+        m = _build_curved_paper_mesh(f"RoofZeroGSheetM_{idx}", w=0.52 * sp["sc"], h=0.78 * sp["sc"], uv_crop=sp["crop"], curl=0.05)
+        o = bpy.data.objects.new(f"RoofZeroGSheet_{idx}", m)
+        o.data.materials.append(mat_sheet)
+        o.visible_shadow = False
+        o.location = sp["pos"]
+        link_obj(o, col); o.parent = grp
+        sheets.append((o, sp))
+
+    # 10 Nina Ai coral-pink petals drifting upward along parapet horizon
+    bm_pt = bmesh.new()
+    bmesh.ops.create_grid(bm_pt, x_segments=2, y_segments=2, size=0.08)
+    for v in bm_pt.verts:
+        v.co.y *= 1.45
+        v.co.z += 0.025 * (v.co.x * v.co.x * 40.0 - v.co.y * v.co.y * 15.0)
+    m_pt = bpy.data.meshes.new("RoofZeroGPetalM"); bm_pt.to_mesh(m_pt); bm_pt.free(); set_smooth(m_pt)
+    rng = random.Random(20260422)
+    petals = []
+    for pi in range(10):
+        side_x = -1.0 if (pi % 2 == 0) else 1.0
+        px = side_x * rng.uniform(3.8, 9.5)
+        py = rng.uniform(109.5, 118.5)
+        pz = rng.uniform(0.2, 2.4)
+        o = bpy.data.objects.new(f"RoofZeroGPetal_{pi}", m_pt)
+        o.data.materials.append(mat_petal)
+        o.visible_shadow = False
+        o.location = (px, py, pz)
+        sc = rng.uniform(0.85, 1.45)
+        o.scale = (sc, sc, sc)
+        link_obj(o, col); o.parent = grp
+        petals.append((o, {
+            "pos": (px, py, pz),
+            "vz": rng.uniform(1.05, 1.85),
+            "ph": rng.uniform(0.0, 6.28),
+            "wx": rng.uniform(0.25, 0.65),
+        }))
+    return {"root": grp, "sheets": sheets, "petals": petals}
+
+
+def animate_rooftop_zero_g(zg_info, t):
+    """Smooth anti-gravity lift starting subtly at 23.25s and blooming across 23.50..25.10s."""
+    u_on = smootherstep((t - 23.25) / 0.55)
+    dt = max(0.0, t - 23.25)
+    show = (t >= 23.22)
+    for o, sp in zg_info["sheets"]:
+        o.hide_render = not show; o.hide_viewport = not show
+        if not show:
+            continue
+        x0, y0, z0 = sp["pos"]
+        ph = sp["ph"]
+        lift = sp["vz"] * (0.45 * dt + 0.55 * dt * dt * 0.45)
+        sway_x = 0.28 * math.sin(t * 1.9 + ph)
+        o.location = (x0 + sway_x, y0 + sp["vy"] * dt, z0 + lift)
+        o.rotation_euler = (
+            math.radians(sp["rx"]) + 0.35 * math.sin(t * 2.4 + ph),
+            math.radians(sp["ry"]) + 0.52 * math.cos(t * 2.0 + ph * 1.2),
+            math.radians(sp["rz"]) + 0.42 * dt,
+        )
+        sc_u = max(0.01, u_on)
+        o.scale = (sc_u, sc_u, sc_u)
+    for o, sp in zg_info["petals"]:
+        o.hide_render = not show; o.hide_viewport = not show
+        if not show:
+            continue
+        x0, y0, z0 = sp["pos"]
+        ph = sp["ph"]
+        lift = sp["vz"] * (0.50 * dt + 0.50 * dt * dt * 0.45)
+        o.location = (x0 + sp["wx"] * math.sin(t * 2.3 + ph), y0 + 0.35 * dt, z0 + lift)
+        o.rotation_euler = (t * 2.2 + ph, math.sin(t * 2.8 + ph) * 1.1, t * 1.6 - ph)
+
+
+def build_rotunda_zero_g_sheets(col, parent, tex_assets_dir, cy_center=170.0, radius=22.0):
+    """
+    Act II V6 (25.12 - 31.26s): 20 zero-gravity floating 3D calendar paper sheets + 48 upward-drifting
+    light dust motes strictly placed in upper architectural air & outer perimeter rings (R = 13.5..19.5m)
+    so they enrich scale & bokeh parallax with ZERO obstruction of active 3D lyrics and ~0 Cycles overhead!
+    """
+    grp = bpy.data.objects.new("RotZeroG_Root", None)
+    link_obj(grp, col); grp.parent = parent
+
+    mat_s_ice  = _make_calendar_paper_mat("RotZeroGSheetIce",  tex_assets_dir, tint=(0.80, 0.90, 1.00, 1.0), em_str=0.34)
+    mat_s_rose = _make_calendar_paper_mat("RotZeroGSheetRose", tex_assets_dir, tint=(1.00, 0.72, 0.86, 1.0), em_str=0.36)
+
+    rng = random.Random(20260425)
+    crops = [
+        (0.04, 0.52, 0.48, 0.96), (0.52, 0.52, 0.96, 0.96),
+        (0.04, 0.04, 0.48, 0.48), (0.52, 0.04, 0.96, 0.48),
+        (0.22, 0.28, 0.74, 0.80), (0.10, 0.35, 0.62, 0.88),
+    ]
+    sheets = []
+    # 12 High-Vault Zero-G Sheets (Z = 5.8..12.8m, R = 12.2..18.2m -> majestic upward drift above lyric corridor!)
+    #  8 Mid-Perimeter Zero-G Sheets (Z = -0.6..2.6m, R = 16.5..19.2m -> softly bokeh-blurred behind lyrics at f/1.8!)
+    for idx in range(20):
+        is_high = (idx < 12)
+        if is_high:
+            ang_deg = -115.0 + (idx / 11.0) * 230.0 + rng.uniform(-5.0, 5.0)
+            rad = rng.uniform(12.2, 18.2)
+            z0 = rng.uniform(5.8, 12.4)
+            w_s = rng.uniform(0.56, 0.82)
+        else:
+            # Placed far behind lyrics (R = 16.6..19.1m, clearly behind texts at 5-9m and clear of R=21.74m walls!)
+            mid_angles = [-92.0, -72.0, -56.0, -24.0, 14.0, 38.0, 62.0, 88.0]
+            ang_deg = mid_angles[idx - 12]
+            rad = rng.uniform(16.6, 19.1)
+            z0 = rng.uniform(-0.4, 2.2)
+            w_s = rng.uniform(0.48, 0.66)
+        ang = math.radians(ang_deg)
+        x0 = rad * math.sin(ang)
+        y0 = cy_center + rad * math.cos(ang)
+        m = _build_curved_paper_mesh(f"RotZeroGSheetM_{idx}", w=w_s, h=w_s * 1.5, uv_crop=crops[idx % len(crops)], curl=0.055)
+        o = bpy.data.objects.new(f"RotZeroGSheet_{idx}", m)
+        o.data.materials.append(mat_s_rose if (idx % 4 == 1) else mat_s_ice)
+        o.visible_shadow = False
+        o.location = (x0, y0, z0)
+        link_obj(o, col); o.parent = grp
+        sheets.append((o, {
+            "x0": x0, "y0": y0, "z0": z0, "ang": ang,
+            "vz": rng.uniform(0.32, 0.56),
+            "ph": rng.uniform(0.0, 6.28),
+            "rx0": rng.uniform(-0.35, 0.35),
+            "ry0": rng.uniform(-0.35, 0.35),
+            "flip_group": idx % 3,
+            "z_lo": 5.2 if is_high else -1.2,
+            "z_span": 8.6 if is_high else 4.4,
+        }))
+
+    # 48 Zero-Gravity Light Dust Motes (2 merged opaque meshes for ultra-fast Cycles BVH & zero per-mote overhead!)
+    mat_m_ice  = make_pbr_mat("RotZeroGMoteIce",  (0.48, 0.78, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.45, 0.76, 1.0, 1.0), emission_str=3.4)
+    mat_m_rose = make_pbr_mat("RotZeroGMoteRose", (1.00, 0.36, 0.66, 1.0), 0.0, 0.2, 0.0, emission=(1.00, 0.32, 0.62, 1.0), emission_str=3.6)
+    bm_mi, bm_mr = bmesh.new(), bmesh.new()
+    for mi in range(48):
+        ang = rng.uniform(-math.pi * 0.78, math.pi * 0.78)
+        rad = rng.uniform(11.8, 19.6)
+        mx = rad * math.sin(ang)
+        my = cy_center + rad * math.cos(ang)
+        mz = rng.uniform(-0.8, 12.2)
+        bmx = bm_mr if (mi % 3 == 0) else bm_mi
+        bmesh.ops.create_icosphere(bmx, subdivisions=1, radius=rng.uniform(0.026, 0.058), matrix=Matrix.Translation((mx, my, mz)))
+    mote_objs = []
+    for nm, bmx, mt in (("RotZeroGMotesIce", bm_mi, mat_m_ice), ("RotZeroGMotesRose", bm_mr, mat_m_rose)):
+        m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free(); set_smooth(m)
+        o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
+        o.visible_shadow = False; link_obj(o, col); o.parent = grp
+        mote_objs.append(o)
+
+    return {"root": grp, "sheets": sheets, "mote_objs": mote_objs}
+
+
+def animate_rotunda_zero_g(zg_rot, t):
+    """
+    Zero-gravity upward drift + subtle 130 BPM snare-synced 3D page-flip on floating Rotunda sheets.
+    Snare beats in Rotunda: ~25.55, 26.47, 27.40, 28.32, 29.24, 30.17, 31.09s (0.923s interval).
+    """
+    dt = max(0.0, t - 25.12)
+    snare_times = (25.55, 26.47, 27.40, 28.32, 29.24, 30.17, 31.09)
+    for o, sp in zg_rot["sheets"]:
+        ph = sp["ph"]
+        z_rel = ((sp["z0"] - sp["z_lo"]) + sp["vz"] * dt) % sp["z_span"]
+        z_now = sp["z_lo"] + z_rel
+        # Cumulative smooth 180-deg page flip on this sheet's staggered snare hits
+        flip_rad = 0.0
+        for s_idx, ts in enumerate(snare_times):
+            if (s_idx % 3) == sp["flip_group"]:
+                flip_rad += math.pi * smootherstep((t - ts) / 0.28)
+        o.location = (
+            sp["x0"] + 0.18 * math.sin(t * 1.15 + ph),
+            sp["y0"] + 0.18 * math.cos(t * 1.05 + ph),
+            z_now,
+        )
+        o.rotation_euler = (
+            sp["rx0"] + 0.22 * math.sin(t * 1.4 + ph),
+            sp["ry0"] + flip_rad + 0.16 * math.cos(t * 1.2 + ph),
+            -sp["ang"] + 0.28 * math.sin(t * 0.9 + ph),
+        )
+    # Slow upward zero-gravity drift on light dust motes
+    for idx_m, om in enumerate(zg_rot["mote_objs"]):
+        om.location = (0.0, 0.0, 0.28 * dt + 0.06 * math.sin(t * 1.3 + idx_m * 2.1))
 
 
 def _make_real_ruby_liquid_mat(name="RealRubyLiquidMat"):
@@ -484,6 +768,11 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     mat_steel = make_pbr_mat("VaultSteel", (0.016, 0.024, 0.056, 1.0), metallic=0.76, roughness=0.34, coat=0.12, coat_rough=0.24)
     mat_pillar_gl = make_pbr_mat("VaultPillarGlass", (0.014, 0.028, 0.082, 1.0), metallic=0.42, roughness=0.26, coat=0.18, coat_rough=0.22, spec=0.38)
     mat_crim_cove = make_pbr_mat("VaultCrimsonCove", (0.98, 0.12, 0.42, 1.0), 0.0, 0.2, 0.0, emission=(0.94, 0.10, 0.38, 1.0), emission_str=1.9)
+    # Act II V6: 3 sequential Kanji Cathedral bay cove zones for architectural heartbeat awakening (0% equalizer tackiness!)
+    mat_crim_zones = [
+        make_pbr_mat(f"VaultCrimsonCove_Z{zi}", (0.98, 0.12, 0.42, 1.0), 0.0, 0.2, 0.0, emission=(0.94, 0.10, 0.38, 1.0), emission_str=1.9)
+        for zi in range(3)
+    ]
     mat_ice_trim  = make_pbr_mat("SancIceTrim", (0.42, 0.72, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.34, 0.62, 0.96, 1.0), emission_str=1.45)
 
     kj_tex_p = os.path.join(tex_assets_dir, "mv_kanji_crest_4k.png")
@@ -493,6 +782,7 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     )
 
     bm_vc, bm_vs, bm_vcr, bm_kj = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    bm_vcr_zones = [bmesh.new(), bmesh.new(), bmesh.new()]
     uv_kj = bm_kj.loops.layers.uv.new("UVMap")
 
     # 1. Grand Monumental Transition Portal Archway at Y = 194.0m (Rotunda -> Widened Crimson Kanji Vault)
@@ -532,7 +822,10 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
             _add_box(bm_vs,  side * 13.75, ym, -1.68, 0.34, vlen - 1.0, 0.24)
             _add_box(bm_vs,  side * 13.75, ym,  6.24, 0.34, vlen - 1.0, 0.34)
             _add_box(bm_vs,  side * 13.75, ym, 14.16, 0.34, vlen - 1.0, 0.24)
-            _add_box(bm_vcr, side * 13.52, ym, -2.14, 0.09, vlen - 1.1, 0.10)
+            z_idx_v = min(2, bi // 2)
+            _add_box(bm_vcr_zones[z_idx_v], side * 13.52, ym, -2.14, 0.09, vlen - 1.1, 0.10)
+            # Subtle vertical architectural light rib along pier inner reveal (clear of VaultSteel |X|=12.57..12.71!)
+            _add_box(bm_vcr_zones[z_idx_v], side * 12.52, ya, 7.20, 0.055, 0.08, 17.60)
         _add_box(bm_vc, side * 13.15, y_vault_end, 7.20, 1.00, 1.15, 19.00)
         _add_box(bm_vs, side * 13.15, 222.0, 16.20, 0.72, 52.0, 0.48)
     for yb_sky in (202.0, 213.0, 224.0, 235.0, 246.0):
@@ -542,6 +835,9 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         ("VaultConcrete",       bm_vc,  mat_conc),
         ("VaultSteel",          bm_vs,  mat_steel),
         ("VaultCrimsonCove",    bm_vcr, mat_crim_cove),
+        ("VaultCrimsonCove_Z0", bm_vcr_zones[0], mat_crim_zones[0]),
+        ("VaultCrimsonCove_Z1", bm_vcr_zones[1], mat_crim_zones[1]),
+        ("VaultCrimsonCove_Z2", bm_vcr_zones[2], mat_crim_zones[2]),
         ("VaultKanjiMonoliths", bm_kj,  mat_kj_panel),
     ]:
         bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
@@ -549,6 +845,7 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = root
 
+    vault_spots = []
     for idx_v, vy in enumerate((205.0, 220.0, 236.0)):
         ld = bpy.data.lights.new(f"VaultCrimsonSpot_{idx_v}", type='SPOT')
         ld.energy = 320.0; ld.spot_size = math.radians(92.0); ld.spot_blend = 0.72
@@ -559,6 +856,7 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         lo.rotation_euler = (math.radians(6.0), 0.0, 0.0)
         lo.visible_camera = False; lo.visible_glossy = False
         link_obj(lo, col); lo.parent = root
+        vault_spots.append(ld)
 
     # 3. FULL 360-DEGREE Cobalt Bokeh Sanctuary Colonnade (Center (0, 274, 0), Radius 17.5m, 14 monolith pillars!)
     # Open South entry gap around 180 deg (-Y toward Kanji Vault) so camera glides seamlessly in,
@@ -622,10 +920,12 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         rad = rng.uniform(0.06, 0.16)
         bmx = bm_bm if (mi % 3 == 0) else bm_bb
         bmesh.ops.create_icosphere(bmx, subdivisions=2, radius=rad, matrix=Matrix.Translation((mx, my, mz)))
+    sanc_mote_objs = []
     for nm, bmx, mt in (("SancBokehMotBlue", bm_bb, mat_bk_blue), ("SancBokehMotMag", bm_bm, mat_bk_mag)):
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free(); set_smooth(m)
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         o.visible_shadow = False; link_obj(o, col); o.parent = root
+        sanc_mote_objs.append(o)
 
     # Full 360-deg Distant Tokyo Midnight Skyline Ring (R = 46..72m around (0,274), bases grounded to Z=-22m!)
     mat_sanc_sky_sil = make_pbr_mat(
@@ -893,6 +1193,9 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         "caustic_obj": lo_caust,
         "spec_light": ld_spec,
         "rim2_light": ld_rim2,
+        "vault_cove_bsdfs": [mz.node_tree.nodes["Principled BSDF"] for mz in mat_crim_zones],
+        "vault_spots": vault_spots,
+        "sanc_mote_objs": sanc_mote_objs,
     }
 
 
