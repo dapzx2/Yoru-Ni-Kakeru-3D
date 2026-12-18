@@ -528,14 +528,24 @@ def build_rotunda_zero_g_sheets(col, parent, tex_assets_dir, cy_center=170.0, ra
     ]
     sheets = []
     # 12 High-Vault Zero-G Sheets (Z = 5.8..12.8m, R = 12.2..18.2m -> majestic upward drift above lyric corridor!)
-    #  8 Mid-Perimeter Zero-G Sheets (Z = -0.6..2.6m, R = 16.5..19.2m -> softly bokeh-blurred behind lyrics at f/1.8!)
-    for idx in range(20):
+    #  8 Mid-Perimeter Zero-G Sheets (Z = -0.6..2.6m, R = 16.5..19.2m -> softly bokeh-blurred behind lyrics at f/2.0!)
+    #  4 Foreground-Parallax Flank Zero-G Sheets (Z = 0.6..4.0m, R = 10.6..12.4m -> outer edges of crescent arc!)
+    for idx in range(24):
         is_high = (idx < 12)
+        is_fg   = (idx >= 20)
         if is_high:
             ang_deg = -115.0 + (idx / 11.0) * 230.0 + rng.uniform(-5.0, 5.0)
             rad = rng.uniform(12.2, 18.2)
             z0 = rng.uniform(5.8, 12.4)
             w_s = rng.uniform(0.56, 0.82)
+        elif is_fg:
+            fg_specs = [
+                (-118.0, 13.0, 4.60, 0.46),
+                ( -46.0, 11.8, 3.60, 0.46),
+                ( +46.0, 12.2, 3.90, 0.46),
+                (+126.0, 11.2, 1.40, 0.44),
+            ]
+            ang_deg, rad, z0, w_s = fg_specs[idx - 20]
         else:
             # Placed far behind lyrics (R = 16.6..19.1m, clearly behind texts at 5-9m and clear of R=21.74m walls!)
             mid_angles = [-92.0, -72.0, -56.0, -24.0, 14.0, 38.0, 62.0, 88.0]
@@ -554,13 +564,13 @@ def build_rotunda_zero_g_sheets(col, parent, tex_assets_dir, cy_center=170.0, ra
         link_obj(o, col); o.parent = grp
         sheets.append((o, {
             "x0": x0, "y0": y0, "z0": z0, "ang": ang,
-            "vz": rng.uniform(0.32, 0.56),
+            "vz": rng.uniform(0.28, 0.46) if is_fg else rng.uniform(0.32, 0.56),
             "ph": rng.uniform(0.0, 6.28),
             "rx0": rng.uniform(-0.35, 0.35),
             "ry0": rng.uniform(-0.35, 0.35),
             "flip_group": idx % 3,
-            "z_lo": 5.2 if is_high else -1.2,
-            "z_span": 8.6 if is_high else 4.4,
+            "z_lo": 5.2 if is_high else (4.2 if idx == 20 else (-0.2 if is_fg else -1.2)),
+            "z_span": 8.6 if is_high else (4.8 if idx == 20 else (5.4 if is_fg else 4.4)),
         }))
 
     # 48 Zero-Gravity Light Dust Motes (2 merged opaque meshes for ultra-fast Cycles BVH & zero per-mote overhead!)
