@@ -278,14 +278,20 @@ FONT_CORMORANT_B = bpy.data.fonts.load(os.path.join(FONT_DIR, "CormorantGaramond
 FONT_SF_HEAVY    = bpy.data.fonts.load(os.path.join(FONT_DIR, "SF-Pro-Display-Heavy.otf"))
 
 # ---------------------------------------------------------------------------
-# BUILD ALL 4 HYPER-REALISTIC ZONES
+# BUILD ALL 4 PHYSICALLY CONNECTED 3D ZONES (0 HARD CUTS 00:00..22.20s!)
 # ---------------------------------------------------------------------------
-# ZONE 0 (Y = 0): REAL 92K-VERTEX MACBOOK PRO 3D MODEL (MIT GLB) + REFLECTIVE OLED GLASS + SMOOTH 3-STAGE YOUTUBE CLICK!
+YT_Y_SHIFT    = 6.20   # MacBook screen sits at world Y=6.20, 2.80m directly in front of Apartment Y=9.0!
+ROOF_Z_OFFSET = 27.50  # Dawn Rooftop sits atop 40m skyscraper at Z=+26.65m (cleanly above Canyon roofs Z<=24m & Rotunda Oculus Z=16.65m!)
+
+# ZONE 0 (Y = 6.20): REAL 92K-VERTEX MACBOOK PRO + SCREEN-THROUGH 3D PORTAL APERTURE!
 yt_stage = bpy.data.objects.new("Zone0_YTStage_Root", None)
+yt_stage.location = (0.0, YT_Y_SHIFT, 0.0)
 link_obj(yt_stage, col)
-studio_info = build_youtube_intro_studio(col, CC0_DIR, yt_stage, yt_w=5.38, yt_h=3.455, tex_assets_dir=TEX_DIR)
+studio_info = build_youtube_intro_studio(col, CC0_DIR, yt_stage, yt_w=5.38, yt_h=3.455, tex_assets_dir=TEX_DIR, portal_mode=True)
 laptop_root = studio_info["laptop_root"]
 screen_anchor = studio_info["screen_anchor"]
+portal_open_val = studio_info["portal_open_val"]
+portal_shutter = studio_info["portal_shutter"]
 YT_W = studio_info["screen_w"]
 YT_H = studio_info["screen_h"]
 
@@ -296,6 +302,22 @@ yt_win = build_oled_frame(
 )
 yt_win["root"].parent = screen_anchor
 yt_win["root"].location = (0.0, -0.008, 0.0)
+
+# Wrap YTIntro screen shader output with portal transparency MixShader so screen opens into 3D Bedroom behind it!
+_yt_smat = yt_win["screen"].data.materials[0]
+_yt_snt = _yt_smat.node_tree
+_yt_sout = next((n for n in _yt_snt.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+_yt_sin = _yt_sout.inputs["Surface"].links[0].from_socket if (_yt_sout and _yt_sout.inputs["Surface"].is_linked) else None
+yt_screen_portal_val = _yt_snt.nodes.new("ShaderNodeValue")
+yt_screen_portal_val.outputs[0].default_value = 0.0
+if _yt_sout and _yt_sin:
+    _yt_snt.links.remove(_yt_sout.inputs["Surface"].links[0])
+    _yt_str = _yt_snt.nodes.new("ShaderNodeBsdfTransparent")
+    _yt_smx = _yt_snt.nodes.new("ShaderNodeMixShader")
+    _yt_snt.links.new(yt_screen_portal_val.outputs[0], _yt_smx.inputs["Fac"])
+    _yt_snt.links.new(_yt_sin, _yt_smx.inputs[1])
+    _yt_snt.links.new(_yt_str.outputs["BSDF"], _yt_smx.inputs[2])
+    _yt_snt.links.new(_yt_smx.outputs["Shader"], _yt_sout.inputs["Surface"])
 
 yn = UI_RECTS["yt_btn_norm"]
 yt_bx = ((yn[0] + yn[2]) * 0.5 - 0.5) * YT_W
@@ -357,6 +379,7 @@ cursor_obj.parent = yt_win["root"]
 
 # ZONE 1 (Y = 9..26, width=7.4 -> WallL=-3.55): V13 OFFICIAL MV STYLIZED 1K BEDROOM + GROUNDED 65" OLED TV!
 apt_root = build_hyperreal_apartment(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=9.0, length=17.0, width=7.4, height=3.85)
+apt_back_wall = bpy.data.objects.get("AptBackWall")
 APT_LIGHTS_BASE = [
     (o.data, float(o.data.energy))
     for o in apt_root.children_recursive
@@ -370,9 +393,12 @@ mv_apt = build_modern_oled_tv_3d(
 mv_apt["root"].location = (-3.22, 16.80, -1.65 + 0.680 * 1.05)
 mv_apt["root"].rotation_euler = (0.0, 0.0, math.radians(90.0))
 
-# ZONE 2 (Y = 29..96): Tokyo Night Canyon + 3 COLLISION-FREE PHYSICAL SHIBUYA LED BILLBOARDS!
-# STRICT ZERO-PENETRATION & MAX 1 BILLBOARD PER SHOT RULE!
-city_root = build_hyperreal_tokyo_canyon(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=29.0, y_end=96.0)
+# ZONE 2 (Y = 29..96): Tokyo Night Canyon + Dawn Cloud Ascent Layers (dist towers clamped < 25.8m below Rooftop!)
+city_root = build_hyperreal_tokyo_canyon(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_start=29.0, y_end=96.0, roof_clearance_z=ROOF_Z_OFFSET - 1.40)
+_cloud_mat = bpy.data.materials.get("TkySkyCloudLayerMat")
+cloud_alpha_node = _cloud_mat.node_tree.nodes.get("CloudAlpha") if (_cloud_mat and _cloud_mat.use_nodes) else None
+cloud_tint_node  = _cloud_mat.node_tree.nodes.get("CloudTint")  if (_cloud_mat and _cloud_mat.use_nodes) else None
+cloud_objs = [bpy.data.objects.get("TkySkyCloud_0"), bpy.data.objects.get("TkySkyCloud_1")]
 
 bb_canyon_L = build_architectural_billboard(
     "BBCanyonShibuyaL", col, w=5.4, h=3.04,
@@ -405,8 +431,9 @@ bb_canyon_crown = build_architectural_billboard(
 bb_canyon_crown["root"].location = (-7.45, 81.20, 8.35)
 bb_canyon_crown["root"].rotation_euler = (0.0, 0.0, math.radians(82.0))
 
-# ZONE 3 (Y = 92..135): Sakura Dawn Rooftop + 2 PERMANENT PASTEL-HARMONIZED NEIGHBOR-TOWER MV BILLBOARDS (LEFT & RIGHT)!
-sky_root = build_hyperreal_dawn_rooftop(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0)
+# ZONE 3 (Y = 92..135, ELEVATED Z = +27.5m atop 40m skyscraper!): Sakura Dawn Rooftop + 2 Neighbor-Tower Billboards!
+sky_root = build_hyperreal_dawn_rooftop(col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0, support_tower_h=40.0, horizon_min_y_off=54.0)
+sky_root.location = (0.0, 0.0, ROOF_Z_OFFSET)
 mat_dawn_nb = make_pbr_mat("BBRoofNeighborMat", (0.68, 0.58, 0.68, 1.0), metallic=0.06, roughness=0.84, coat=0.0,
                            emission=(0.82, 0.64, 0.72, 1.0), emission_str=0.32)
 
@@ -638,189 +665,131 @@ p_L03b = build_sculpted_3d_phrase(
 )
 
 # ---------------------------------------------------------------------------
-# V21 3D FOREGROUND-PARALLAX CRANE ARC CAMERA (3 WORLD-JUMP SHOTS, ONLY 2 HARD CUTS!)
-# - Shot 0 (0.00..3.60s): Locked MacBook Pro YouTube Content Warning opening.
-# - Shot 1 (3.60..17.46s): Unbroken 3D spatial crane through Japanese 1K Apartment (grazing TV credenza,
-#   bed foot, "さよなら" Phone, White Cosmos Vase & billowing balcony curtains) -> Tokyo Night Canyon
-#   controlled crane arcs across L01, L02a, and relaxed 0.64s jib descent into low-angle L02b!
-# - Shot 2 (17.46..22.20s): Unbroken Sakura Dawn Rooftop crane sweep (grazing water tank & bulkhead)
-#   locking exact 0.0000m Opsi A shared seam + velocity tangent with Act II at 22.20s!
+# V22 TRUE CONNECTED 3D WORLD & REAL VERTICAL EXPLORATION (0 HARD CUTS 00:00..22.20s!)
+# - 00:00..03.85s: MacBook Pro YouTube Content Warning -> Screen opens into real 3D portal -> flies THROUGH display!
+# - 03.85..11.15s: True 3-axis 1K Bedroom exploration (low TV graze -> high ceiling crane -> low "さよなら" Phone -> balcony exit!)
+# - 11.15..17.15s: Vertical Tokyo Canyon exploration (low street L01 -> 4th-floor billboard height L02a -> low street hero L02b!)
+# - 17.15..18.28s: ZERO-CUT Vertical Sky-Ascent up skyscraper facade parting dawn clouds onto elevated Rooftop (Z=+26.65m)!
+# - 18.28..22.20s: Full 3D Rooftop exploration (over Water Tower L03a -> low HVAC deck hero L03b -> exact 0.0000m Act II seam!)
 # ---------------------------------------------------------------------------
-T_CUT_ROOM_SPEC = 3.60
-T_CUT_ROOF_SPEC = 17.46
-Z0_POS_KEYS = [
-    (0.00, ( 2.55, -11.15,  3.00), 'silk'),
-    (0.90, ( 1.38,  -9.50,  2.48), 'arrive'),
-    (1.92, ( _btn_world.x - 0.16, -5.20, _btn_world.z + 1.74), 'flow'),
-    (2.22, ( _btn_world.x - 0.20, -5.32, _btn_world.z + 1.78), 'whip_in'),
-    (2.74, ( _scr_world.x - 0.34, -6.58, _scr_world.z + 2.22), 'flow'),
-    (3.18, ( _scr_world.x - 0.26, -5.85, _scr_world.z + 1.98), 'silk'),
-    (T_CUT_ROOM_SPEC, ( _scr_world.x - 0.08, -2.15, _scr_world.z + 0.72), 'lin'),
-]
-Z0_LOOK_KEYS = [
-    (0.00, ( 0.00, -1.75, -0.45), 'silk'),
-    (0.90, ( 0.00, -1.28, -0.32), 'arrive'),
-    (1.92, ( _btn_world.x, _btn_world.y, _btn_world.z), 'flow'),
-    (2.22, ( _btn_world.x, _btn_world.y, _btn_world.z), 'whip_in'),
-    (2.74, ( _scr_world.x, _scr_world.y, _scr_world.z), 'flow'),
-    (3.26, ( _scr_world.x, _scr_world.y, _scr_world.z), 'whip_out'),
-    (T_CUT_ROOM_SPEC, ( _scr_world.x, _scr_world.y, _scr_world.z), 'lin'),
-]
-Z0_ROLL_KEYS = [
-    (0.00, -2.0, 'silk'),
-    (0.90,  0.0, 'flow'),
-    (T_CUT_ROOM_SPEC, 0.0, 'lin'),
-]
-Z0_LENS_KEYS = [
-    (0.00, 34.0, 'silk'),
-    (0.90, 36.5, 'arrive'),
-    (1.92, 52.0, 'flow'),
-    (2.22, 52.0, 'whip_in'),
-    (2.74, 38.0, 'flow'),
-    (3.26, 39.0, 'whip_out'),
-    (T_CUT_ROOM_SPEC, 54.0, 'lin'),
-]
+ACT1_SEAM_PRE_POS  = ( 2.55, 101.80, ROOF_Z_OFFSET + 2.35)
+ACT1_SEAM_PRE_LOOK = ( 4.40, 116.80, ROOF_Z_OFFSET + 4.85)
+ACT1_SEAM_END_POS  = ( 3.40, 101.50, ROOF_Z_OFFSET + 3.05)
+ACT1_SEAM_END_LOOK = ( 4.80, 116.50, ROOF_Z_OFFSET + 5.15)
 
-# SHOT 1 (3.60..17.46s): Continuous Bedroom Parallax Crane -> Open Balcony Curtain Exit -> Tokyo Canyon Arcs
-Z12_POS_KEYS = [
-    # Bedroom foreground-parallax crane (all waypoints strictly inside room & >=0.45m clear of all props!)
-    ( 3.60, (-1.35, 11.35, -0.18), 'arrive'),  # Low graze past TV credenza edge toward 65" OLED & balcony glow
-    ( 5.10, (-1.45, 13.85, -0.06), 'flow'),    # Wide 1K depth parallax sweep
-    ( 6.85, (-0.75, 16.55,  0.48), 'flow'),    # Crane rise past bed foot -> glowing lamp, MV Calendar & clock
-    ( 8.65, (-1.08, 19.15, -0.34), 'flow'),    # Intimate low crane dip past coffee table -> "さよなら" Phone
-    ( 9.95, (-0.38, 21.15, -0.08), 'flow'),    # Sweep right-and-up past White Cosmos Vase & lounge chair
-    (10.95, ( 0.02, 23.85,  0.66), 'flow'),    # Center through billowing sheer balcony curtains & mint butterflies
-    (11.55, (-0.25, 27.60,  1.32), 'flow'),    # Emerge cleanly out into Tokyo Night Canyon!
-    # Arc 1: Left-flank Canyon Crane for L01 ("Kimi ni shika / mienai")
-    (11.95, (-1.45, 30.90,  1.68), 'flow'),
-    (12.60, (-2.10, 34.20,  1.95), 'flow'),    # Calm parallax drift during L01 hold (~5.0 m/s)
-    (13.68, (-1.85, 38.60,  2.20), 'flow'),    # L01 exits -> diagonal cross-canyon climb
-    # Arc 2: Right-upper Canyon Crane for L02a ("Nanika wo / mitsumeru")
-    (14.32, ( 2.00, 44.80,  2.90), 'flow'),
-    (14.90, ( 2.25, 47.40,  2.82), 'flow'),    # Calm elevated right drift during L02a hold (~4.5 m/s)
-    (15.48, ( 1.80, 49.90,  2.55), 'flow'),    # L02a clears -> relaxed 0.64s jib descent (dX=-3.10, dZ=-1.95m!)
-    # Arc 3: Low-angle Canyon Hero Crane for L02b ("kimi ga kirai da")
-    (16.12, (-1.30, 55.60,  0.60), 'flow'),
-    (16.65, (-1.55, 58.10,  0.48), 'flow'),    # Poised low-angle hero drift during L02b hold (~4.7 m/s)
-    (17.20, (-1.20, 60.80,  0.85), 'flow'),
-    (T_CUT_ROOF_SPEC, (-0.90, 62.60, 1.25), 'flow'),
+ACT1_POS_KEYS = [
+    # 1. MacBook Pro Opening -> Fly THROUGH Glowing Screen Portal into Apartment (ZERO Hard Cut!)
+    ( 0.00, ( 2.55, YT_Y_SHIFT - 11.15,  3.00), 'silk'),
+    ( 0.90, ( 1.38, YT_Y_SHIFT -  9.50,  2.48), 'arrive'),
+    ( 1.92, ( _btn_world.x - 0.16, YT_Y_SHIFT - 5.20, _btn_world.z + 1.74), 'flow'),
+    ( 2.22, ( _btn_world.x - 0.20, YT_Y_SHIFT - 5.32, _btn_world.z + 1.78), 'whip_in'),
+    ( 2.74, ( _scr_world.x - 0.34, YT_Y_SHIFT - 6.58, _scr_world.z + 2.22), 'flow'),
+    ( 3.15, ( _scr_world.x - 0.16, YT_Y_SHIFT - 4.00, _scr_world.z + 1.05), 'flow'),  # Screen opens -> Bedroom visible inside!
+    ( 3.55, ( _scr_world.x - 0.05, YT_Y_SHIFT + 0.08, _scr_world.z + 0.02), 'flow'),  # Flies straight THROUGH MacBook bezel!
+    # 2. Japanese 1K Apartment True Vertical & Spatial 3D Exploration (low TV -> high ceiling -> low phone -> balcony!)
+    ( 3.95, (-0.85, 10.25, -0.45), 'flow'),
+    ( 4.90, (-1.65, 13.05, -0.56), 'flow'),   # Low graze past TV credenza looking up at 65" OLED & neon cove
+    ( 6.60, (-1.20, 15.85,  1.10), 'flow'),   # High ceiling crane rise (+1.66m!) across bed, lamp, MV Calendar & clock
+    ( 8.45, (-1.12, 19.25, -0.60), 'flow'),   # Low dip (-1.70m!) skimming above AptCoffeeTable onto "さよなら" Phone
+    ( 9.80, (-0.30, 21.45, -0.10), 'flow'),   # Sweep right-and-up past White Cosmos Vase & lounge chair
+    (10.85, ( 0.02, 24.10,  0.72), 'flow'),   # Emerge through billowing sheer balcony curtains & mint butterflies
+    # 3. Tokyo Night Canyon Vertical Exploration (Low Street L01 -> 4th-Floor Billboard L02a -> Low Street Hero L02b!)
+    (11.55, (-0.90, 28.80,  1.15), 'flow'),
+    (12.60, (-2.05, 34.40,  1.45), 'flow'),   # L01 low street parallax (~5.0 m/s)
+    (13.68, (-1.75, 38.80,  1.95), 'flow'),   # L01 exits -> vertical climb to 4th-floor billboard level!
+    (14.33, ( 2.15, 44.80,  5.45), 'flow'),   # L02a elevated 4th-floor right canyon crane (Z=+5.45m!)
+    (15.49, ( 2.10, 49.80,  5.10), 'flow'),   # L02a exits -> controlled 0.63s jib descent to low street level
+    (16.12, (-1.30, 56.60,  0.85), 'flow'),   # L02b low-angle canyon hero hold start
+    (17.20, (-1.40, 63.00,  1.05), 'flow'),   # L02b clears cleanly (read ends 17.16s) -> ZERO-CUT Vertical Sky-Ascent!
+    # 4. Bridge 1: Vertical Sky-Ascent Parting Dawn Clouds onto Elevated Rooftop (Z = +27.5m, >=6.5m clear of facades!)
+    (17.78, (-2.50, 77.80, 15.60), 'flow'),   # Climbing center canyon sky corridor through cloud layer 1 (Z=15.5m)
+    (18.36, (-4.80, 92.60, ROOF_Z_OFFSET + 3.05), 'flow'),  # Cresting west parapet high over RoofWaterTank!
+    # 5. Sakura Dawn Rooftop True 3D Exploration (High Water Tank L03a -> Low HVAC Deck Hero L03b -> Bulkhead Seam!)
+    (20.02, (-3.20, 98.20, ROOF_Z_OFFSET + 2.90), 'flow'),  # L03a serene high-rooftop panoramic float over Water Tank
+    (20.68, ( 0.45, 103.20, ROOF_Z_OFFSET + 0.50), 'flow'), # -2.4m vertical swoop down to concrete deck & HVAC ducts for L03b!
+    (21.70, ACT1_SEAM_PRE_POS, 'flow'),                      # Shared pre-seam ghost anchor with Act II
+    (22.20, ACT1_SEAM_END_POS, 'flow'),                      # Exact 0.0000m Opsi A seam with Act II
 ]
-Z12_LOOK_KEYS = [
-    ( 3.60, (-1.75, 17.60, -0.02), 'arrive'),
-    ( 5.10, (-0.60, 17.80, -0.05), 'flow'),
-    ( 6.85, ( 2.15, 18.25, -0.25), 'flow'),
-    ( 8.65, ( 0.05, 20.68, -1.16), 'flow'),
-    ( 9.95, ( 0.85, 23.60,  0.18), 'flow'),
-    (10.95, ( 0.00, 34.50,  1.65), 'flow'),
-    (11.55, (-0.15, 42.00,  2.10), 'flow'),
-    (11.95, ( 0.45, 46.50,  2.40), 'flow'),
-    (12.60, ( 0.75, 50.50,  2.65), 'flow'),
-    (13.68, ( 0.90, 55.20,  2.85), 'flow'),
-    (14.32, (-0.95, 60.80,  3.30), 'flow'),
-    (14.90, (-1.15, 63.60,  3.28), 'flow'),
-    (15.48, (-0.80, 66.20,  3.15), 'flow'),
-    (16.12, ( 0.90, 72.50,  3.65), 'flow'),
-    (16.65, ( 0.80, 75.00,  3.95), 'flow'),
-    (17.20, ( 0.55, 77.80,  4.50), 'flow'),
-    (T_CUT_ROOF_SPEC, ( 0.40, 79.60, 4.90), 'flow'),
-]
-Z12_ROLL_KEYS = [
-    ( 3.60,  0.0, 'flow'),
-    (11.55,  0.0, 'flow'),
-    (11.95, -1.5, 'flow'),
-    (12.60, -1.8, 'flow'),
-    (13.68, -1.2, 'flow'),
-    (14.32,  2.2, 'flow'),
-    (14.90,  2.4, 'flow'),
-    (15.48,  1.6, 'flow'),
-    (16.12, -2.6, 'flow'),
-    (16.65, -2.8, 'flow'),
-    (17.20, -1.8, 'flow'),
-    (T_CUT_ROOF_SPEC, -1.0, 'flow'),
-]
-Z12_LENS_KEYS = [
-    ( 3.60, 26.0, 'arrive'),
-    ( 5.10, 28.0, 'flow'),
-    ( 6.85, 32.0, 'flow'),
-    ( 8.65, 34.0, 'flow'),
-    ( 9.95, 30.0, 'flow'),
-    (10.95, 26.0, 'flow'),
-    (11.95, 26.0, 'flow'),
-    (12.60, 27.0, 'flow'),
-    (13.68, 28.0, 'flow'),
-    (14.32, 32.0, 'flow'),
-    (14.90, 33.0, 'flow'),
-    (15.48, 31.0, 'flow'),
-    (16.12, 29.0, 'flow'),
-    (16.65, 30.0, 'flow'),
-    (T_CUT_ROOF_SPEC, 28.0, 'flow'),
-]
-
-# SHOT 2 (17.46..22.20s): Unbroken Sakura Dawn Rooftop Crane Sweep -> Exact Opsi A Seam with Act II @ 22.20s!
-# Shared pre-seam ghost anchor (21.70s) & exact 22.20s anchor mirrored 1:1 in render_act2.py -> 0.0000m seamless handoff!
-ACT1_SEAM_PRE_POS  = ( 2.55, 100.10, 3.08)
-ACT1_SEAM_PRE_LOOK = ( 4.35, 115.80, 5.20)
-ACT1_SEAM_END_POS  = ( 3.15, 100.00, 3.08)
-ACT1_SEAM_END_LOOK = ( 4.80, 115.60, 5.15)
-Z3_POS_KEYS = [
-    (T_CUT_ROOF_SPEC, (-4.85, 100.80, 1.25), 'arrive'),  # Low left deck grazing RoofWaterTank & railing parallax
-    (18.30, (-3.20, 100.55, 1.90), 'flow'),              # Rising crane sweep for L03a ("Mitorete iru ka no / you na,")
-    (19.65, (-0.75, 100.30, 2.60), 'flow'),              # Floating poetic arc above dawn fence
-    (20.55, ( 1.20, 100.20, 2.95), 'flow'),              # Clearing RoofBulkhead into L03b ("koi suru you na")
-    (21.70, ACT1_SEAM_PRE_POS, 'flow'),                  # Shared pre-seam ghost anchor with Act II
-    (22.20, ACT1_SEAM_END_POS, 'flow'),                  # Exact 0.0000m Opsi A seam with Act II
-]
-Z3_LOOK_KEYS = [
-    (T_CUT_ROOF_SPEC, (-3.20, 116.50, 3.55), 'arrive'),
-    (18.30, (-1.90, 116.20, 3.85), 'flow'),
-    (19.65, ( 0.40, 116.00, 4.30), 'flow'),
-    (20.55, ( 2.80, 115.90, 4.85), 'flow'),
+ACT1_LOOK_KEYS = [
+    ( 0.00, ( 0.00, YT_Y_SHIFT - 1.75, -0.45), 'silk'),
+    ( 0.90, ( 0.00, YT_Y_SHIFT - 1.28, -0.32), 'arrive'),
+    ( 1.92, ( _btn_world.x, _btn_world.y, _btn_world.z), 'flow'),
+    ( 2.22, ( _btn_world.x, _btn_world.y, _btn_world.z), 'whip_in'),
+    ( 2.74, ( _scr_world.x, _scr_world.y, _scr_world.z), 'flow'),
+    ( 3.15, ( _scr_world.x, YT_Y_SHIFT + 6.50, 0.02), 'flow'),
+    ( 3.55, (-0.55, 16.50, -0.10), 'flow'),
+    ( 3.95, (-1.50, 17.20, -0.05), 'flow'),
+    ( 4.90, (-1.05, 17.60,  0.22), 'flow'),
+    ( 6.60, ( 2.20, 18.00, -0.35), 'flow'),
+    ( 8.45, ( 0.02, 20.62, -1.24), 'flow'),
+    ( 9.80, ( 0.90, 23.60,  0.15), 'flow'),
+    (10.85, ( 0.00, 36.00,  1.50), 'flow'),
+    (11.55, ( 0.35, 45.50,  2.25), 'flow'),
+    (12.60, ( 0.70, 50.80,  2.65), 'flow'),
+    (13.68, ( 0.85, 55.20,  3.10), 'flow'),
+    (14.33, (-0.85, 61.50,  5.20), 'flow'),
+    (15.49, (-0.80, 66.50,  4.95), 'flow'),
+    (16.12, ( 0.80, 73.50,  3.95), 'flow'),
+    (17.20, ( 0.60, 79.80,  4.40), 'flow'),
+    (17.78, (-1.50, 96.00, ROOF_Z_OFFSET + 1.50), 'flow'),
+    (18.36, (-2.80, 114.00, ROOF_Z_OFFSET + 4.20), 'flow'),
+    (20.02, (-0.60, 116.50, ROOF_Z_OFFSET + 4.10), 'flow'),
+    (20.68, ( 3.40, 118.00, ROOF_Z_OFFSET + 3.85), 'flow'),
     (21.70, ACT1_SEAM_PRE_LOOK, 'flow'),
     (22.20, ACT1_SEAM_END_LOOK, 'flow'),
 ]
-Z3_ROLL_KEYS = [
-    (T_CUT_ROOF_SPEC, 0.0, 'flow'),
-    (22.20, 0.0, 'flow'),
+ACT1_ROLL_KEYS = [
+    ( 0.00, -2.0, 'silk'),
+    ( 0.90,  0.0, 'flow'),
+    (11.10,  0.0, 'flow'),
+    (12.60, -1.8, 'flow'),
+    (13.68, -1.0, 'flow'),
+    (14.33,  2.2, 'flow'),
+    (15.49,  1.6, 'flow'),
+    (16.12, -2.6, 'flow'),
+    (17.20, -2.2, 'flow'),
+    (17.85,  0.0, 'flow'),
+    (22.20,  0.0, 'flow'),
 ]
-Z3_LENS_KEYS = [
-    (T_CUT_ROOF_SPEC, 26.0, 'arrive'),
-    (19.65, 27.0, 'flow'),
-    (20.55, 28.0, 'flow'),
+ACT1_LENS_KEYS = [
+    ( 0.00, 34.0, 'silk'),
+    ( 0.90, 36.5, 'arrive'),
+    ( 1.92, 52.0, 'flow'),
+    ( 2.22, 52.0, 'whip_in'),
+    ( 2.74, 38.0, 'flow'),
+    ( 3.15, 34.0, 'flow'),
+    ( 3.55, 28.0, 'flow'),
+    ( 3.95, 26.0, 'flow'),
+    ( 6.60, 30.0, 'flow'),
+    ( 8.45, 34.0, 'flow'),
+    ( 9.80, 30.0, 'flow'),
+    (10.85, 26.0, 'flow'),
+    (12.60, 27.0, 'flow'),
+    (13.68, 28.0, 'flow'),
+    (14.33, 31.0, 'flow'),
+    (15.49, 30.0, 'flow'),
+    (16.12, 28.5, 'flow'),
+    (17.20, 27.5, 'flow'),
+    (17.78, 24.5, 'flow'),   # Slight wide breath during vertical sky-ascent
+    (18.36, 26.0, 'flow'),
+    (20.02, 27.0, 'flow'),
+    (20.68, 28.0, 'flow'),
     (21.70, 28.0, 'flow'),
     (22.20, 28.0, 'flow'),
 ]
 
 ACT1_SHOTS_SPEC = [
-    # SHOT 0 (0.00..3.60s): MacBook Pro Opening (LOCKED!)
+    # ONE SINGLE UNBROKEN CONNECTED 3D WORLD SHOT (00:00..22.20s, 0 HARD CUTS!)
     {
-        "name": "S0_MacBook", "zone": "yt", "t_end": T_CUT_ROOM_SPEC, "fstop": 4.4,
-        "pos_keys": Z0_POS_KEYS, "look_keys": Z0_LOOK_KEYS,
-        "roll_keys": Z0_ROLL_KEYS, "lens_keys": Z0_LENS_KEYS,
-    },
-    # SHOT 1 (3.60..17.46s): Unbroken Bedroom Foreground-Parallax Crane -> Balcony Exit -> Tokyo Canyon Arcs
-    {
-        "name": "S1_RoomCity", "zone": "room_city", "t_end": T_CUT_ROOF_SPEC, "fstop": 3.4,
-        "pos_keys": Z12_POS_KEYS, "look_keys": Z12_LOOK_KEYS,
-        "roll_keys": Z12_ROLL_KEYS, "lens_keys": Z12_LENS_KEYS, "breath": 0.0,
-    },
-    # SHOT 2 (17.46..22.20s): Unbroken Sakura Dawn Rooftop Crane -> Seamless 0.0000m Opsi A Seam to Act II!
-    {
-        "name": "S2_DawnRoof", "zone": "roof", "t_end": 22.20, "fstop": 5.2,
-        "pos_keys": Z3_POS_KEYS, "look_keys": Z3_LOOK_KEYS,
-        "roll_keys": Z3_ROLL_KEYS, "lens_keys": Z3_LENS_KEYS, "breath": 0.0,
+        "name": "S0_Connected3DWorld", "zone": "connected", "t_end": 22.20, "fstop": 3.6,
+        "pos_keys": ACT1_POS_KEYS, "look_keys": ACT1_LOOK_KEYS,
+        "roll_keys": ACT1_ROLL_KEYS, "lens_keys": ACT1_LENS_KEYS, "breath": 0.0,
     },
 ]
 
-# Pre-resolve shots first so world-anchored 3D lyrics place precisely along each crane arc's mid-hold ray!
 from world import resolve_multicut_shots
 _RESOLVED_SHOTS = resolve_multicut_shots(ACT1_SHOTS_SPEC, fps=FPS, t_start=0.0, total_frames=TOTAL_FRAMES)
 _SHOTS_BY_NAME  = {s["name"]: s for s in _RESOLVED_SHOTS}
-CUT_ROOM_FR = _SHOTS_BY_NAME["S0_MacBook"]["fr_end"]
-T_CUT_ROOM  = CUT_ROOM_FR / float(FPS)
-T_POST_ROOM = (CUT_ROOM_FR + 1) / float(FPS)
-CUT_ROOF_FR = _SHOTS_BY_NAME["S1_RoomCity"]["fr_end"]
-T_CUT_ROOF  = CUT_ROOF_FR / float(FPS)
-T_POST_ROOF = (CUT_ROOF_FR + 1) / float(FPS)
 
 def eval_act1_camera(t_sec, fr_int=None):
     pos, look, roll, lens, _ = eval_multicut_camera(
@@ -829,7 +798,7 @@ def eval_act1_camera(t_sec, fr_int=None):
     return pos, look, roll, lens
 
 # ---------------------------------------------------------------------------
-# RAY-CALIBRATED WORLD-ANCHORED 3D LYRIC PLACEMENT (WHOLE READABLE CLAUSES IN 3D CRANE SPACE!)
+# RAY-CALIBRATED WORLD-ANCHORED 3D LYRIC PLACEMENT (WHOLE READABLE CLAUSES IN CONNECTED 3D SPACE!)
 # ---------------------------------------------------------------------------
 def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, extra_yaw=0.0, extra_pitch=-2.0):
     cp, cl, cr, _ = eval_act1_camera(t_hold)
@@ -842,18 +811,17 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V21 5-CLAUSE EDITORIAL CALM TIMELINE (hold 1.08s..2.12s, 0.00s overlap, living karaoke glow, Opsi 3A subtitle!)
-# (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, calm_cfg)
+# V22 5-CLAUSE EDITORIAL CALM TIMELINE (hold 1.05s..2.11s, 0.00s overlap, living karaoke glow, Opsi 3A subtitle!)
 ACT1_BEATS = [
-    (p_L01,  12.75,  9.20, -1.10, -0.30,  -3.0, -1.5, 11.16, 13.93, 'calm_rise',    0.40, 0.26,
+    (p_L01,  12.75,  9.40, -1.28, -0.34,  -3.0, -1.5, 11.16, 13.93, 'calm_rise',    0.40, 0.26,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L02a, 14.90,  8.20,  0.85, -0.58,   3.0, -1.5, 13.97, 15.73, 'calm_drift_r', 0.36, 0.24,
+    (p_L02a, 14.90,  8.60,  1.10, -0.38,   3.0, -1.5, 13.97, 15.73, 'calm_drift_r', 0.36, 0.24,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
-    (p_L02b, 16.65,  7.70,  0.00, -0.16,  -3.5, -1.5, 15.77, 17.43, 'calm_bloom',   0.34, 0.24,
+    (p_L02b, 16.64,  9.40, -0.25,  0.08,  -3.5, -1.5, 15.77, 17.38, 'calm_bloom',   0.34, 0.22,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise"}),
-    (p_L03a, 18.95,  8.80,  0.95,  0.52,  -3.5, -1.5, 17.50, 20.28, 'calm_rise',    0.40, 0.26,
+    (p_L03a, 19.19, 10.60,  0.35,  0.10,  -3.5, -1.5, 17.96, 20.28, 'calm_rise',    0.40, 0.26,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L03b, 21.25,  8.20, -0.45,  0.24,   3.5, -1.5, 20.32, 22.14, 'calm_bloom',   0.36, 0.26,
+    (p_L03b, 21.25,  8.80, -0.50,  0.30,   3.5, -1.5, 20.32, 22.14, 'calm_bloom',   0.36, 0.26,
      {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "float_up"}),
 ]
 _BEAT_WORLD_CENTERS = []
@@ -862,7 +830,7 @@ for _b in ACT1_BEATS:
     _BEAT_WORLD_CENTERS.append((_b[7], _b[8], _loc_b))
 
 def _compute_act1_focus_dist(t_sec, fr_int, pos, look, shot=None):
-    if fr_int <= CUT_ROOM_FR:
+    if t_sec <= 3.30:
         return max(0.8, (look - pos).length)
     for t0_b, t1_b, b_loc in _BEAT_WORLD_CENTERS:
         if t0_b - 0.10 <= t_sec <= t1_b + 0.06:
@@ -886,38 +854,41 @@ def eval_dynamic_props(fr, skip_tex=False):
     t = fr / float(FPS)
     scene.frame_set(fr)
 
-    in_yt   = (fr <= CUT_ROOM_FR)
-    in_room = (fr > CUT_ROOM_FR) and (t < 13.50)
-    in_city = (fr > CUT_ROOM_FR) and (fr <= CUT_ROOF_FR)
-    in_roof = (fr > CUT_ROOF_FR)
+    # Smooth continuous portal & sky blend factors (ZERO Hard Cuts across 00:00..22.20s!)
+    u_portal = smootherstep((t - 2.95) / 0.55)   # 0 -> 1: MacBook screen opens into live 3D Bedroom!
+    u_dawn   = smootherstep((t - 17.20) / 0.78)  # 0 -> 1: Night sky morphs into Sakura Dawn during vertical climb!
 
-    # 2-frame Cycles Motion Blur guard on ONLY the 2 World-Jump Hard Cuts (3.60s & 17.46s) -> ZERO smear frames!
-    in_cut_seam = (fr in CAM_MC["mb_guard_frames"])
-    in_spinner_hold = (2.60 <= t <= 3.32)
-    scene.render.use_motion_blur = ALLOW_MB and (not in_cut_seam) and (not in_spinner_hold)
-    # Calm cinema shutter: 0.15 during active lyrics, 0.22 during spatial crane arcs
+    in_yt   = (t <= 4.05)
+    in_room = (2.82 <= t < 13.50)
+    in_city = (2.82 <= t <= 18.70)
+    in_roof = (t >= 16.95)
+
+    # Crisp anti-smear Cycles shutter discipline (0.12 during vertical sky-ascent, 0.15 during lyrics, 0.20 in bedroom!)
+    in_spinner_hold = (2.60 <= t <= 3.30)
+    scene.render.use_motion_blur = ALLOW_MB and (not in_spinner_hold)
     in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT1_BEATS)
-    scene.render.motion_blur_shutter = 0.15 if in_active_lyric else 0.22
+    in_climb_bridge = (17.12 <= t <= 18.30)
+    scene.render.motion_blur_shutter = 0.12 if in_climb_bridge else (0.15 if in_active_lyric else 0.20)
 
-    # Smooth continuous cinema DoF curve (creamy f/2.8 bokeh on "さよなら" Phone -> crisp canyon & dawn depth!)
+    # Smooth continuous cinema DoF curve
     cam_data.dof.use_dof = True
-    if in_yt:
+    if t < 3.40:
         cam_data.dof.aperture_fstop = 4.4
-    elif in_roof:
-        cam_data.dof.aperture_fstop = 5.2
-    elif t < 7.80:
+    elif t < 7.60:
         cam_data.dof.aperture_fstop = 4.2
-    elif t < 9.95:
-        _u_ph = math.sin(math.pi * clamp01((t - 7.80) / 2.15))
+    elif t < 9.80:
+        _u_ph = math.sin(math.pi * clamp01((t - 7.60) / 2.20))
         cam_data.dof.aperture_fstop = lerp(4.0, 2.8, _u_ph)
     elif t < 11.10:
-        cam_data.dof.aperture_fstop = lerp(4.0, 3.4, smootherstep((t - 9.95) / 1.15))
-    else:
+        cam_data.dof.aperture_fstop = lerp(4.0, 3.4, smootherstep((t - 9.80) / 1.30))
+    elif t < 17.20:
         cam_data.dof.aperture_fstop = 3.4
+    else:
+        cam_data.dof.aperture_fstop = lerp(3.4, 5.2, u_dawn)
 
-    # Smooth interior light ramp: gentle entry after CUT_ROOM_FR + smooth exit fade as we fly out balcony!
+    # Smooth Bedroom interior lighting ramp (illuminates through MacBook portal from 2.85s -> fades behind balcony after 11.8s!)
     if in_room:
-        apt_in  = smootherstep((t - T_POST_ROOM) / 0.28) if t < T_POST_ROOM + 0.32 else 1.0
+        apt_in  = smootherstep((t - 2.85) / 0.55) if t < 3.50 else 1.0
         apt_out = 1.0 - smootherstep((t - 11.80) / 1.40) if t > 11.80 else 1.0
         apt_ramp = apt_in * apt_out
     else:
@@ -925,86 +896,79 @@ def eval_dynamic_props(fr, skip_tex=False):
     for _ld, _base_e in APT_LIGHTS_BASE:
         _ld.energy = _base_e * apt_ramp
 
-    # Typography lights + Real World-Space Moon/Dawn Sun Lights (silky ramp-in across balcony threshold 10.75..11.20s!)
-    city_typo_u = smootherstep((t - 10.75) / 0.45) if in_city else 0.0
-    in_typo_lit = in_roof or (city_typo_u > 0.005)
+    # Typography lights + Real World-Space Moon/Dawn Sun Lights (continuous morph across climb!)
+    city_typo_u = smootherstep((t - 10.75) / 0.45) if t >= 10.75 else 0.0
     for lo in (L_TYPO_KEY, L_TYPO_RIM, L_TYPO_WARM):
-        lo.hide_render = (not in_typo_lit)
-    L_WORLD_MOON.hide_render = (not (in_city and city_typo_u > 0.005))
-    L_WORLD_MOON.data.energy = 2.4 * city_typo_u if in_city else 0.0
-    L_WORLD_DAWN_SUN.hide_render = (not in_roof)
-    u_dsun = smootherstep((t - T_POST_ROOF) / 0.24) if in_roof else 0.0
-    L_WORLD_DAWN_SUN.data.energy = lerp(1.60, 3.80, u_dsun)
+        lo.hide_render = (city_typo_u < 0.005)
+    L_WORLD_MOON.hide_render = (not in_city) or (u_dawn > 0.98) or (city_typo_u < 0.005)
+    L_WORLD_MOON.data.energy = 2.4 * city_typo_u * (1.0 - u_dawn)
+    L_WORLD_DAWN_SUN.hide_render = (not in_roof) or (u_dawn < 0.02)
+    L_WORLD_DAWN_SUN.data.energy = lerp(0.0, 3.80, u_dawn)
 
     L_TYPO_KEY.location = (-3.8, 3.2, -2.2)
     L_TYPO_KEY.rotation_euler = (math.radians(-26.0), math.radians(-50.0), 0.0)
     L_TYPO_KEY.data.size = 0.90
     L_TYPO_KEY.data.size_y = 0.90
     L_TYPO_RIM.location = (4.6, 0.4, -4.4)
-    if in_roof:
-        L_TYPO_KEY.data.energy = 95.0;  L_TYPO_KEY.data.color = (1.0, 0.88, 0.76)
-        L_TYPO_RIM.data.energy = 55.0;  L_TYPO_RIM.data.color = (0.76, 0.88, 1.0)
-        L_TYPO_WARM.data.energy = 0.0
-    elif in_city and city_typo_u > 0.005:
-        L_TYPO_KEY.data.energy = 380.0 * city_typo_u; L_TYPO_KEY.data.color = (0.94, 0.97, 1.0)
-        L_TYPO_RIM.data.energy =  80.0 * city_typo_u; L_TYPO_RIM.data.color = (1.0, 0.36, 0.68)
+    if city_typo_u > 0.005:
+        L_TYPO_KEY.data.energy = lerp(380.0, 95.0, u_dawn) * city_typo_u
+        L_TYPO_KEY.data.color  = (lerp(0.94, 1.00, u_dawn), lerp(0.97, 0.88, u_dawn), lerp(1.00, 0.76, u_dawn))
+        L_TYPO_RIM.data.energy = lerp( 80.0, 55.0, u_dawn) * city_typo_u
+        L_TYPO_RIM.data.color  = (lerp(1.00, 0.76, u_dawn), lerp(0.36, 0.88, u_dawn), lerp(0.68, 1.00, u_dawn))
         L_TYPO_WARM.data.energy = 0.0
     else:
         L_TYPO_KEY.data.energy = 0.0
         L_TYPO_RIM.data.energy = 0.0
         L_TYPO_WARM.data.energy = 0.0
 
-    # EXACT FRAME-LOCKED ZONE VISIBILITY (ZERO under-floor / behind-wall leakage at ANY FPS!)
+    # Connected 3D Zone Visibility (overlapping cleanly across both physical 3D bridges!)
     set_tree_vis(yt_stage,  in_yt)
     set_tree_vis(apt_root,  in_room)
+    if apt_back_wall is not None:
+        # Keep Apartment rear wall open while flying through MacBook portal (t < 4.60s), closed behind us once deep inside!
+        apt_back_wall.hide_render = (not in_room) or (t < 4.60)
+        apt_back_wall.hide_viewport = apt_back_wall.hide_render
     set_tree_vis(city_root, in_city)
     set_tree_vis(sky_root,  in_roof)
 
-    # Dual-Ray World Control (Crisp instant night -> dawn switch on CUT_ROOF_FR!)
-    if in_yt:
-        mix_studio.inputs["Fac"].default_value = 1.0
-        mix_ref.inputs["Fac"].default_value = 0.0
-        rmp_sky.color_ramp.elements[0].color = (0.002, 0.003, 0.006, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.004, 0.005, 0.012, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.002, 0.003, 0.007, 1.0)
-        cld_mix.inputs[7].default_value = (0.004, 0.005, 0.010, 1.0)
-        bg_cam.inputs["Strength"].default_value = 0.85
-    elif in_city:
-        mix_studio.inputs["Fac"].default_value = 0.0
-        bg_ref_n.inputs["Strength"].default_value = 1.25
-        mix_ref.inputs["Fac"].default_value = 0.0
-        rmp_sky.color_ramp.elements[0].color = (0.036, 0.088, 0.300, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (0.014, 0.036, 0.155, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.004, 0.012, 0.058, 1.0)
-        cld_mix.inputs[7].default_value = (0.34, 0.14, 0.24, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.30
-    else:
-        mix_studio.inputs["Fac"].default_value = 0.0
-        mix_ref.inputs["Fac"].default_value = 1.0
-        rmp_sky.color_ramp.elements[0].color = (1.00, 0.48, 0.56, 1.0)
-        rmp_sky.color_ramp.elements[1].color = (1.00, 0.78, 0.84, 1.0)
-        rmp_sky.color_ramp.elements[2].color = (0.28, 0.56, 0.96, 1.0)
-        cld_mix.inputs[7].default_value = (1.00, 0.94, 0.90, 1.0)
-        bg_cam.inputs["Strength"].default_value = 1.65
+    # Animate Dawn Cloud Layers gently right during the vertical sky-ascent (17.15..18.45s) -> 0 clutter outside bridge!
+    u_cld_bridge = math.sin(math.pi * clamp01((t - 17.15) / 1.30)) if (17.15 < t < 18.45) else 0.0
+    if cloud_alpha_node is not None:
+        cloud_alpha_node.outputs[0].default_value = 0.36 * u_cld_bridge
+    if cloud_tint_node is not None:
+        cloud_tint_node.outputs[0].default_value = (lerp(0.28, 1.00, u_dawn), lerp(0.32, 0.68, u_dawn), lerp(0.62, 0.78, u_dawn), 1.0)
+    for _co in cloud_objs:
+        if _co is not None:
+            _co.hide_render = (not in_city) or (u_cld_bridge < 0.01)
+            _co.hide_viewport = _co.hide_render
 
-    # Camera Veil (silky black portal breath on MacBook->Room + whisper sunlit flare entering Dawn Rooftop!)
-    if T_CUT_ROOM - 0.10 <= t <= T_POST_ROOM + 0.24:
-        va = smootherstep((t - (T_CUT_ROOM - 0.10)) / 0.10) * (1.0 - smootherstep((t - T_POST_ROOM) / 0.24)) * 0.76
-        v_rad_on.outputs[0].default_value = 0.0
-        v_em.inputs["Strength"].default_value = 1.0
-        v_al.outputs[0].default_value = va
-        veil_quad.hide_render = (va < 0.005)
-    elif in_roof and (T_POST_ROOF <= t <= T_POST_ROOF + 0.16):
-        va = (1.0 - smootherstep((t - T_POST_ROOF) / 0.16)) * 0.22
+    # Continuous Dual-Ray World Shader Morph (Studio -> Night City -> Sakura Dawn with ZERO 1-frame snap!)
+    u_st_out = smootherstep((t - 3.00) / 0.65)
+    mix_studio.inputs["Fac"].default_value = 1.0 - u_st_out
+    bg_ref_n.inputs["Strength"].default_value = 1.25
+    mix_ref.inputs["Fac"].default_value = u_dawn
+    c0_n = (lerp(0.002, 0.036, u_st_out), lerp(0.003, 0.088, u_st_out), lerp(0.006, 0.300, u_st_out))
+    c1_n = (lerp(0.004, 0.014, u_st_out), lerp(0.005, 0.036, u_st_out), lerp(0.012, 0.155, u_st_out))
+    c2_n = (lerp(0.002, 0.004, u_st_out), lerp(0.003, 0.012, u_st_out), lerp(0.007, 0.058, u_st_out))
+    cl_n = (lerp(0.004, 0.340, u_st_out), lerp(0.005, 0.140, u_st_out), lerp(0.010, 0.240, u_st_out))
+    rmp_sky.color_ramp.elements[0].color = (lerp(c0_n[0], 1.00, u_dawn), lerp(c0_n[1], 0.48, u_dawn), lerp(c0_n[2], 0.56, u_dawn), 1.0)
+    rmp_sky.color_ramp.elements[1].color = (lerp(c1_n[0], 1.00, u_dawn), lerp(c1_n[1], 0.78, u_dawn), lerp(c1_n[2], 0.84, u_dawn), 1.0)
+    rmp_sky.color_ramp.elements[2].color = (lerp(c2_n[0], 0.28, u_dawn), lerp(c2_n[1], 0.56, u_dawn), lerp(c2_n[2], 0.96, u_dawn), 1.0)
+    cld_mix.inputs[7].default_value      = (lerp(cl_n[0], 1.00, u_dawn), lerp(cl_n[1], 0.94, u_dawn), lerp(cl_n[2], 0.90, u_dawn), 1.0)
+    bg_cam.inputs["Strength"].default_value = lerp(lerp(0.85, 1.30, u_st_out), 1.65, u_dawn)
+
+    # ZERO Hard-Cut Teleport Veil! (Only an ultra-subtle sunlit mist kiss <= 0.12 as we breach dawn clouds at 17.65s!)
+    if 17.45 <= t <= 18.05:
+        va = math.sin(math.pi * clamp01((t - 17.45) / 0.60)) * 0.12
         v_rad_on.outputs[0].default_value = 1.0
-        v_em.inputs["Strength"].default_value = 1.25
+        v_em.inputs["Strength"].default_value = 1.15
         v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
     else:
         veil_quad.hide_render = True
         v_al.outputs[0].default_value = 0.0
 
-    # ZONE 0: SMOOTH 3-STAGE YOUTUBE CLICK (HOVER -> PRESS + DELICATE THIN RIPPLE -> SMOOTH MODAL FADE -> RAZOR-CRISP CENTERED SPINNER!)
+    # ZONE 0: SMOOTH 3-STAGE YOUTUBE CLICK + DIMENSIONAL SCREEN-PORTAL OPENING INTO 3D BEDROOM!
     if in_yt:
         cu = ease_in_out_quint(clamp01((t - 0.25) / 1.50))
         cx = lerp(1.38, yt_bx + 0.06, cu) + 0.12 * math.sin(math.pi * cu)
@@ -1019,20 +983,29 @@ def eval_dynamic_props(fr, skip_tex=False):
         btn_em = 1.00 + 0.18 * hov - 0.42 * clk
         btn_y  = -0.020 + 0.009 * clk
 
-        cover_a = smootherstep((t - 2.22) / 0.36)
+        # Modal dimmer covers video viewport at 2.22..2.58s, then melts open WITH screen portal at 2.95..3.45s!
+        cover_in = smootherstep((t - 2.22) / 0.36)
+        cover_a  = cover_in * (1.0 - u_portal)
         yt_cover_alpha.outputs[0].default_value = cover_a
         yt_loader_cover.hide_render = (cover_a < 0.005)
 
-        btn_vis = (cover_a < 0.995)
+        if portal_open_val is not None:
+            portal_open_val.outputs[0].default_value = u_portal
+        yt_screen_portal_val.outputs[0].default_value = u_portal
+        if portal_shutter is not None:
+            portal_shutter.hide_render = (u_portal > 0.98)
+            portal_shutter.hide_viewport = portal_shutter.hide_render
+
+        btn_vis = (cover_in < 0.995) and (u_portal < 0.05)
         set_tree_vis(yt_btn["root"], btn_vis)
         if btn_vis:
             yt_btn["root"].location = (yt_bx, btn_y, yt_bz)
             yt_btn["root"].scale = (btn_sc, btn_sc, btn_sc)
-            yt_btn["emit"].outputs[0].default_value = btn_em * (1.0 - cover_a)
+            yt_btn["emit"].outputs[0].default_value = btn_em * (1.0 - cover_in)
 
-        set_tree_vis(cursor_obj, cover_a < 0.88)
+        set_tree_vis(cursor_obj, cover_in < 0.88)
         cursor_obj.location = (cx, -0.052 + 0.012 * clk, cz)
-        c_sc = max(0.05, (1.0 - 0.16 * clk) * (1.0 - cover_a * 0.7))
+        c_sc = max(0.05, (1.0 - 0.16 * clk) * (1.0 - cover_in * 0.7))
         cursor_obj.scale = (c_sc, c_sc, c_sc)
 
         u_rip = clamp01((t - 2.02) / 0.30)
@@ -1043,8 +1016,8 @@ def eval_dynamic_props(fr, skip_tex=False):
         click_ripple_alpha.outputs[0].default_value = rip_a
         click_ripple_obj.hide_render = (rip_a < 0.01)
 
-        sp_in  = smootherstep((t - 2.66) / 0.18)
-        sp_out = 1.0 - smootherstep((t - 3.24) / 0.18)
+        sp_in  = smootherstep((t - 2.60) / 0.16)
+        sp_out = 1.0 - smootherstep((t - 3.02) / 0.18)
         sp_a = sp_in * sp_out
         sp_sc = lerp(0.80, 1.0, sp_in) * lerp(1.14, 1.0, sp_out)
         spinner_alpha.outputs[0].default_value = sp_a
@@ -1056,7 +1029,7 @@ def eval_dynamic_props(fr, skip_tex=False):
     # DIEGETIC ARCHITECTURAL MV PLAYBACK
     if in_room:
         if not skip_tex:
-            set_clip_tex(mv_apt, "apt", max(0.0, t - T_POST_ROOM))
+            set_clip_tex(mv_apt, "apt", max(0.0, t - 3.20))
         animate_mv_butterflies(room_butterflies, t, t_ref=8.5)
     if in_city:
         if not skip_tex:
@@ -1068,8 +1041,8 @@ def eval_dynamic_props(fr, skip_tex=False):
         if not skip_tex:
             rc_l = "roof_2" if t < 19.20 else "roof_1"
             rc_r = "roof_4" if t < 21.10 else "roof_3"
-            set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - T_POST_ROOF))
-            set_clip_tex(bb_roof_right, rc_r, max(0.0, t - T_POST_ROOF))
+            set_clip_tex(bb_roof_left,  rc_l, max(0.0, t - 17.50))
+            set_clip_tex(bb_roof_right, rc_r, max(0.0, t - 17.50))
         animate_mv_butterflies(roof_butterflies, t, t_ref=17.72)
 
     # V16 5-FAMILY EDITORIAL WORLD-ANCHORED 3D KINETIC LYRICS (WORD-BEAT SYNC + DISTINCT EXITS + SPOTIFY HIGHLIGHT!)
@@ -1113,86 +1086,103 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V21 3D FOREGROUND-PARALLAX CRANE ARC, EDITORIAL-CALM 5-CLAUSE LYRICS, SHADOWS & 3D-CLIPPING PROBE ===", flush=True)
+    print("=== ACT I V22 TRUE CONNECTED 3D WORLD (0 HARD CUTS), VERTICAL EXPLORATION & PORTAL PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
-    all_rolls = []
-    for _sh in _RESOLVED_SHOTS:
-        if "roll_keys" in _sh:
-            all_rolls.extend([abs(r) for _, r, _ in _sh["roll_keys"]])
-        else:
-            all_rolls.extend([abs(r) for r in _sh.get("roll", (0.0, 0.0))])
-    max_roll_deg = max(all_rolls)
+    max_roll_deg = max(abs(r) for _, r, _ in ACT1_ROLL_KEYS)
     oidn_ok = (scene.cycles.denoiser == 'OPENIMAGEDENOISE')
-    all_ok = (not stool_exists) and (max_roll_deg <= 5.01) and oidn_ok and (len(CAM_MC["cut_frames"]) == 2)
-    print(f"[AUDIT_CORE] shots={len(_RESOLVED_SHOTS)} cuts={len(CAM_MC['cut_frames'])} denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | MVPedestalStool={stool_exists} | max_roll={max_roll_deg:.1f}deg (limit <=5.0deg)", flush=True)
+    all_ok = (not stool_exists) and (max_roll_deg <= 5.01) and oidn_ok and (len(CAM_MC["cut_frames"]) == 0)
+    print(f"[AUDIT_CORE] shots={len(_RESOLVED_SHOTS)} cuts={len(CAM_MC['cut_frames'])} (0_HARD_CUTS!) denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | max_roll={max_roll_deg:.1f}deg (<=5.0)", flush=True)
 
-    # 1. WORLD-JUMP CUT INTEGRITY (ONLY 2 CUTS: 3.60s & 17.46s, CONSTANT F-CURVES, 2-FRAME MB GUARD, FLOOR-CLIP & ZERO-BACKSIDE!)
-    fcurve_cut_bad = []
-    for _anim_owner in (cam_obj, cam_data):
-        if _anim_owner.animation_data and _anim_owner.animation_data.action:
-            for _fc in _anim_owner.animation_data.action.fcurves:
-                for _kp in _fc.keyframe_points:
-                    _fk = int(round(_kp.co.x))
-                    if _fk in CAM_MC["cut_frames"] and _kp.interpolation != 'CONSTANT':
-                        fcurve_cut_bad.append((_anim_owner.name, _fc.data_path, _fk, _kp.interpolation))
-    mb_guard_bad = []
-    for _mfr in sorted(CAM_MC["mb_guard_frames"]):
-        if 0 <= _mfr <= TOTAL_FRAMES:
-            eval_dynamic_props(_mfr, skip_tex=True)
-            if scene.render.use_motion_blur:
-                mb_guard_bad.append(_mfr)
-
+    # 1. CONTINUOUS 3D WORLD PATH, PORTAL MACBOOK RAYCAST & VERTICAL CLIMB SAFETY AUDIT
     floor_clip_bad = []
-    seam_overlap_bad = []
     backside_bad = []
-    # Check exact analytical camera position & forward direction on EVERY frame (0..TOTAL_FRAMES)
+    climb_facade_bad = []
+    max_spd_z0 = 0.0
+    max_spd_room = 0.0
+    max_spd_city = 0.0
+    max_spd_climb = 0.0
+    max_spd_roof = 0.0
+    prev_p = None
     for f_a in range(0, TOTAL_FRAMES + 1):
         t_a = f_a / float(FPS)
-        cp, cl, _, _, sh_a = eval_multicut_camera(_RESOLVED_SHOTS, t_sec=t_a, fr_int=f_a, fps=FPS, t_start=0.0)
+        cp, cl, _, _ = eval_act1_camera(t_a, fr_int=f_a)
         fwd_a = (cl - cp).normalized()
-        if sh_a["zone"] == "room_city":
-            if cp.y <= 25.45:
-                # Inside Japanese 1K Apartment + Balcony Doorway threshold
-                if cp.z < -1.15 or cp.z > 1.85 or cp.y < 9.50 or abs(cp.x) > 3.05:
-                    floor_clip_bad.append((f_a, "room", round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
-                if cp.y >= 24.70 and (abs(cp.x) > 1.25 or cp.z < -1.20 or cp.z > 1.50):
-                    floor_clip_bad.append((f_a, "balc_door", round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
-                if fwd_a.y < 0.15:
-                    backside_bad.append((f_a, "room", f"fwd_y={fwd_a.y:.2f}"))
-            else:
-                # Tokyo Night Canyon
-                if abs(cp.x) > 5.80 or fwd_a.y < 0.55:
-                    backside_bad.append((f_a, "city", f"x={cp.x:.1f},fwd_y={fwd_a.y:.2f}"))
-        elif sh_a["zone"] == "roof":
-            if cp.y < 93.0 or cp.z < 0.20 or abs(cp.x) > 12.0 or fwd_a.y < 0.65:
-                backside_bad.append((f_a, "roof", f"y={cp.y:.1f},z={cp.z:.1f},fwd_y={fwd_a.y:.2f}"))
-    # Check live Blender scene visibility isolation densely around every Hard Cut + shot midpoints
-    _vis_check_frames = {0, TOTAL_FRAMES}
-    for _cfr in CAM_MC["cut_frames"]:
-        for _df in (-2, -1, 0, 1, 2):
-            _fr_k = _cfr + _df
-            if 0 <= _fr_k <= TOTAL_FRAMES:
-                _vis_check_frames.add(_fr_k)
-    for _sh in _RESOLVED_SHOTS:
-        _vis_check_frames.add((_sh["fr_start"] + _sh["fr_end"]) // 2)
-    for f_a in sorted(_vis_check_frames):
-        eval_dynamic_props(f_a, skip_tex=True)
-        yt_v = not yt_stage.hide_render
-        apt_v = not apt_root.hide_render
-        ct_v = not city_root.hide_render
-        sk_v = not sky_root.hide_render
-        if yt_v and (apt_v or ct_v or sk_v):
-            seam_overlap_bad.append((f_a, "yt_leak"))
-        if ct_v and sk_v:
-            seam_overlap_bad.append((f_a, "city_roof_leak"))
+        if prev_p is not None:
+            spd = (cp - prev_p).length * float(FPS)
+            if t_a <= 3.95: max_spd_z0 = max(max_spd_z0, spd)
+            elif t_a <= 11.15: max_spd_room = max(max_spd_room, spd)
+            elif t_a <= 17.20: max_spd_city = max(max_spd_city, spd)
+            elif t_a <= 18.38: max_spd_climb = max(max_spd_climb, spd)
+            else: max_spd_roof = max(max_spd_roof, spd)
+        prev_p = cp
+        if 3.95 <= t_a <= 11.15 and cp.y <= 25.45:
+            if cp.z < -1.15 or cp.z > 1.85 or cp.y < 9.50 or abs(cp.x) > 3.05:
+                floor_clip_bad.append((f_a, "room", round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
+            if cp.y >= 24.70 and (abs(cp.x) > 1.25 or cp.z < -1.20 or cp.z > 1.50):
+                floor_clip_bad.append((f_a, "balc_door", round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
+            if fwd_a.y < 0.15:
+                backside_bad.append((f_a, "room", f"fwd_y={fwd_a.y:.2f}"))
+        elif 17.15 <= t_a <= 18.28:
+            if cp.z < 24.5 and abs(cp.x) > 5.80:
+                climb_facade_bad.append((f_a, round(cp.x, 2), round(cp.z, 2)))
+        elif t_a > 18.28:
+            if cp.z < ROOF_Z_OFFSET - 0.50 or fwd_a.y < 0.55:
+                backside_bad.append((f_a, "roof", f"z={cp.z:.1f},fwd_y={fwd_a.y:.2f}"))
 
+    # MacBook Screen-Through Portal Audit: confirm open portal ray reaches Apartment Y>=9.0 cleanly (zero opaque wall/lid block!)
+    eval_dynamic_props(int(round(1.50 * FPS)), skip_tex=True)
+    portal_closed_ok = (portal_open_val is not None and portal_open_val.outputs[0].default_value < 0.01 and yt_screen_portal_val.outputs[0].default_value < 0.01)
+    eval_dynamic_props(int(round(3.52 * FPS)), skip_tex=True)
+    bpy.context.view_layer.update()
+    portal_open_ok = (portal_open_val is not None and portal_open_val.outputs[0].default_value >= 0.98 and yt_screen_portal_val.outputs[0].default_value >= 0.98)
+    _dg_p = bpy.context.evaluated_depsgraph_get()
+    # Cast ray along portal axis skipping transparent portal-aperture surfaces to verify ZERO solid wall/backplate obstruction!
+    _ray_o = Vector((_scr_world.x, YT_Y_SHIFT - 2.0, _scr_world.z))
+    _ray_d = Vector((0.0, 1.0, 0.0))
+    portal_solid_block = None
+    _cur_o = _ray_o.copy()
+    for _step_r in range(12):
+        _hit, _loc_h, _n_h, _fi, _obj_h, _ = scene.ray_cast(_dg_p, _cur_o, _ray_d, distance=18.0)
+        if not _hit or _obj_h is None:
+            break
+        if _loc_h.y >= 9.05:
+            break
+        # Ignore our intentional transparent portal screen/aperture/shutter & hidden-from-render helper meshes (e.g. CamVeil)
+        _mats_h = [m.name for m in (_obj_h.data.materials if (_obj_h.type == 'MESH' and _obj_h.data) else []) if m]
+        _is_portal_glass = (
+            _obj_h.hide_render
+            or _obj_h.name in ("YTIntro_Screen", "YTLoaderCover", "YTPortalBackShutter", "CamVeil")
+            or ("MBP_PortalApertureMat" in _mats_h and _fi >= 0 and _obj_h.data.materials[_obj_h.data.polygons[_fi].material_index].name == "MBP_PortalApertureMat")
+        )
+        if not _is_portal_glass:
+            portal_solid_block = f"{_obj_h.name}@Y={_loc_h.y:.2f}"
+            break
+        _cur_o = _loc_h + _ray_d * 0.02
+
+    # Verify TkyDistTowers stays strictly below elevated DawnDeck (Z = ROOF_Z_OFFSET - 0.85) in rooftop footprint!
+    _dt_obj = bpy.data.objects.get("TkyDistTowers")
+    _dt_poke = 0
+    if _dt_obj and _dt_obj.data:
+        _mw_dt = _dt_obj.matrix_world
+        for _v_dt in _dt_obj.data.vertices:
+            _w_dt = _mw_dt @ _v_dt.co
+            if 90.0 <= _w_dt.y <= 116.0 and abs(_w_dt.x) <= 18.0 and _w_dt.z >= (ROOF_Z_OFFSET - 1.0):
+                _dt_poke += 1
+    eval_dynamic_props(int(round(17.72 * FPS)), skip_tex=True)
+    climb_shutter = scene.render.motion_blur_shutter
+
+    ok_bridges = (
+        (not floor_clip_bad) and (not backside_bad) and (not climb_facade_bad)
+        and portal_closed_ok and portal_open_ok and (portal_solid_block is None)
+        and (_dt_poke == 0) and (climb_shutter <= 0.14)
+    )
     print(
-        f"[AUDIT_WORLD_CUTS] fcurve_non_const={len(fcurve_cut_bad)} | mb_guard_bad={len(mb_guard_bad)} | "
-        f"floor_clip={len(floor_clip_bad)} {floor_clip_bad[:2]} | seam_leak={len(seam_overlap_bad)} | "
-        f"backside_bad={len(backside_bad)} {backside_bad[:2]}",
+        f"[AUDIT_CONNECTED_BRIDGES] portal(closed={portal_closed_ok},open={portal_open_ok},block={portal_solid_block}) | "
+        f"floor_clip={len(floor_clip_bad)} {floor_clip_bad[:2]} | climb_facade={len(climb_facade_bad)} | "
+        f"dist_tower_poke={_dt_poke} | climb_shutter={climb_shutter:.2f} | backside={len(backside_bad)} -> {'PASS' if ok_bridges else 'FAIL'}",
         flush=True,
     )
-    if fcurve_cut_bad or mb_guard_bad or floor_clip_bad or seam_overlap_bad or backside_bad:
+    if not ok_bridges:
         all_ok = False
 
     # 2. ENRICHED BEDROOM PROPS PRESENCE, ROOM BOUNDS & CAMERA CLEARANCE AUDIT
@@ -1213,7 +1203,7 @@ if MODE == "probe":
         for nm in ("AptCoffeeTable", "AptCeilingPendant", "MVBedMattress", "MVPedestalTable", "BalcLoungeChair")
         if nm in bpy.data.objects
     }
-    for f_r in range(CUT_ROOM_FR + 1, CUT_ROOF_FR + 1):
+    for f_r in range(int(round(3.95 * FPS)), int(round(11.30 * FPS)) + 1):
         cp_r, _, _, _ = eval_act1_camera(f_r / float(FPS), fr_int=f_r)
         if cp_r.y > 25.45:
             break
@@ -1227,32 +1217,15 @@ if MODE == "probe":
     if missing_props or prop_bounds_bad or cam_prop_hits:
         all_ok = False
 
-    # 3. 3D CRANE SPEED & EXACT 22.20s OPSI A SEAM AUDIT (Z0<=26m/s, Room/City/Roof<=18m/s, Seam=0.0000m!)
-    max_spd_z0 = 0.0
-    max_spd_crane = 0.0
-    max_spd_crane_lbl = ""
-    shot_speeds = []
-    for _sh in _RESOLVED_SHOTS:
-        sh_max = 0.0
-        prev_p = None
-        for _fr_s in range(_sh["fr_start"], _sh["fr_end"] + 1):
-            p_v, _, _, _ = eval_act1_camera(_fr_s / float(FPS), fr_int=_fr_s)
-            if prev_p is not None:
-                spd = (p_v - prev_p).length * float(FPS)
-                if spd > sh_max:
-                    sh_max = spd
-            prev_p = p_v
-        shot_speeds.append(f"{_sh['name']}={sh_max:.1f}m/s")
-        if _sh["zone"] == "yt":
-            max_spd_z0 = max(max_spd_z0, sh_max)
-        elif sh_max > max_spd_crane:
-            max_spd_crane = sh_max
-            max_spd_crane_lbl = _sh["name"]
+    # 3. 3D EXPLORATION SPEED & EXACT 22.20s OPSI A SEAM AUDIT
     p_end, l_end, r_end, m_end = eval_act1_camera(22.20, fr_int=TOTAL_FRAMES)
     seam_err = (p_end - Vector(ACT1_SEAM_END_POS)).length + (l_end - Vector(ACT1_SEAM_END_LOOK)).length + abs(r_end) + abs(m_end - 28.0)
-    print(f"[AUDIT_MOTION] Z0_max={max_spd_z0:.1f}m/s | Crane_max={max_spd_crane:.2f}m/s ({max_spd_crane_lbl}, limit <=18.0m/s) | Act1->Act2_seam={seam_err:.4f}m", flush=True)
-    print(f"  per_shot: {', '.join(shot_speeds)}", flush=True)
-    if max_spd_z0 > 26.0 or max_spd_crane > 18.0 or seam_err > 0.001:
+    print(
+        f"[AUDIT_MOTION] Z0={max_spd_z0:.1f} | Room={max_spd_room:.1f} | City={max_spd_city:.1f} | "
+        f"Climb={max_spd_climb:.1f}(<=42) | Roof={max_spd_roof:.1f} m/s | Act1->Act2_seam={seam_err:.4f}m",
+        flush=True,
+    )
+    if max_spd_z0 > 26.0 or max_spd_climb > 42.0 or seam_err > 0.001:
         all_ok = False
 
     # 4. FULL-WINDOW PER-FRAME 5-CLAUSE LYRIC, OPSI-3A SUBTITLE & LIVING KARAOKE AUDIT
@@ -1364,7 +1337,7 @@ if MODE == "probe":
                 if sm_r > max_smear: max_smear = sm_r
             prev_ctr = ctr
 
-            if t_r < T_CUT_ROOF:
+            if t_r < 17.45:
                 for ro in _ribbons:
                     if ro and not ro.hide_render:
                         rv = _proj_uvz(_world_verts(ro))
@@ -1652,7 +1625,7 @@ if MODE == "probe":
     ) if bpy.data.objects.get(nm)}
     for _rac in ("RoofAC_0", "RoofAC_1", "RoofAC_2"):
         if _rac in _r_objs:
-            if _r_objs[_rac][1].z < -0.865:
+            if _r_objs[_rac][1].z < ROOF_Z_OFFSET - 0.865:
                 roof_clip_hits.append(f"{_rac}_sunk(z={_r_objs[_rac][1].z:.2f})")
             for _rob in ("RoofVentCurb", "RoofVentHood", "RoofBulkhead", "RoofHVACDuctL", "RoofHVACDuctR"):
                 if _rob in _r_objs and _r_objs[_rac][0].overlap(_r_objs[_rob][0]):

@@ -291,6 +291,10 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         seg_oc = 2.0 * r_oculus * math.sin(d_ang * 0.5) + 0.15
         _add_box(bm_rib, r_oculus * math.sin(am), cy_center + r_oculus * math.cos(am), 16.65,
                  seg_oc, 0.55, 0.52, rot_z=-am)
+        # Luminous inner Oculus skylight guide trim (R = 8.46m, clear of steel ring -> visible from Rooftop leap!)
+        bm_oc_glow = bm_cr if (si % 4 == 0) else bm_cb
+        _add_box(bm_oc_glow, 8.46 * math.sin(am), cy_center + 8.46 * math.cos(am), 16.65,
+                 seg_oc - 0.12, 0.08, 0.12, rot_z=-am)
         # Radial roof truss spoke connecting pier top to oculus ring
         rm_sp = 0.5 * (r_oculus + radius)
         len_sp = radius - r_oculus
@@ -527,23 +531,25 @@ def build_rotunda_zero_g_sheets(col, parent, tex_assets_dir, cy_center=170.0, ra
         (0.22, 0.28, 0.74, 0.80), (0.10, 0.35, 0.62, 0.88),
     ]
     sheets = []
-    # 12 High-Vault Zero-G Sheets (Z = 5.8..12.8m, R = 12.2..18.2m -> majestic upward drift above lyric corridor!)
+    # 12 High-Vault Zero-G Sheets (Z = 6.2..12.6m, R = 14.0..18.8m -> strictly OUTSIDE R=8.8m Oculus dive funnel!)
     #  8 Mid-Perimeter Zero-G Sheets (Z = -0.6..2.6m, R = 16.5..19.2m -> softly bokeh-blurred behind lyrics at f/2.0!)
-    #  4 Foreground-Parallax Flank Zero-G Sheets (Z = 0.6..4.0m, R = 10.6..12.4m -> outer edges of crescent arc!)
+    #  4 Foreground-Parallax Flank Zero-G Sheets placed clear of Oculus/Mezzanine/Compass lyric sightlines!
     for idx in range(24):
         is_high = (idx < 12)
         is_fg   = (idx >= 20)
         if is_high:
-            ang_deg = -115.0 + (idx / 11.0) * 230.0 + rng.uniform(-5.0, 5.0)
-            rad = rng.uniform(12.2, 18.2)
-            z0 = rng.uniform(5.8, 12.4)
+            # Split cleanly around North Portal corridor (|ang| >= 30 deg -> 0% L08 occlusion, frames portal wings!)
+            high_angles = [-128.0, -108.0, -88.0, -68.0, -48.0, -30.0, 30.0, 48.0, 68.0, 88.0, 108.0, 128.0]
+            ang_deg = high_angles[idx] + rng.uniform(-3.0, 3.0)
+            rad = rng.uniform(14.0, 18.8)
+            z0 = rng.uniform(6.2, 12.6)
             w_s = rng.uniform(0.56, 0.82)
         elif is_fg:
             fg_specs = [
-                (-118.0, 13.0, 4.60, 0.46),
-                ( -46.0, 11.8, 3.60, 0.46),
-                ( +46.0, 12.2, 3.90, 0.46),
-                (+126.0, 11.2, 1.40, 0.44),
+                (-136.0, 13.8, 7.80, 0.46),
+                ( -52.0, 14.6, 5.20, 0.46),
+                ( +52.0, 14.8, 3.80, 0.46),
+                (+132.0, 13.4, 0.85, 0.44),
             ]
             ang_deg, rad, z0, w_s = fg_specs[idx - 20]
         else:

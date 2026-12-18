@@ -1245,7 +1245,7 @@ def build_draped_linen_curtain(name, col, x_center, y_pos, z_center, width, heig
 # Eliminates bare pitch-black void: curved dark midnight-teal studio backdrop
 # catching soft Sakura-Coral & Aqua-Mint rim light + stand + OOF desk props & bokeh!
 # ---------------------------------------------------------------------------
-def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_assets_dir=None):
+def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_assets_dir=None, portal_mode=False):
     """
     V12 APPLE COMMERCIAL-GRADE 92K-VERTEX MACBOOK PRO 3D STUDIO:
     - ZERO overblown white keycap gap glow (MBPKeyUnderGlow deleted; ONLY sculpted 3D QWERTY legends on Object_10
@@ -1332,23 +1332,45 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
         scale=(0.35, 0.35, 0.35), tint=(0.075, 0.105, 0.165, 1.0), tint_fac=0.86,
         rough_mult=0.95, rough_add=0.08, normal_str=0.88, coat=0.0
     )
-    sbox("YTBackWall", (0.0, 4.8, 1.2), (28.0, 0.3, 14.0), mat_bgwall)
+    wall_y = 2.45 if portal_mode else 4.80
+    slat_y = wall_y - 0.18
+    shelf_y = wall_y - 0.62 if portal_mode else 4.05
+    led_y   = wall_y - 0.28 if portal_mode else 4.48
+    art_y   = wall_y - 0.44 if portal_mode else 4.28
+    portal_open_val = None
+    portal_shutter = None
+
+    if portal_mode:
+        # Real rectangular portal aperture strictly behind MacBook lid (|X|<2.58, Z[-1.58,+1.64]) -> 0% visible at 0..2.9s,
+        # opens straight into 3D Japanese 1K Apartment behind the screen as camera flies THROUGH the display!
+        ap_hx, ap_z0, ap_z1 = 2.58, -1.58, 1.64
+        sbox("YTBackWallL", (-(14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall)
+        sbox("YTBackWallR", ( (14.0 + ap_hx) * 0.5, wall_y, 1.2), (14.0 - ap_hx, 0.3, 14.0), mat_bgwall)
+        sbox("YTBackWallT", (0.0, wall_y, (8.2 + ap_z1) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, 8.2 - ap_z1), mat_bgwall)
+        sbox("YTBackWallB", (0.0, wall_y, (-5.8 + ap_z0) * 0.5), (ap_hx * 2.0 + 0.04, 0.3, ap_z0 - (-5.8)), mat_bgwall)
+    else:
+        sbox("YTBackWall", (0.0, wall_y, 1.2), (28.0, 0.3, 14.0), mat_bgwall)
     mat_slat = make_cc0_pbr_mat(
         "YTSlatWalnut", os.path.join(tex_dir, "plank_flooring_02"),
         scale=(0.45, 0.45, 0.45), tint=(0.12, 0.072, 0.045, 1.0), tint_fac=0.74,
         rough_mult=0.78, normal_str=0.70, coat=0.05
     )
     for sx_i in range(-12, 13):
-        sbox(f"YTSlat_{sx_i}", (sx_i * 0.56, 4.62, 1.2), (0.20, 0.09, 11.5), mat_slat, bev=0.010)
+        sx_pos = sx_i * 0.56
+        if portal_mode and abs(sx_pos) < 2.66:
+            sbox(f"YTSlatT_{sx_i}", (sx_pos, slat_y, (6.95 + 1.68) * 0.5), (0.20, 0.09, 6.95 - 1.68), mat_slat, bev=0.010)
+            sbox(f"YTSlatB_{sx_i}", (sx_pos, slat_y, (-4.55 + (-1.62)) * 0.5), (0.20, 0.09, (-1.62) - (-4.55)), mat_slat, bev=0.010)
+        else:
+            sbox(f"YTSlat_{sx_i}", (sx_pos, slat_y, 1.2), (0.20, 0.09, 11.5), mat_slat, bev=0.010)
     # Floating dark-walnut desk wall shelf + curated Japanese books & framed Official MV art (natural depth, ZERO floating bokeh dots!)
-    sbox("YTWallShelf", (0.0, 4.05, 2.35), (13.6, 0.95, 0.14), mat_slat, bev=0.014)
+    sbox("YTWallShelf", (0.0, shelf_y, 2.35), (13.6, 0.95, 0.14), mat_slat, bev=0.014)
     mat_shelf_led = make_pbr_mat("YTShelfBiasLED", (1.0, 0.78, 0.64, 1.0), 0.0, 0.2, 0.0,
                                  emission=(1.0, 0.76, 0.58, 1.0), emission_str=3.4)
-    sbox("YTShelfLEDStrip", (0.0, 4.48, 2.26), (12.8, 0.04, 0.03), mat_shelf_led)
+    sbox("YTShelfLEDStrip", (0.0, led_y, 2.26), (12.8, 0.04, 0.03), mat_shelf_led)
     import_cc0_model("YTShelfBooksL", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=parent,
-                     location=(-4.65, 4.00, 2.42), rotation=(0.0, 0.0, math.radians(8.0)), scale=3.85)
+                     location=(-4.65, shelf_y - 0.05, 2.42), rotation=(0.0, 0.0, math.radians(8.0)), scale=3.85)
     import_cc0_model("YTShelfVaseR", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=parent,
-                     location=( 4.55, 3.98, 2.42), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.10)
+                     location=( 4.55, shelf_y - 0.07, 2.42), rotation=(0.0, 0.0, math.radians(-18.0)), scale=3.10)
     if tex_assets_dir:
         fp_yt_art = os.path.join(tex_assets_dir, "mv_clips", "poster_0_title.jpg")
         if os.path.exists(fp_yt_art):
@@ -1357,7 +1379,7 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
                 image_path=fp_yt_art, bezel_color=(0.08, 0.09, 0.11, 1.0), bezel_rough=0.35, bezel_metal=0.65,
                 emission_strength=0.22
             )
-            sh_art["root"].location = (3.45, 4.28, 3.18)
+            sh_art["root"].location = (3.45, art_y, 3.18)
             sh_art["root"].rotation_euler = (math.radians(-6.0), 0.0, math.radians(-8.0))
             sh_art["root"].parent = parent
 
@@ -1523,6 +1545,60 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     screen_anchor.location = (0.0, 0.0, 0.0)
     screen_anchor.rotation_euler = (math.radians(-19.98), 0.0, 0.0)
 
+    if portal_mode:
+        # Polygon-level MacBook display-interior portal aperture shader: keeps Space Gray outer bezel 100% solid
+        # while making ONLY the exact screen glass + rear aluminum lid backing behind the screen 100% transparent on portal open!
+        mat_portal_ap = bpy.data.materials.new("MBP_PortalApertureMat")
+        mat_portal_ap.use_nodes = True
+        pnt = mat_portal_ap.node_tree; pnt.nodes.clear()
+        p_out = pnt.nodes.new("ShaderNodeOutputMaterial")
+        p_bsdf = pnt.nodes.new("ShaderNodeBsdfPrincipled")
+        p_bsdf.inputs["Base Color"].default_value = (0.003, 0.004, 0.006, 1.0)
+        p_bsdf.inputs["Roughness"].default_value = 0.55
+        p_bsdf.inputs["Specular IOR Level"].default_value = 0.04
+        p_tr = pnt.nodes.new("ShaderNodeBsdfTransparent")
+        p_mx = pnt.nodes.new("ShaderNodeMixShader")
+        portal_open_val = pnt.nodes.new("ShaderNodeValue")
+        portal_open_val.outputs[0].default_value = 0.0
+        pnt.links.new(portal_open_val.outputs[0], p_mx.inputs["Fac"])
+        pnt.links.new(p_bsdf.outputs["BSDF"], p_mx.inputs[1])
+        pnt.links.new(p_tr.outputs["BSDF"], p_mx.inputs[2])
+        pnt.links.new(p_mx.outputs["Shader"], p_out.inputs["Surface"])
+
+        bpy.context.view_layer.update()
+        inv_scr = screen_anchor.matrix_world.inverted()
+        hx_ap = yt_w * 0.478
+        hz_ap = scr_h_real * 0.468
+        n_ap_polys = 0
+        for o in new_mbp_objs:
+            if o.type != 'MESH' or not o.data or len(o.data.polygons) == 0:
+                continue
+            mw_to_scr = inv_scr @ o.matrix_world
+            hit_idxs = []
+            for poly in o.data.polygons:
+                c_s = mw_to_scr @ poly.center
+                if abs(c_s.x) < hx_ap and abs(c_s.z) < hz_ap and -0.18 < c_s.y < 0.36:
+                    hit_idxs.append(poly.index)
+            if hit_idxs:
+                slot_p = len(o.data.materials)
+                o.data.materials.append(mat_portal_ap)
+                for pidx in hit_idxs:
+                    o.data.polygons[pidx].material_index = slot_p
+                o.data.update()
+                n_ap_polys += len(hit_idxs)
+        print(f"[MBP_PORTAL] Converted {n_ap_polys} interior screen/lid-back polygons into transparent portal aperture (bezel stays 100% solid!)", flush=True)
+
+        # Light-tight back shutter behind aperture while portal_open_val == 0
+        bm_sh = bmesh.new(); bmesh.ops.create_grid(bm_sh, x_segments=1, y_segments=1, size=0.5)
+        m_sh = bpy.data.meshes.new("YTPortalShutterM"); bm_sh.to_mesh(m_sh); bm_sh.free()
+        portal_shutter = bpy.data.objects.new("YTPortalBackShutter", m_sh)
+        portal_shutter.location = (0.0, wall_y - 0.02, 0.03)
+        portal_shutter.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
+        portal_shutter.scale = (5.40, 3.50, 1.0)
+        portal_shutter.data.materials.append(mat_portal_ap)
+        portal_shutter.visible_shadow = False
+        link_obj(portal_shutter, col); portal_shutter.parent = parent
+
     # Sleek Soft-Matte Apple Magic Mouse (ZERO glossy glare!)
     mat_mb_body = make_pbr_mat("MBPMouseAlum", (0.16, 0.17, 0.20, 1.0), metallic=0.72, roughness=0.40, coat=0.0, spec=0.28)
     bm_ms = bmesh.new()
@@ -1658,8 +1734,9 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
     # 3. Balanced Soft Desk & Fluted Wall Fill (100% visible_glossy=False -> velvety soft matte studio!)
     desk_k = add_yt_light("YTDeskKeyL",   (-5.2, -5.80, 2.45), (math.radians(46.0), math.radians(-24.0), math.radians(-24.0)), 4.8, 3.2, 165.0, (1.0, 0.88, 0.74))
     desk_r = add_yt_light("YTDeskFillR",  ( 5.4, -5.20, 2.15), (math.radians(42.0), math.radians( 22.0), math.radians( 28.0)), 4.6, 3.0, 140.0, (0.76, 0.88, 1.0))
-    wall_l = add_yt_light("YTWallWashL",  (-3.8,  2.40, 1.45), (math.radians(-86.0), 0.0, math.radians( 18.0)), 5.4, 3.4, 285.0, (1.0, 0.76, 0.64))
-    wall_r = add_yt_light("YTWallWashR",  ( 3.8,  2.40, 1.45), (math.radians(-86.0), 0.0, math.radians(-18.0)), 5.4, 3.4, 250.0, (0.50, 0.76, 1.0))
+    wall_y_light = 1.15 if portal_mode else 2.40
+    wall_l = add_yt_light("YTWallWashL",  (-3.8, wall_y_light, 1.45), (math.radians(-86.0), 0.0, math.radians( 18.0)), 5.4, 3.4, 285.0, (1.0, 0.76, 0.64))
+    wall_r = add_yt_light("YTWallWashR",  ( 3.8, wall_y_light, 1.45), (math.radians(-86.0), 0.0, math.radians(-18.0)), 5.4, 3.4, 250.0, (0.50, 0.76, 1.0))
     for _sl in (desk_k, desk_r, wall_l, wall_r):
         _sl.visible_glossy = False
         _sl.visible_camera = False
@@ -1669,6 +1746,8 @@ def build_youtube_intro_studio(col, cc0_dir, parent, yt_w=5.38, yt_h=3.455, tex_
         "screen_anchor": screen_anchor,
         "screen_w": yt_w - 0.02,
         "screen_h": scr_h_real - 0.02,
+        "portal_open_val": portal_open_val,
+        "portal_shutter": portal_shutter,
     }
 
 # ---------------------------------------------------------------------------
@@ -2354,7 +2433,7 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
 # ZERO floating kitbash cards! Real concrete 2K PBR towers + extruded balconies,
 # mullions, recessed dark reflective glass, warm lit rooms inside, wet asphalt street!
 # ---------------------------------------------------------------------------
-def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0, y_end=96.0):
+def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0, y_end=96.0, roof_clearance_z=None):
     root = bpy.data.objects.new("Zone2_HyperTokyo_Root", None)
     link_obj(root, col)
     tex_dir = os.path.join(cc0_dir, "textures")
@@ -2500,6 +2579,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         hy = rng.uniform(102.0, 128.0)
         hbw = rng.uniform(3.6, 5.8)
         hbh = rng.uniform(22.0, 44.0) if abs(ix) >= 2 else rng.uniform(16.0, 28.0)
+        if roof_clearance_z is not None and hy < 120.0 and abs(hx) < 24.0:
+            hbh = min(hbh, max(12.0, roof_clearance_z + 14.0 - 9.4))
         zt = -14.0 + hbh
         # Lower tower shaft + stepped upper architectural crown + spire/beacon
         add_box(bm_dt, hx, hy, -14.0 + hbh * 0.5, hbw, 4.8, hbh)
@@ -2559,6 +2640,49 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
         oh.data.materials.append(mat_haze)
         oh.visible_shadow = False; oh.visible_diffuse = False; oh.visible_glossy = False
         link_obj(oh, col); oh.parent = root
+
+    if roof_clearance_z is not None:
+        # 2 horizontal atmospheric dawn cloud layers at Z=18m & Z=24.5m for physical vertical climb into Rooftop (non-DITHERED!)
+        mat_sc = bpy.data.materials.new("TkySkyCloudLayerMat")
+        mat_sc.use_nodes = True
+        sc_nt = mat_sc.node_tree; sc_nt.nodes.clear()
+        sc_out = sc_nt.nodes.new("ShaderNodeOutputMaterial")
+        sc_tr  = sc_nt.nodes.new("ShaderNodeBsdfTransparent")
+        sc_em  = sc_nt.nodes.new("ShaderNodeEmission")
+        sc_em.inputs["Strength"].default_value = 1.15
+        sc_tint = sc_nt.nodes.new("ShaderNodeRGB"); sc_tint.name = "CloudTint"
+        sc_tint.outputs[0].default_value = (1.00, 0.68, 0.76, 1.0)
+        sc_nt.links.new(sc_tint.outputs[0], sc_em.inputs["Color"])
+        sc_tc = sc_nt.nodes.new("ShaderNodeTexCoord")
+        sc_ns = sc_nt.nodes.new("ShaderNodeTexNoise")
+        sc_ns.inputs["Scale"].default_value = 4.2; sc_ns.inputs["Detail"].default_value = 5.0; sc_ns.inputs["Roughness"].default_value = 0.65
+        sc_nt.links.new(sc_tc.outputs["UV"], sc_ns.inputs["Vector"])
+        sc_rmp = sc_nt.nodes.new("ShaderNodeValToRGB")
+        sc_rmp.color_ramp.elements[0].position = 0.42; sc_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        sc_rmp.color_ramp.elements[1].position = 0.78; sc_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+        sc_nt.links.new(sc_ns.outputs["Fac"], sc_rmp.inputs["Fac"])
+        sc_alpha = sc_nt.nodes.new("ShaderNodeValue"); sc_alpha.name = "CloudAlpha"; sc_alpha.outputs[0].default_value = 0.0
+        sc_mul = sc_nt.nodes.new("ShaderNodeMath"); sc_mul.operation = 'MULTIPLY'
+        sc_nt.links.new(sc_rmp.outputs["Color"], sc_mul.inputs[0])
+        sc_nt.links.new(sc_alpha.outputs[0], sc_mul.inputs[1])
+        sc_mx = sc_nt.nodes.new("ShaderNodeMixShader")
+        sc_nt.links.new(sc_mul.outputs["Value"], sc_mx.inputs["Fac"])
+        sc_nt.links.new(sc_tr.outputs["BSDF"], sc_mx.inputs[1])
+        sc_nt.links.new(sc_em.outputs["Emission"], sc_mx.inputs[2])
+        sc_nt.links.new(sc_mx.outputs["Shader"], sc_out.inputs["Surface"])
+        for ci_c, (cy_c, cz_c) in enumerate(((78.0, 15.5), (84.0, 21.5))):
+            bm_c = bmesh.new(); bmesh.ops.create_grid(bm_c, x_segments=1, y_segments=1, size=1.0)
+            uv_c = bm_c.loops.layers.uv.new("UVMap")
+            for f_c in bm_c.faces:
+                for lp_c in f_c.loops:
+                    lp_c[uv_c].uv = ((lp_c.vert.co.x + 0.5), (lp_c.vert.co.y + 0.5))
+            mc = bpy.data.meshes.new(f"TkySkyCloudM_{ci_c}"); bm_c.to_mesh(mc); bm_c.free()
+            oc = bpy.data.objects.new(f"TkySkyCloud_{ci_c}", mc)
+            oc.location = (0.0, cy_c, cz_c)
+            oc.scale = (46.0, 34.0, 1.0)
+            oc.data.materials.append(mat_sc)
+            oc.visible_shadow = False; oc.visible_diffuse = False; oc.visible_glossy = False
+            link_obj(oc, col); oc.parent = root
 
     # Real Wet Reflective 2K PBR Asphalt Street extending all the way under distant skyline (NO abrupt cutoff!)
     mat_asphalt = make_cc0_pbr_mat(
@@ -2811,7 +2935,8 @@ def build_hyperreal_tokyo_canyon(col, cc0_dir, tex_assets_dir=None, y_start=29.0
 # ZONE 3: HYPER-REALISTIC TOKYO SUNRISE ROOFTOP (REAL 3D WIRE CHAINLINK FENCE + SKYLINE!)
 # ZERO broken opaque alpha slabs! ZERO rural green lake! Realistic matte-satin concrete!
 # ---------------------------------------------------------------------------
-def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100.0):
+def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100.0,
+                                 support_tower_h=0.0, horizon_min_y_off=24.0):
     root = bpy.data.objects.new("Zone3_HyperDawn_Root", None)
     link_obj(root, col)
     tex_dir = os.path.join(cc0_dir, "textures")
@@ -2848,10 +2973,31 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     bm_d = bmesh.new(); bmesh.ops.create_grid(bm_d, x_segments=1, y_segments=1, size=1.0)
     m_d = bpy.data.meshes.new("DawnDeckM"); bm_d.to_mesh(m_d); bm_d.free()
     o_d = bpy.data.objects.new("DawnDeck", m_d)
-    o_d.location = (0.0, y_center + 2.0, -0.85)
-    o_d.scale = (30.0, 22.0, 1.0)
+    if support_tower_h > 0.5:
+        # Flush concrete deck ending cleanly at DawnParapet (Y=112.0, X[-15..+15]) so Skylight Oculus below is 100% open!
+        o_d.location = (0.0, y_center + 1.0, -0.85)
+        o_d.scale = (15.0, 11.0, 1.0)
+    else:
+        o_d.location = (0.0, y_center + 2.0, -0.85)
+        o_d.scale = (30.0, 22.0, 1.0)
     o_d.data.materials.append(mat_deck)
     link_obj(o_d, col); o_d.parent = root
+
+    if support_tower_h > 0.5:
+        # Solid grounded skyscraper shaft beneath DawnDeck (Y[96.8..112.0] -> clear of Tokyo Canyon <=96 & Rotunda >=112.8!)
+        mat_shaft = make_cc0_pbr_mat(
+            "DawnSupportTowerMat", os.path.join(tex_dir, "concrete_floor_worn_001"),
+            scale=(0.24, 0.24, 0.24), tint=(0.065, 0.110, 0.215, 1.0), tint_fac=0.88,
+            rough_mult=0.80, rough_add=0.14, normal_str=0.95, val_boost=1.35
+        )
+        bm_sh = bmesh.new(); bmesh.ops.create_cube(bm_sh, size=1.0)
+        for v in bm_sh.verts:
+            v.co.x *= 29.8; v.co.y *= 15.2; v.co.z *= support_tower_h
+        m_sh = bpy.data.meshes.new("DawnSupportTowerM"); bm_sh.to_mesh(m_sh); bm_sh.free()
+        o_sh = bpy.data.objects.new("DawnSupportTower", m_sh)
+        o_sh.location = (0.0, y_center + 4.40, -0.88 - support_tower_h * 0.5)
+        o_sh.data.materials.append(mat_shaft)
+        link_obj(o_sh, col); o_sh.parent = root
 
     # Concrete rooftop parapet wall + metal coping along edge (X = -24..+24)
     y_edge = y_center + 11.8
@@ -2933,7 +3079,7 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         bw = rng.uniform(1.8, 3.8)
         # Keep horizon towers cleanly below BOTH 3D lyrics AND Indonesian subtitles (pure unobstructed pastel sky above fence!)
         bh = rng.uniform(7.2, 12.6) if abs(sx) > 20 else rng.uniform(5.0, 8.8)
-        sy = y_edge + rng.uniform(24.0, 44.0)
+        sy = y_edge + rng.uniform(horizon_min_y_off, horizon_min_y_off + 20.0)
         zt = -12.5 + bh
         add_sil(sx + rng.uniform(-0.5, 0.5), sy, -12.5 + bh * 0.5, bw, 3.6, bh)
         if rng.random() > 0.35:
