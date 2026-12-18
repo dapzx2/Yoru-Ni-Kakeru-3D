@@ -76,7 +76,7 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     link_obj(root, col)
     tex_dir = os.path.join(cc0_dir, "textures")
 
-    # 1. Expansive Satin Dark Obsidian-Cobalt Floor across ENTIRE Act II (X=-120..+120, Y=130..390)
+    # 1. Interior-Trimmed Satin Dark Obsidian-Cobalt Floor (strictly inside Rotunda R<=22.65 + Cathedral + Sanctuary -> 0% outside grey sheet!)
     mat_floor = make_cc0_pbr_mat(
         "Act2ObsidianFloor", os.path.join(tex_dir, "concrete_floor_worn_001"),
         scale=(0.24, 0.24, 0.24), tint=(0.014, 0.030, 0.082, 1.0), tint_fac=0.92,
@@ -85,11 +85,58 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     )
     mat_floor.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.28
     bm_fl = bmesh.new()
-    bmesh.ops.create_grid(bm_fl, x_segments=1, y_segments=1, size=0.5)
+    z_fl_a2 = -2.20
+    r_rot_fl = radius + 0.65
+    x_cat_fl = 14.50
+    y_j1 = cy_center + math.sqrt(max(1.0, r_rot_fl * r_rot_fl - x_cat_fl * x_cat_fl))
+    cy_sanc_fl = cy_center + 104.0  # 274.0 (matches Sanctuary center)
+    r_sanc_fl = 42.0
+    y_j2 = cy_sanc_fl - math.sqrt(max(1.0, r_sanc_fl * r_sanc_fl - x_cat_fl * x_cat_fl))
+    # (a) Rotunda circular interior floor cap (south of y_j1, 0% outside R=22.65m!)
+    a_r0 = math.atan2(x_cat_fl, y_j1 - cy_center)
+    a_r1 = 2.0 * math.pi - a_r0
+    n_arc_r = 48
+    vc_r = bm_fl.verts.new((0.0, cy_center, z_fl_a2))
+    v_rot_arc = [
+        bm_fl.verts.new((
+            r_rot_fl * math.sin(lerp(a_r0, a_r1, i / float(n_arc_r))),
+            cy_center + r_rot_fl * math.cos(lerp(a_r0, a_r1, i / float(n_arc_r))),
+            z_fl_a2,
+        ))
+        for i in range(n_arc_r + 1)
+    ]
+    for i in range(n_arc_r):
+        bm_fl.faces.new((vc_r, v_rot_arc[i + 1], v_rot_arc[i]))
+    bm_fl.faces.new((vc_r, v_rot_arc[0], v_rot_arc[-1]))
+    # (b) Cathedral interior floor strip (X[-14.5..+14.5], Y[y_j1..y_j2]) sharing exact boundary edges
+    v_c_bl = bm_fl.verts.new((-x_cat_fl, y_j1, z_fl_a2))
+    v_c_br = bm_fl.verts.new(( x_cat_fl, y_j1, z_fl_a2))
+    v_c_tr = bm_fl.verts.new(( x_cat_fl, y_j2, z_fl_a2))
+    v_c_tl = bm_fl.verts.new((-x_cat_fl, y_j2, z_fl_a2))
+    bm_fl.faces.new((v_c_bl, v_c_br, v_c_tr, v_c_tl))
+    # (c) Sanctuary circular interior atrium floor cap (north of y_j2, R=42.0m inside SancHorizonSil!)
+    a_s0 = math.atan2(x_cat_fl, y_j2 - cy_sanc_fl)   # ~+159.8 deg
+    a_s1 = -a_s0                                     # ~-159.8 deg
+    n_arc_s = 56
+    vc_s = bm_fl.verts.new((0.0, cy_sanc_fl, z_fl_a2))
+    v_sanc_arc = [
+        bm_fl.verts.new((
+            r_sanc_fl * math.sin(lerp(a_s0, a_s1, i / float(n_arc_s))),
+            cy_sanc_fl + r_sanc_fl * math.cos(lerp(a_s0, a_s1, i / float(n_arc_s))),
+            z_fl_a2,
+        ))
+        for i in range(n_arc_s + 1)
+    ]
+    for i in range(n_arc_s):
+        bm_fl.faces.new((vc_s, v_sanc_arc[i], v_sanc_arc[i + 1]))
+    bm_fl.faces.new((vc_s, v_sanc_arc[-1], v_sanc_arc[0]))
+    for f_fl in bm_fl.faces:
+        f_fl.normal_update()
+        if f_fl.normal.z < 0.0:
+            f_fl.normal_flip()
     m_fl = bpy.data.meshes.new("Act2FloorM"); bm_fl.to_mesh(m_fl); bm_fl.free()
     o_fl = bpy.data.objects.new("Act2ContinuousFloor", m_fl)
-    o_fl.location = (0.0, 260.0, -2.20)
-    o_fl.scale = (240.0, 260.0, 1.0)
+    o_fl.location = (0.0, 0.0, 0.0)
     o_fl.data.materials.append(mat_floor)
     link_obj(o_fl, col); o_fl.parent = root
 
@@ -135,11 +182,11 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     for y_ln in range(198, 256, 7):
         _add_box(bm_fs, 0.0, float(y_ln), -2.194, 27.0, 0.055, 0.010)
 
-    # 2. Rotunda Architectural Materials
+    # 2. Rotunda Architectural Materials (deep cool midnight-indigo concrete -> ZERO warm tan/cream leak!)
     mat_wall = make_cc0_pbr_mat(
         "CalHallConcrete", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.28, 0.28, 0.28), tint=(0.022, 0.048, 0.132, 1.0), tint_fac=0.90,
-        rough_mult=0.72, rough_add=0.14, normal_str=0.85, coat=0.08, val_boost=1.65
+        scale=(0.28, 0.28, 0.28), tint=(0.014, 0.032, 0.096, 1.0), tint_fac=0.96,
+        rough_mult=0.72, rough_add=0.14, normal_str=0.85, coat=0.08, val_boost=1.15
     )
     mat_rib = make_pbr_mat("CalHallDarkRib", (0.016, 0.024, 0.056, 1.0), metallic=0.78, roughness=0.34, coat=0.14)
     mat_niche_glow = make_pbr_mat("CalNicheCobaltTrim", (0.12, 0.28, 0.72, 1.0), 0.0, 0.3, 0.0, emission=(0.10, 0.26, 0.68, 1.0), emission_str=0.95)
@@ -300,6 +347,40 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         len_sp = radius - r_oculus
         _add_box(bm_rib, rm_sp * math.sin(a0), cy_center + rm_sp * math.cos(a0), 16.65,
                  0.36, len_sp, 0.46, rot_z=-a0)
+
+    # 3B. Sealed Solid Annular Rotunda Roof Deck (R=9.05..22.82m, Z=16.94..17.34m) leaving ONLY central R=8.8m Skylight Oculus open!
+    bm_rdeck = bmesh.new()
+    n_rd = 32
+    r_d_in, r_d_out = 9.05, radius + 0.82
+    z_d0, z_d1 = 16.94, 17.34
+    v_ib, v_it, v_ot, v_ob = [], [], [], []
+    for si in range(n_rd):
+        ang = (si / float(n_rd)) * 2.0 * math.pi
+        sa, ca = math.sin(ang), math.cos(ang)
+        v_ib.append(bm_rdeck.verts.new((r_d_in * sa,  cy_center + r_d_in * ca,  z_d0)))
+        v_it.append(bm_rdeck.verts.new((r_d_in * sa,  cy_center + r_d_in * ca,  z_d1)))
+        v_ot.append(bm_rdeck.verts.new((r_d_out * sa, cy_center + r_d_out * ca, z_d1)))
+        v_ob.append(bm_rdeck.verts.new((r_d_out * sa, cy_center + r_d_out * ca, z_d0)))
+    for si in range(n_rd):
+        sj = (si + 1) % n_rd
+        bm_rdeck.faces.new((v_it[si], v_ot[si], v_ot[sj], v_it[sj]))
+        bm_rdeck.faces.new((v_ib[sj], v_ob[sj], v_ob[si], v_ib[si]))
+        bm_rdeck.faces.new((v_ib[si], v_it[si], v_it[sj], v_ib[sj]))
+        bm_rdeck.faces.new((v_ob[sj], v_ot[sj], v_ot[si], v_ob[si]))
+    bmesh.ops.recalc_face_normals(bm_rdeck, faces=bm_rdeck.faces)
+    m_rd = bpy.data.meshes.new("CalHallRoofDeckM"); bm_rdeck.to_mesh(m_rd); bm_rdeck.free()
+    o_rd = bpy.data.objects.new("CalHallRoofDeck", m_rd); o_rd.data.materials.append(mat_rib)
+    link_obj(o_rd, col); o_rd.parent = root
+
+    # 3C. Sealed Dark Vestibule Collar bridging Rotunda North Portal (Y=190.56..193.04) cleanly to Kanji Cathedral (0 BVH overlap!)
+    bm_vest = bmesh.new()
+    for s_v in (-1.0, 1.0):
+        _add_box(bm_vest, s_v * 10.65, cy_center + 21.80, 7.56, 3.90, 2.48, 19.48)
+    _add_box(bm_vest, 0.0, cy_center + 22.62, 15.68, 17.36, 0.84, 3.24)
+    bmesh.ops.recalc_face_normals(bm_vest, faces=bm_vest.faces)
+    m_vs = bpy.data.meshes.new("CalHallVestibuleCollarM"); bm_vest.to_mesh(m_vs); bm_vest.free()
+    o_vs = bpy.data.objects.new("CalHallVestibuleCollar", m_vs); o_vs.data.materials.append(mat_rib)
+    link_obj(o_vs, col); o_vs.parent = root
 
     for nm, bmx, mt in [
         ("Act2FloorSeams",        bm_fs,   mat_seam),
@@ -778,8 +859,8 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
 
     mat_conc = make_cc0_pbr_mat(
         "VaultConcreteDark", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.26, 0.26, 0.26), tint=(0.018, 0.032, 0.088, 1.0), tint_fac=0.90,
-        rough_mult=0.70, rough_add=0.14, normal_str=0.88, coat=0.10, val_boost=1.60
+        scale=(0.26, 0.26, 0.26), tint=(0.012, 0.024, 0.072, 1.0), tint_fac=0.96,
+        rough_mult=0.70, rough_add=0.14, normal_str=0.88, coat=0.10, val_boost=1.15
     )
     mat_steel = make_pbr_mat("VaultSteel", (0.016, 0.024, 0.056, 1.0), metallic=0.76, roughness=0.34, coat=0.12, coat_rough=0.24)
     mat_pillar_gl = make_pbr_mat("VaultPillarGlass", (0.014, 0.028, 0.082, 1.0), metallic=0.42, roughness=0.26, coat=0.18, coat_rough=0.22, spec=0.38)

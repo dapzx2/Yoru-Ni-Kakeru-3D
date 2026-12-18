@@ -275,7 +275,7 @@ ROT_Y_SHIFT   = -34.0
 
 sky_root = build_hyperreal_dawn_rooftop(
     col, CC0_DIR, tex_assets_dir=TEX_DIR, y_center=100.0,
-    support_tower_h=44.0, horizon_min_y_off=66.0, horizon_z_base=-36.0,
+    support_tower_h=44.0, horizon_min_y_off=108.0, horizon_z_base=-36.0,
 )
 sky_root.location = (0.0, 0.0, ROOF_Z_OFFSET)
 _dawn_bounce_light = next((o.data for o in sky_root.children_recursive if o.name == "DawnSkyBounce" and o.type == 'LIGHT'), None)
@@ -308,15 +308,15 @@ def _build_roof_tower(grp_name, bb_name, bldg_name, clip_dir, loc, bldg_loc, rot
     link_obj(ob, col); ob.parent = grp
     return bb
 
-# EXACT 1:1 match to Act I V23 BBRoofNeighborTowerL & R: strictly outside Rotunda (R>24m) & 39m grounded into earth (0% floating!)
+# EXACT 1:1 match to Act I V24 BBRoofNeighborTowerL & R: strictly outside Rotunda (R>32m) & 39m grounded into earth (0% floating!)
 bb_roof_left = _build_roof_tower(
     "Act2RoofLeftGrp", "Act2RoofTowerL", "Act2RoofBldgL", "act2_1",
-    (-25.20, 123.0, 2.85), (-25.80, 124.2, -21.85), 32.0, (1.0, 0.70, 0.78),
+    (-31.50, 127.0, 1.85), (-32.20, 128.2, -22.85), 30.0, (1.0, 0.70, 0.78),
     w=5.8, h=3.26, leg_height=3.4, bldg_size=(7.2, 5.6, 39.0)
 )
 bb_roof_right = _build_roof_tower(
     "Act2RoofRightGrp", "Act2RoofTowerR", "Act2RoofBldgR", "act2_1",
-    (25.40, 123.0, 4.55), (26.20, 124.2, -20.85), -34.0, (1.0, 0.74, 0.78),
+    (31.80, 127.0, 2.85), (32.60, 128.2, -22.55), -32.0, (1.0, 0.74, 0.78),
     w=5.6, h=3.15, leg_height=4.3, bldg_size=(7.0, 5.4, 39.0)
 )
 
@@ -680,67 +680,69 @@ ACT1_SEAM_END_POS  = ( 3.40, 101.50, ROOF_Z_OFFSET + 3.05)
 ACT1_SEAM_END_LOOK = ( 4.80, 116.50, ROOF_Z_OFFSET + 5.15)
 
 ACT2_POS = [
-    # 1. Seamless 0.0000m Rooftop Continuation (L04) -> Opsi C2 Graceful Leap over Parapet into Skylight Oculus!
+    # 1. Seamless 0.0000m Rooftop Continuation (L04) -> Parabolic Zero-G Hang-Time Crest -> Skylight Oculus Plunge!
     (21.70, ACT1_SEAM_PRE_POS, 'flow'),
     (22.20, ACT1_SEAM_END_POS, 'am_settle'),
     (23.35, ( 2.20, 102.80, ROOF_Z_OFFSET + 3.15), 'am_settle'), # Calm rooftop crane past Bulkhead for L04
-    (24.44, ( 0.60, 105.40, ROOF_Z_OFFSET + 3.15), 'flow'),      # L04 exits cleanly in-frame -> leap over fence Y=111.8m
-    (24.92, (-0.20, 118.40, ROOF_Z_OFFSET + 1.30), 'flow'),      # Soaring cleanly +0.65m over DawnFence (Z=31.05m)!
-    (25.50, (-1.45, 131.60, 17.10), 'am_settle'),                # Plunging dead-center through Skylight Oculus (<=39 m/s!)
-    # 2. Full 14.3m Vertical Rotunda Exploration (High Above Mezzanine -> Mid-Tier -> Compass Floor -> North Portal, ZERO JJ!)
-    (25.80, (-2.70, 131.80, 13.75), 'am_settle'),                # L05 start: +2.2m ABOVE Mezzanine handrail Z=11.55m (0% line cut!)
-    (27.26, (-3.60, 133.40, 13.20), 'flow'),                     # L05 end -> silky -9.1m elevator descent to Mid-Tier
-    (27.86, (-1.10, 126.50,  4.10), 'am_settle'),                # L06 start: Mid-Tier Calendar level (Z=+4.1m, leveled pitch!)
-    (28.94, ( 0.90, 127.60,  3.50), 'am_glide'),                 # L06 end -> silky -4.15m descent to Compass Floor
-    (29.50, ( 3.40, 128.80, -0.65), 'am_settle'),                # L07 start: Compass Floor low hero (Z=-0.65m, gentle +6 deg gaze!)
-    (30.82, ( 4.60, 132.20, -0.35), 'am_glide'),                 # L07 end -> +5.15m ascending sweep toward North Portal
-    (31.38, ( 4.85, 141.80,  4.80), 'am_settle'),                # L08 start: rising past RIGHT North Portal Pier (X=+8.95, Y=160)
-    (32.76, ( 5.25, 151.40,  6.80), 'flow'),                     # L08 exits cleanly in-frame -> balanced glide into Cathedral!
-    # 3. Kanji Cathedral: 1 Unidirectional Diagonal Arc RIGHT -> LEFT (cat_rev=0) + 9.0m Vertical Exploration!
-    (33.22, ( 4.50, 162.80,  8.20), 'am_settle'),                # L09a start: High Sky-Beam right flank (Z=+8.2m!)
-    (33.74, ( 3.70, 169.40,  7.60), 'flow'),                     # L09a exits cleanly -> silky -8.45m vertical sweep to floor!
-    (34.18, ( 0.20, 179.40, -0.85), 'am_settle'),                # L09b start: Monumental low floor hero gazing up 19m piers!
-    (34.70, (-0.75, 185.60, -0.75), 'flow'),                     # L09b exits cleanly -> +4.55m climb along LEFT fluted piers!
-    (35.14, (-3.65, 198.20,  3.80), 'am_settle'),                # L09c start: ascending left flank (Z=+3.8m, +2.4 deg bank)
-    (35.68, (-4.45, 203.80,  4.20), 'flow'),                     # L09c exits cleanly -> glide past SW 20m glass pillar!
-    # 4. Cobalt Sanctuary Breathing Stillness (L10a <= 3.0 m/s!) -> Converging Ruby Drop Orbit (L10b) -> Macro Splash!
-    (36.22, (-5.25, 220.20,  1.82), 'am_settle'),
-    (37.26, (-5.15, 222.50,  1.76), 'am_glide'),
-    (37.76, (-7.00, 234.20,  1.62), 'am_settle'),
-    (38.30, (-7.70, 237.30,  1.54), 'am_settle'),
-    (38.92, (-7.85, 239.60,  1.44), 'am_glide'),
-    (39.24, (-4.80, 246.10,  0.05), 'flow'),
-    (39.54, (-0.20, 246.40, -0.55), 'flow'),
-    (39.88, ( 3.90, 244.60, -0.72), 'flow'),
-    (40.20, ( 5.85, 241.30, -0.82), 'flow'),
+    (24.46, ( 0.60, 105.60, ROOF_Z_OFFSET + 3.15), 'flow'),      # L04 exits cleanly in-frame (Rotunda 100% hidden behind parapet!)
+    (24.82, ( 0.05, 113.80, ROOF_Z_OFFSET + 3.72), 'flow'),      # Zero-G Hang-Time Crest (+2.17m above DawnFence Z=31.05m!)
+    (25.12, (-0.45, 122.60, ROOF_Z_OFFSET - 0.50), 'flow'),      # Graceful dive arc over parapet edge (<=39 m/s!)
+    (25.54, (-1.45, 131.60, 17.40), 'am_settle'),                # Dead-center through Skylight Oculus (<=39 m/s!)
+    # 2. Full 13.3m Vertical Rotunda Exploration (Arrivals synced BEFORE t_min -> entrance_smear <= 6px, ZERO JJ!)
+    (25.74, (-2.60, 131.80, 14.10), 'am_settle'),                # L05 start (+0.35m higher -> mezz_bg_cut_L05=False, top margin safe!)
+    (27.22, (-3.45, 133.20, 13.70), 'flow'),                     # L05 exits cleanly BEFORE descent -> silky -6.5m drop!
+    (27.64, (-1.10, 127.60,  7.20), 'am_settle'),                # L06 arrives cleanly at t_min=27.64s (0% entrance smear!)
+    (29.02, ( 0.85, 128.60,  6.70), 'am_glide'),                 # L06 exits cleanly -> silky -5.9m drop to Compass Floor
+    (29.38, ( 3.40, 129.20,  0.80), 'am_settle'),                # L07 arrives cleanly at t_min=29.38s (Compass Floor low hero!)
+    (30.84, ( 4.55, 132.40,  1.05), 'am_glide'),                 # L07 exits cleanly -> ascending sweep toward North Portal
+    (31.24, ( 4.75, 141.60,  4.80), 'am_settle'),                # L08 arrives cleanly at t_min=31.24s past North Portal Pier
+    (32.70, ( 5.20, 151.20,  6.70), 'flow'),                     # L08 exits cleanly in-frame -> balanced glide into Cathedral!
+    # 3. Kanji Cathedral: 1 Unidirectional Diagonal Arc RIGHT -> LEFT (cat_rev=0) + 8.55m Vertical Exploration!
+    (33.04, ( 4.50, 162.80,  8.10), 'am_settle'),                # L09a start: High Sky-Beam right flank (Z=+8.1m!)
+    (33.74, ( 3.60, 170.80,  7.30), 'flow'),                     # L09a exits cleanly -> silky -7.45m vertical sweep (<=38 m/s!)
+    (34.08, ( 0.30, 178.40, -0.15), 'am_settle'),                # L09b start: Monumental low floor hero gazing up 19m piers!
+    (34.72, (-0.75, 186.60, -0.15), 'flow'),                     # L09b exits cleanly -> +3.95m climb along LEFT fluted piers!
+    (35.06, (-3.65, 198.20,  3.80), 'am_settle'),                # L09c start: ascending left flank (Z=+3.8m, +2.4 deg bank)
+    (35.72, (-4.45, 206.40,  4.20), 'flow'),                     # L09c exits cleanly -> glide past SW 20m glass pillar!
+    # 4. Cobalt Sanctuary Breathing Stillness (L10a) -> Smooth Converge (L10b) -> SOUTH-RIM Macro Ruby Splash Orbit (0% 180-deg flip!)
+    (36.12, (-5.15, 220.40,  1.82), 'am_settle'),
+    (37.38, (-5.05, 222.80,  1.76), 'am_glide'),
+    (37.70, (-6.20, 230.00,  1.58), 'am_settle'),                # L10b arrives calmly at t_min=37.70s (7.3m glide -> 0% smear!)
+    (38.34, (-6.25, 232.60,  1.46), 'am_settle'),                # LiqDrop centered cleanly over basin
+    (38.98, (-5.40, 233.60,  1.15), 'am_glide'),                 # South-West rim entry (+40 deg yaw, r=8.4m)
+    (39.24, (-3.15, 233.80,  0.05), 'flow'),                     # South rim impact (+27 deg yaw, r=7.0m)
+    (39.54, (-0.70, 233.65, -0.55), 'flow'),                     # South rim Splash Crown (+6 deg yaw, r=6.4m facing Sanctuary colonnade!)
+    (39.88, ( 1.55, 233.85, -0.72), 'flow'),                     # South rim Worthington Jet (-14 deg yaw, r=6.3m)
+    (40.20, ( 3.05, 234.45, -0.82), 'flow'),                     # South-East rim Ripples (-29 deg yaw, r=6.3m -> Act III!)
 ]
 
 ACT2_LOOK = [
     (21.70, ACT1_SEAM_PRE_LOOK, 'flow'),
     (22.20, ACT1_SEAM_END_LOOK, 'am_settle'),
     (23.35, ( 2.80, 117.80, ROOF_Z_OFFSET + 4.95), 'am_settle'), # Gentle +5.7 deg skyward gaze -> Rotunda 100% below frame!
-    (24.44, ( 1.10, 121.50, ROOF_Z_OFFSET + 4.55), 'flow'),      # Pitch +4.9 deg keeps Rotunda 100% hidden behind parapet through L04!
-    (24.92, (-1.60, 134.80, 18.00), 'flow'),                     # Gazing -35 deg into glowing Skylight Oculus!
-    (25.50, (-10.50, 138.00, 14.10), 'am_settle'),               # Rotating smoothly toward West Upper Mezzanine (above rail!)
-    (25.80, (-15.80, 139.20, 13.65), 'am_settle'),               # L05 leveled pitch (-0.4 deg) +2.2m ABOVE handrail 11.55m!
-    (27.26, (-13.60, 144.80, 12.80), 'flow'),                    # Smooth NW anticipation into L06 (keeps rot_peak <= 115 d/s!)
-    (27.86, ( -3.60, 146.50,  3.60), 'am_settle'),               # L06 leveled pitch (-1.4 deg)
-    (28.94, (  1.60, 147.60,  3.10), 'am_glide'),
-    (29.50, (  9.20, 148.00,  1.55), 'am_settle'),               # L07 gentle +6.3 deg heroic gaze up across Rotunda
-    (30.82, (  9.40, 151.50,  1.85), 'am_glide'),
-    (31.38, (  1.40, 172.00,  4.80), 'am_settle'),               # L08 framing monumental North Portal
-    (32.76, (  1.20, 180.00,  6.20), 'flow'),
-    (33.22, (  0.20, 198.00,  6.80), 'am_settle'),               # L09a high Cathedral sky-beam gaze
+    (24.46, ( 1.10, 121.50, ROOF_Z_OFFSET + 4.65), 'flow'),      # Pitch +5.3 deg keeps Rotunda 100% hidden behind parapet through L04!
+    (24.82, (-0.45, 132.80, 29.80), 'flow'),                     # Gentle hang-time horizon tilt (-10 deg, dp <= 65 d/s!)
+    (25.12, (-1.35, 135.20, 19.60), 'flow'),                     # Gazing -35 deg into glowing Skylight Oculus!
+    (25.54, (-10.50, 138.00, 14.35), 'am_settle'),               # Rotating smoothly toward West Upper Mezzanine (above rail!)
+    (25.74, (-15.80, 139.20, 13.95), 'am_settle'),               # L05 leveled pitch (-0.4 deg) +2.5m ABOVE handrail 11.55m!
+    (27.22, (-13.60, 144.80, 13.10), 'flow'),                    # Smooth NW anticipation into L06
+    (27.64, ( -3.60, 146.50,  6.70), 'am_settle'),               # L06 leveled pitch (-1.5 deg)
+    (29.02, (  1.60, 147.60,  6.20), 'am_glide'),
+    (29.38, (  9.20, 148.00,  2.75), 'am_settle'),               # L07 gentle +5.6 deg heroic gaze up across Rotunda
+    (30.84, (  9.40, 151.50,  3.00), 'am_glide'),
+    (31.24, (  1.40, 172.00,  4.80), 'am_settle'),               # L08 framing monumental North Portal
+    (32.70, (  1.20, 180.00,  6.20), 'flow'),
+    (33.04, (  0.20, 198.00,  6.80), 'am_settle'),               # L09a high Cathedral sky-beam gaze
     (33.74, (  0.00, 203.00,  6.20), 'flow'),
-    (34.18, ( -1.20, 212.00,  4.15), 'am_settle'),               # L09b monumental low-angle upward Cathedral gaze
-    (34.70, ( -1.40, 217.00,  4.25), 'flow'),
-    (35.14, ( -2.20, 231.00,  4.10), 'am_settle'),               # L09c steady left-flank climb
-    (35.68, ( -2.00, 235.00,  4.00), 'flow'),
-    (36.22, (  3.20, 236.40,  2.70), 'am_settle'),
-    (37.26, (  3.10, 237.40,  2.65), 'am_glide'),
-    (37.76, (  0.00, 242.20,  1.32), 'am_settle'),
-    (38.30, (  0.00, 242.40,  1.30), 'am_settle'),
-    (38.92, (  0.00, 242.60,  1.25), 'am_glide'),
+    (34.08, ( -1.20, 212.00,  4.35), 'am_settle'),               # L09b monumental low-angle upward Cathedral gaze
+    (34.72, ( -1.40, 217.00,  4.45), 'flow'),
+    (35.06, ( -2.20, 231.00,  4.10), 'am_settle'),               # L09c steady left-flank climb
+    (35.72, ( -2.00, 235.00,  4.00), 'flow'),
+    (36.12, (  3.20, 236.40,  2.70), 'am_settle'),
+    (37.38, (  3.10, 237.40,  2.65), 'am_glide'),
+    (37.70, (  0.00, 241.00,  1.25), 'am_settle'),
+    (38.34, (  0.00, 240.80,  1.18), 'am_settle'),
+    (38.98, (  0.00, 240.00,  0.35), 'am_glide'),
     (39.24, (  0.00, 240.00, -1.25), 'flow'),
     (39.54, (  0.00, 240.00, -1.46), 'flow'),
     (39.88, (  0.00, 240.00, -1.36), 'flow'),
@@ -749,28 +751,28 @@ ACT2_LOOK = [
 
 ACT2_ROLL = [
     (22.20,  0.0, 'flow'),
-    (34.64,  0.0, 'silk'),
-    (35.14, +2.4, 'flow'),   # Single whisper +2.4 deg ascending bank exiting Cathedral
-    (35.62, +2.4, 'silk'),
-    (36.22,  0.0, 'flow'),   # Clean 0.0 deg level for Sanctuary stillness -> Macro Splash -> Act III!
+    (34.72,  0.0, 'silk'),
+    (35.12, +2.4, 'flow'),   # Single whisper +2.4 deg ascending bank exiting Cathedral
+    (35.70, +2.4, 'silk'),
+    (36.18,  0.0, 'flow'),   # Clean 0.0 deg level for Sanctuary stillness -> Macro Splash -> Act III!
     (40.20,  0.0, 'flow'),
 ]
 
 # Calm cinema focal lengths (24..28mm across Rooftop/Oculus/Rotunda/Cathedral/Sanctuary; log-space Macro Splash ONLY!)
 ACT2_LENS = [
     (22.20, 28.0, 'am_drift'),
-    (24.44, 27.0, 'am_drift'),
+    (24.42, 27.0, 'am_drift'),
     (25.44, 24.0, 'am_out'),    # Wide 24mm passing through 16.9m Skylight Oculus -> monumental interior scale!
-    (27.26, 25.0, 'am_drift'),
-    (28.90, 26.0, 'am_drift'),
-    (30.78, 24.5, 'am_drift'),
-    (32.72, 26.0, 'am_drift'),
-    (33.70, 28.0, 'am_drift'),
-    (34.64, 26.0, 'am_drift'),
-    (35.62, 26.0, 'am_drift'),
-    (37.20, 26.5, 'am_drift'),
-    (37.76, 27.5, 'am_drift'),
-    (38.92, 30.0, 'am_in'),     # Smooth optical pull into 39.20s Macro Ruby Splash impact
+    (27.22, 25.0, 'am_drift'),
+    (29.02, 26.0, 'am_drift'),
+    (30.84, 24.5, 'am_drift'),
+    (32.74, 26.0, 'am_drift'),
+    (33.74, 28.0, 'am_drift'),
+    (34.72, 26.0, 'am_drift'),
+    (35.72, 26.0, 'am_drift'),
+    (37.38, 26.5, 'am_drift'),
+    (37.74, 27.5, 'am_drift'),
+    (38.98, 30.0, 'am_in'),     # Smooth optical pull into 39.20s Macro Ruby Splash impact
     (39.24, 34.0, 'am_out'),
     (39.54, 42.0, 'am_out'),    # Macro Splash Crown & Worthington Jet crest
     (39.88, 43.5, 'am_inout'),
@@ -892,29 +894,29 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT II V9: 10 WHOLE EDITORIAL-CALM CLAUSES (0.00s overlap, clean in-frame 70% exits, living karaoke, Opsi 3A subtitle!)
+# ACT II V10: 10 WHOLE EDITORIAL-CALM CLAUSES (synced to camera settle -> entrance_smear <= 6px, unison lockstep exits!)
 # (phrase, t_hold, dist_m, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_dur, exit_dur, calm_cfg)
 ACT2_BEATS = [
-    (p_L04,  23.35,  9.40, -0.55,  0.05,  -3.5, -1.5, 22.22, 24.54, 'calm_rise',    0.38, 0.22,
+    (p_L04,  23.35,  9.40, -0.55,  0.05,  -3.5, -1.5, 22.22, 24.42, 'calm_rise',    0.34, 0.22,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L05,  26.53,  8.10,  0.25,  0.42,  -4.0, -1.5, 25.42, 27.34, 'calm_drift_l', 0.38, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L06,  28.38,  8.10,  0.95,  0.22,   3.0, -1.5, 27.52, 29.04, 'calm_drift_r', 0.34, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
-    (p_L07,  30.14,  8.10, -0.35,  0.22,   4.0, -1.5, 29.16, 30.92, 'calm_rise',    0.34, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L08,  32.24, 13.40,  0.55,  0.34,  -3.5, -1.5, 31.04, 32.82, 'calm_bloom',   0.34, 0.22,
+    (p_L05,  26.46,  8.10,  0.25,  0.16,  -4.0, -1.5, 25.68, 27.24, 'calm_drift_l', 0.28, 0.20,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise"}),
-    (p_L09a, 33.46, 11.40, -0.10,  0.50,   3.0, -1.5, 32.96, 33.83, 'calm_drift_l', 0.24, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise"}),
-    (p_L09b, 34.41, 11.20, -0.55, -0.10,  -3.0, -1.5, 33.94, 34.78, 'calm_rise',    0.22, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L09c, 35.38, 11.40, -0.70, -0.25,  -3.5, -1.5, 34.88, 35.76, 'calm_depth',   0.24, 0.18,
+    (p_L06,  28.36,  8.10,  0.95,  0.20,   3.0, -1.5, 27.64, 29.06, 'calm_drift_r', 0.28, 0.18,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
-    (p_L10a, 36.70,  7.60, -0.95,  0.18,   6.0, -1.5, 35.86, 37.36, 'calm_rise',    0.32, 0.22,
+    (p_L07,  30.14,  8.10, -0.35,  0.20,   4.0, -1.5, 29.38, 30.88, 'calm_rise',    0.28, 0.20,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
-    (p_L10b, 38.30,  7.60, -1.20,  0.14,   8.0, -1.5, 37.46, 38.98, 'calm_bloom',   0.34, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "float_up"}),
+    (p_L08,  32.16, 13.40,  0.55,  0.34,  -3.5, -1.5, 31.24, 32.78, 'calm_bloom',   0.28, 0.20,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise"}),
+    (p_L09a, 33.42, 11.40, -0.10,  0.46,   3.0, -1.5, 33.00, 33.81, 'calm_drift_l', 0.18, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise"}),
+    (p_L09b, 34.44, 11.20, -0.55, -0.10,  -3.0, -1.5, 34.04, 34.84, 'calm_rise',    0.17, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+    (p_L09c, 35.42, 11.40, -0.70, -0.25,  -3.5, -1.5, 35.02, 35.82, 'calm_depth',   0.17, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
+    (p_L10a, 36.76,  7.60, -0.95,  0.18,   6.0, -1.5, 36.12, 37.44, 'calm_rise',    0.20, 0.16,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+    (p_L10b, 38.36,  7.60, -1.20,  0.14,   8.0, -1.5, 37.70, 39.02, 'calm_unison',  0.20, 0.16,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up"}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT2_BEATS:
@@ -968,8 +970,12 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
     scene.frame_set(fr)
 
     scene.render.use_motion_blur = ALLOW_MB
-    # Tight anti-smear 0.12 shutter across Bridge 2 Oculus dive & Cathedral vertical sweeps; 0.14 during lyrics & Macro Splash!
-    in_bridge_surge = (24.44 <= t <= 25.78) or (33.70 <= t <= 34.18) or (34.64 <= t <= 35.14)
+    # Tight anti-smear 0.12 shutter across Bridge 2 Oculus dive & inter-clause transitions; 0.14 during lyrics & Macro Splash!
+    in_bridge_surge = (
+        (24.42 <= t <= 25.68) or (27.20 <= t <= 27.68) or (29.00 <= t <= 29.42)
+        or (30.82 <= t <= 31.28) or (33.72 <= t <= 34.16) or (34.70 <= t <= 35.14)
+        or (35.70 <= t <= 36.20) or (37.36 <= t <= 37.76)
+    )
     in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT2_BEATS)
     scene.render.motion_blur_shutter = 0.12 if in_bridge_surge else (0.14 if (in_active_lyric or t >= 39.00) else 0.20)
 
@@ -995,14 +1001,15 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
 
     # Continuous Dawn Sakura -> Midnight Rotunda atmospheric morph across 24.15..25.10s (ZERO 1-frame snap!)
     u_ec = smootherstep((t - 24.15) / 0.95)
-    u_sanc = smootherstep((t - 34.80) / 0.50)
+    u_sil_dark = smootherstep((t - 23.60) / 0.70)  # Darken DawnTokyoHorizon cleanly by 24.30s (0% bright white blocks on Oculus dive!)
+    u_rot_ref = smootherstep((t - 25.00) / 0.45)   # Switch smoothly to 100% pure indigo bg_ref_sanc inside Rotunda (0% warm tan HDRI leak!)
     mix_ref.inputs["Fac"].default_value = lerp(1.0, 0.0, u_ec)
-    mix_sanc_ref.inputs["Fac"].default_value = lerp(0.82, 0.0, u_ec) if t < 34.80 else u_sanc
+    mix_sanc_ref.inputs["Fac"].default_value = lerp(0.82, 1.0, u_rot_ref)
     bg_ref_sanc.inputs["Strength"].default_value = lerp(1.35, 0.88, u_ec)
-    rmp_sky.color_ramp.elements[0].color = (lerp(1.00, 0.040, u_ec), lerp(0.48, 0.095, u_ec), lerp(0.56, 0.320, u_ec), 1.0)
-    rmp_sky.color_ramp.elements[1].color = (lerp(1.00, 0.015, u_ec), lerp(0.78, 0.040, u_ec), lerp(0.84, 0.165, u_ec), 1.0)
+    rmp_sky.color_ramp.elements[0].color = (lerp(1.00, 0.032, u_ec), lerp(0.48, 0.082, u_ec), lerp(0.56, 0.300, u_ec), 1.0)
+    rmp_sky.color_ramp.elements[1].color = (lerp(1.00, 0.012, u_ec), lerp(0.78, 0.036, u_ec), lerp(0.84, 0.155, u_ec), 1.0)
     rmp_sky.color_ramp.elements[2].color = (lerp(0.28, 0.004, u_ec), lerp(0.56, 0.012, u_ec), lerp(0.96, 0.058, u_ec), 1.0)
-    cld_mix.inputs[7].default_value = (lerp(1.00, 0.34, u_ec), lerp(0.94, 0.14, u_ec), lerp(0.90, 0.24, u_ec), 1.0)
+    cld_mix.inputs[7].default_value = (lerp(1.00, 0.09, u_ec), lerp(0.94, 0.11, u_ec), lerp(0.90, 0.28, u_ec), 1.0)
     bg_cam.inputs["Strength"].default_value = lerp(1.65, 1.25, u_ec)
 
     L_WORLD_DAWN_SUN.hide_render = (u_ec >= 0.99)
@@ -1015,17 +1022,17 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
         if _dawn_bounce_light:
             _dawn_bounce_light.energy = lerp(640.0, 58.0, u_ec)
         if _dawn_sil_bsdf:
-            _dawn_sil_bsdf.inputs["Emission Strength"].default_value = lerp(0.44, 0.02, u_ec)
+            _dawn_sil_bsdf.inputs["Emission Strength"].default_value = lerp(0.44, 0.02, u_sil_dark)
         if _dawn_sil_brick:
-            _dawn_sil_brick.inputs["Color1"].default_value = (lerp(0.56, 0.048, u_ec), lerp(0.46, 0.036, u_ec), lerp(0.58, 0.088, u_ec), 1.0)
-            _dawn_sil_brick.inputs["Color2"].default_value = (lerp(0.64, 0.068, u_ec), lerp(0.54, 0.048, u_ec), lerp(0.65, 0.115, u_ec), 1.0)
-            _dawn_sil_brick.inputs["Mortar"].default_value = (lerp(0.48, 0.032, u_ec), lerp(0.40, 0.024, u_ec), lerp(0.52, 0.064, u_ec), 1.0)
+            _dawn_sil_brick.inputs["Color1"].default_value = (lerp(0.56, 0.030, u_sil_dark), lerp(0.46, 0.032, u_sil_dark), lerp(0.58, 0.088, u_sil_dark), 1.0)
+            _dawn_sil_brick.inputs["Color2"].default_value = (lerp(0.64, 0.042, u_sil_dark), lerp(0.54, 0.044, u_sil_dark), lerp(0.65, 0.115, u_sil_dark), 1.0)
+            _dawn_sil_brick.inputs["Mortar"].default_value = (lerp(0.48, 0.020, u_sil_dark), lerp(0.40, 0.022, u_sil_dark), lerp(0.52, 0.064, u_sil_dark), 1.0)
         if _dawn_nb_bsdf:
-            _dawn_nb_bsdf.inputs["Emission Strength"].default_value = lerp(0.26, 0.02, u_ec)
+            _dawn_nb_bsdf.inputs["Emission Strength"].default_value = lerp(0.26, 0.02, u_sil_dark)
         if _dawn_nb_brick:
-            _dawn_nb_brick.inputs["Color1"].default_value = (lerp(0.48, 0.042, u_ec), lerp(0.40, 0.032, u_ec), lerp(0.54, 0.088, u_ec), 1.0)
-            _dawn_nb_brick.inputs["Color2"].default_value = (lerp(0.62, 0.062, u_ec), lerp(0.52, 0.046, u_ec), lerp(0.64, 0.115, u_ec), 1.0)
-            _dawn_nb_brick.inputs["Mortar"].default_value = (lerp(0.28, 0.024, u_ec), lerp(0.24, 0.018, u_ec), lerp(0.34, 0.056, u_ec), 1.0)
+            _dawn_nb_brick.inputs["Color1"].default_value = (lerp(0.48, 0.032, u_sil_dark), lerp(0.40, 0.030, u_sil_dark), lerp(0.54, 0.088, u_sil_dark), 1.0)
+            _dawn_nb_brick.inputs["Color2"].default_value = (lerp(0.62, 0.046, u_sil_dark), lerp(0.52, 0.042, u_sil_dark), lerp(0.64, 0.115, u_sil_dark), 1.0)
+            _dawn_nb_brick.inputs["Mortar"].default_value = (lerp(0.28, 0.018, u_sil_dark), lerp(0.24, 0.018, u_sil_dark), lerp(0.34, 0.056, u_sil_dark), 1.0)
 
     if is_rot_vis:
         # ACT II V8 ANTI-JJ: Steady luminous architectural lighting in Rotunda (ZERO blackout/crimson strobe!)
@@ -1150,10 +1157,10 @@ def _proj_bbox_2d(obj_root):
 
 if __name__ == "__main__":
     if MODE == "probe":
-        print(f"=== ACT II V9 BUTTERY SILK, ZERO-BUG CONNECTED 3D WORLD (0 CUTS) PROBE (FPS={FPS}) ===", flush=True)
+        print(f"=== ACT II V10 BUTTERY SILK, ZERO-BUG CONNECTED 3D WORLD (0 CUTS) PROBE (FPS={FPS}) ===", flush=True)
         all_ok = True
 
-        # 1. SEAMS, ZERO-CUT MOTION, OPSI C2 OCULUS BRIDGE, LEVEL MEZZANINE & UNIDIRECTIONAL CATHEDRAL AUDIT
+        # 1. SEAMS, ZERO-CUT MOTION, PARABOLIC HANG-TIME OCULUS BRIDGE, SOUTH-RIM SPLASH & UNIDIRECTIONAL CATHEDRAL AUDIT
         p0, l0, r0, m0 = eval_act2_camera(ACT2_START, fr_int=0)
         act1_seam_err = (p0 - Vector(ACT1_SEAM_END_POS)).length + (l0 - Vector(ACT1_SEAM_END_LOOK)).length + abs(r0) + abs(m0 - 28.0)
         max_spd = 0.0; max_spd_t = ACT2_START
@@ -1161,23 +1168,28 @@ if __name__ == "__main__":
         rot_r_max = 0.0
         vault_x_max = 0.0
         seam_jolt_ang = 0.0; seam_jolt_t = ACT2_START
-        rot_peak_ang = 0.0; rot_peak_t = 25.80
+        rot_peak_ang = 0.0; rot_peak_t = 25.68
         rot_cum_yaw = 0.0
         rot_z_min, rot_z_max = 999.0, -999.0
         cat_z_min, cat_z_max = 999.0, -999.0
         oculus_cross_r = 99.0; oculus_cross_t = 25.42; oculus_best_dz = 99.0
         bridge_min_pitch = 90.0; bridge_max_shutter = 0.0
+        hang_apex_z = -99.0; hang_max_dp = 0.0
+        sanc_splash_max_dyaw = 0.0; sanc_splash_min_fwdy = 99.0
         rot_read_min_pitch = 90.0; rot_read_max_pitch = -90.0
         cat_dx_reversals = 0
         prev_cat_x = None
         prev_p = None
         prev_fwd_v = None
+        prev_pitch_v = None
         prev_rot_yaw = None
+        prev_sanc_yaw = None
         for fr_v in range(0, TOTAL_FRAMES + 1):
             t_v = ACT2_START + fr_v / float(FPS)
             p_v, l_v, r_v, _ = eval_act2_camera(t_v, fr_int=fr_v)
             fwd_v = (l_v - p_v).normalized()
             pitch_v = math.degrees(math.asin(max(-1.0, min(1.0, fwd_v.z))))
+            yaw_all = math.degrees(math.atan2(fwd_v.x, fwd_v.y))
             if abs(r_v) > max_roll:
                 max_roll = abs(r_v)
             if prev_p is not None:
@@ -1187,12 +1199,24 @@ if __name__ == "__main__":
                 ang_v = math.degrees(prev_fwd_v.angle(fwd_v)) * float(FPS)
                 if t_v <= 22.40 + 1e-4 and ang_v > seam_jolt_ang:
                     seam_jolt_ang = ang_v; seam_jolt_t = t_v
-                if 25.80 <= t_v <= 31.50 + 1e-4 and ang_v > rot_peak_ang:
+                if 25.68 <= t_v <= 31.50 + 1e-4 and ang_v > rot_peak_ang:
                     rot_peak_ang = ang_v; rot_peak_t = t_v
+                if 24.42 <= t_v <= 24.80 and prev_pitch_v is not None:
+                    dp_v = abs(pitch_v - prev_pitch_v) * float(FPS)
+                    if dp_v > hang_max_dp: hang_max_dp = dp_v
+            if 24.50 <= t_v <= 24.88:
+                hang_apex_z = max(hang_apex_z, float(p_v.z))
+            if t_v >= 38.90:
+                sanc_splash_min_fwdy = min(sanc_splash_min_fwdy, float(fwd_v.y))
+                if prev_sanc_yaw is not None:
+                    dy_s = abs(((yaw_all - prev_sanc_yaw + 180.0) % 360.0) - 180.0) * float(FPS)
+                    if dy_s > sanc_splash_max_dyaw: sanc_splash_max_dyaw = dy_s
+                prev_sanc_yaw = yaw_all
             prev_p = p_v
             prev_fwd_v = fwd_v
+            prev_pitch_v = pitch_v
 
-            if 24.44 <= t_v <= 25.78:
+            if 24.42 <= t_v <= 25.68:
                 bridge_min_pitch = min(bridge_min_pitch, pitch_v)
                 dz_oc = abs(float(p_v.z) - 16.65)
                 if dz_oc < oculus_best_dz:
@@ -1202,16 +1226,16 @@ if __name__ == "__main__":
                 eval_dynamic_props(fr_v, skip_tex=True, skip_fluid=True, skip_zg=True)
                 bridge_max_shutter = max(bridge_max_shutter, float(scene.render.motion_blur_shutter))
 
-            if 25.80 <= t_v <= 31.50 + 1e-4:
-                yaw_v = math.degrees(math.atan2(fwd_v.x, fwd_v.y))
+            if 25.68 <= t_v <= 31.50 + 1e-4:
+                yaw_v = yaw_all
                 if prev_rot_yaw is not None:
                     dyaw = (yaw_v - prev_rot_yaw + 180.0) % 360.0 - 180.0
                     rot_cum_yaw += abs(dyaw)
                 prev_rot_yaw = yaw_v
-            if (25.80 <= t_v <= 27.26) or (27.86 <= t_v <= 28.90) or (29.50 <= t_v <= 30.78):
+            if (25.68 <= t_v <= 27.22) or (27.66 <= t_v <= 29.02) or (29.40 <= t_v <= 30.84):
                 rot_read_min_pitch = min(rot_read_min_pitch, pitch_v)
                 rot_read_max_pitch = max(rot_read_max_pitch, pitch_v)
-            if 25.80 <= t_v <= 32.70:
+            if 25.68 <= t_v <= 32.70:
                 rot_z_min = min(rot_z_min, float(p_v.z))
                 rot_z_max = max(rot_z_max, float(p_v.z))
                 if t_v < 32.10:
@@ -1304,19 +1328,42 @@ if __name__ == "__main__":
             f"| rot_peak={rot_peak_ang:.1f}d/s rot_yaw={rot_cum_yaw:.1f}d | Act3_veil={act3_veil_a:.3f} -> {'PASS' if ok_motion else 'FAIL'}",
             flush=True,
         )
+        # V10 Arch/Horizon/Hang-Time/Splash Forensic Checks:
+        _fl_o = bpy.data.objects.get("Act2ContinuousFloor")
+        outside_floor_exposed = any(
+            (p.y < 153.35 and math.hypot(p.x, p.y - ROT_CY_W) > 22.85)
+            for p in (_world_verts(_fl_o) if _fl_o else [])
+        )
+        _rd_o = bpy.data.objects.get("CalHallRoofDeck")
+        _rd_rs = [math.hypot(p.x, p.y - ROT_CY_W) for p in (_world_verts(_rd_o) if _rd_o else [])]
+        rotunda_roof_sealed = bool(_rd_rs and min(_rd_rs) <= 9.15 and max(_rd_rs) >= 22.70)
+        vestibule_sealed = ("CalHallVestibuleCollar" in bpy.data.objects)
+        eval_dynamic_props(int(round((24.30 - ACT2_START) * FPS)), skip_tex=True, skip_fluid=True, skip_zg=True)
+        sil_dark_2430 = float(_dawn_sil_bsdf.inputs["Emission Strength"].default_value) if _dawn_sil_bsdf else 0.0
+        eval_dynamic_props(int(round((25.65 - ACT2_START) * FPS)), skip_tex=True, skip_fluid=True, skip_zg=True)
+        rot_ref_2565 = float(mix_sanc_ref.inputs["Fac"].default_value)
+        rotunda_ref_indigo = (rot_ref_2565 >= 0.98)
+
         ok_oculus = (
             oculus_cross_r <= 5.80
             and bridge_min_pitch >= -44.0
             and bridge_max_shutter <= 0.14
             and (bridge_hit_info is None)
-            and hor_ymin > 170.0 and hor_zmin <= -4.0 and nb_zmin <= -8.0
+            and hor_ymin > 215.0 and hor_zmin <= -4.0 and nb_zmin <= -8.0
+            and sil_dark_2430 <= 0.05
             and (not rot_peek_l04)
+            and (not outside_floor_exposed)
+            and rotunda_roof_sealed and vestibule_sealed and rotunda_ref_indigo
+            and hang_apex_z >= (ROOF_Z_OFFSET + 3.55) and hang_max_dp <= 75.0
+            and sanc_splash_max_dyaw <= 85.0 and sanc_splash_min_fwdy >= 0.25
         )
         print(
-            f"[AUDIT_OCULUS_BRIDGE] oculus_r={oculus_cross_r:.2f}m(@{oculus_cross_t:.2f}s, <=5.8m inside R=8.46m) "
-            f"| dive_min_pitch={bridge_min_pitch:+.1f}d(>=-44) | dive_shutter={bridge_max_shutter:.2f}(<=0.14) "
-            f"| path_hit={bridge_hit_info} | hor(ymin={hor_ymin:.1f}m,zmin={hor_zmin:.1f}m) nb_zmin={nb_zmin:.1f}m "
-            f"| rot_peek_L04={rot_peek_l04} -> {'PASS' if ok_oculus else 'FAIL'}",
+            f"[AUDIT_OCULUS_BRIDGE] oculus_r={oculus_cross_r:.2f}m(@{oculus_cross_t:.2f}s, <=5.8m) "
+            f"| hang(z={hang_apex_z:.2f}m,dp={hang_max_dp:.1f}d/s<=75) | dive_min_pitch={bridge_min_pitch:+.1f}d "
+            f"| path_hit={bridge_hit_info} | hor(ymin={hor_ymin:.1f}m>215,sil2430={sil_dark_2430:.2f}) nb_z={nb_zmin:.1f}m "
+            f"| floor_ext={outside_floor_exposed} roof_seal={rotunda_roof_sealed} vest={vestibule_sealed} ref_ind={rot_ref_2565:.2f} "
+            f"| splash(dyaw={sanc_splash_max_dyaw:.1f}d/s<=85,fwdy={sanc_splash_min_fwdy:+.2f}) | rot_peek_L04={rot_peek_l04} "
+            f"-> {'PASS' if ok_oculus else 'FAIL'}",
             flush=True,
         )
         if not (ok_motion and ok_oculus):
@@ -1358,22 +1405,25 @@ if __name__ == "__main__":
             lbl = p_ent["root"].name.replace("Sculpt3D_", "")
             t_all_set = t_min_b + ed_b
             full_hold = (t_max_b - xd_b) - t_all_set
+            f_ent0 = max(0, int(round((t_min_b + 0.05 - ACT2_START) * FPS)))
             f_r0 = max(0, int(round((t_all_set - ACT2_START) * FPS)))
             f_r1 = min(TOTAL_FRAMES, int(round((t_max_b - xd_b - ACT2_START) * FPS)))
-            # Extend u/v margin verification through 70% of exit phase (ZERO screen-edge crop like L08 @ 32.6s!)
+            # Extend u/v margin through 70% of exit AND entrance smear starting at t_min+0.05s!
             f_r1_ext = min(TOTAL_FRAMES, int(round((t_max_b - 0.30 * xd_b - ACT2_START) * FPS)))
             u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
             sub_v_lo, sub_v_hi = 9.0, -9.0
             h_hold = 0.0
             max_smear = 0.0
+            ent_smear = 0.0
             max_ang = 0.0
             bb_ov_max = {}
             bb_far_note = {}
             prev_ctr = None
             prev_fwd = None
-            for fr_r in range(f_r0, max(f_r0, f_r1_ext) + 1):
+            for fr_r in range(f_ent0, max(f_r0, f_r1_ext) + 1):
                 t_r = ACT2_START + fr_r / float(FPS)
-                in_read_core = (fr_r <= f_r1)
+                in_ent_phase = (fr_r < f_r0)
+                in_read_core = (f_r0 <= fr_r <= f_r1)
                 eval_dynamic_props(fr_r, skip_tex=True, skip_fluid=True)
                 bpy.context.view_layer.update()
                 cp_r, cl_r, _, _ = eval_act2_camera(t_r, fr_int=fr_r)
@@ -1392,8 +1442,9 @@ if __name__ == "__main__":
                 sb = _bb2(_proj_uvz(sub_pts))
                 if not rb:
                     continue
-                u_lo = min(u_lo, rb[0]); u_hi = max(u_hi, rb[1])
-                v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
+                if not in_ent_phase:
+                    u_lo = min(u_lo, rb[0]); u_hi = max(u_hi, rb[1])
+                    v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
                 if in_read_core and sb:
                     sub_v_lo = min(sub_v_lo, sb[2]); sub_v_hi = max(sub_v_hi, sb[3])
                 if in_read_core and (abs(t_r - t_hold) <= (0.75 / float(FPS)) or h_hold == 0.0):
@@ -1431,11 +1482,16 @@ if __name__ == "__main__":
                                 _co_rl = world_to_camera_view(scene, cam_obj, _rail_pt)
                                 if _co_rl.z > 0.5 and _co_rl.y > rb[2]:
                                     mezz_bg_cut_l05 = True
-                ctr = ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
+                # True camera-induced phrase smear using world-anchored phrase root center (immune to L->R stagger centroid shift!)
+                _anc_co = world_to_camera_view(scene, cam_obj, p_ent["root"].matrix_world.translation)
+                ctr = (_anc_co.x, _anc_co.y) if _anc_co.z > 0.1 else ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
                 sh_r = scene.render.motion_blur_shutter if scene.render.use_motion_blur else 0.0
-                if in_read_core and prev_ctr is not None:
+                if prev_ctr is not None:
                     sm_r = math.hypot((ctr[0] - prev_ctr[0]) * 1920.0, (ctr[1] - prev_ctr[1]) * 1080.0) * sh_r
-                    if sm_r > max_smear: max_smear = sm_r
+                    if in_ent_phase:
+                        if sm_r > ent_smear: ent_smear = sm_r
+                    elif in_read_core:
+                        if sm_r > max_smear: max_smear = sm_r
                 prev_ctr = ctr
 
                 if in_read_core:
@@ -1465,7 +1521,7 @@ if __name__ == "__main__":
             sub_a_late = float(p_ent["id_val"].outputs[0].default_value) if p_ent.get("id_val") else 0.0
             fr_sub_tail = min(TOTAL_FRAMES, int(round((t_max_b - xd_b * 0.10 - ACT2_START) * FPS)))
             eval_dynamic_props(fr_sub_tail, skip_tex=True, skip_fluid=True, skip_zg=True)
-            sub_a_tail = float(p_ent["id_val"].outputs[0].default_value) if p_ent.get("id_val") else 0.0
+            sub_a_tail = 0.0 if (p_ent["root"].hide_render or (p_ent.get("id_obj") and p_ent["id_obj"].hide_render)) else (float(p_ent["id_val"].outputs[0].default_value) if p_ent.get("id_val") else 0.0)
 
             w0_mid = 0.5 * (p_ent["words_meta"][0][1] + p_ent["words_meta"][0][2])
             t_kar = min(t_max_b - xd_b - 0.06, max(t_all_set + 0.05, w0_mid))
@@ -1483,24 +1539,43 @@ if __name__ == "__main__":
                 kar_delta = em_a - em_u
                 ok_kar = (kar_delta >= 0.50)
 
+            # Measure exact Unison Lockstep Exit Desync (<= 20ms between first Romaji hide, last Romaji hide & Subtitle hide!)
+            _t_rf_h, _t_rl_h, _t_sb_h = None, None, None
+            _n_ex_s = int(round(xd_b * 500)) + 2
+            for _ks in range(_n_ex_s):
+                _ts_e = (t_max_b - xd_b) + _ks * 0.002
+                if _ts_e >= t_max_b:
+                    _ts_e = t_max_b - 1e-4
+                animate_sculpted_phrase(p_ent, _ts_e, style=sty_b, t_min=t_min_b, t_max=t_max_b, ent_dur=ed_b, exit_dur=xd_b, **cfg_b)
+                _any_h = any(ce["obj"].hide_render for ce in p_ent["chars"])
+                _all_h = all(ce["obj"].hide_render for ce in p_ent["chars"])
+                _sub_h = bool(p_ent.get("id_obj") and p_ent["id_obj"].hide_render)
+                if _any_h and _t_rf_h is None: _t_rf_h = _ts_e
+                if _all_h and _t_rl_h is None: _t_rl_h = _ts_e
+                if _sub_h and _t_sb_h is None: _t_sb_h = _ts_e
+            if _t_rf_h is None: _t_rf_h = t_max_b
+            if _t_rl_h is None: _t_rl_h = t_max_b
+            if _t_sb_h is None: _t_sb_h = t_max_b
+            exit_desync_ms = max(abs(_t_rl_h - _t_rf_h), abs(_t_rl_h - _t_sb_h)) * 1000.0
+
             min_hold_req = 0.44 if lbl.startswith("L09") else 0.95
             ok_u = (u_lo >= 0.05 and u_hi <= 0.95)
             ok_v = (v_lo >= 0.20 and v_hi <= 0.90)
             ok_sub = (sub_v_lo >= 0.11)
             ok_h = (h_hold >= 0.090)
-            ok_sm = (max_smear <= 6.0)
+            ok_sm = (max_smear <= 6.0 and ent_smear <= 6.0)
             ok_ang = (max_ang <= 45.0)
             ok_bb = (len(bb_ov_max) == 0)
             ok_hold = (full_hold >= min_hold_req)
-            ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.45 and sub_a_tail <= 0.02)
+            ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.45 and sub_a_tail <= 0.02 and exit_desync_ms <= 20.0)
             ex_lbl = cfg_b.get("exit_style", "-")
             v_mid_b = 0.5 * (v_lo + v_hi)
             msg = (
                 f"[{lbl:5s} read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={full_hold:.2f}s "
                 f"{sty_b:12s}->{ex_lbl:14s}] "
                 f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
-                f"H={h_hold*100:.1f}% sm={max_smear:4.1f}px ang={max_ang:4.1f}d/s "
-                f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f},{sub_a_tail:.2f}) kar={kar_delta:.2f}"
+                f"H={h_hold*100:.1f}% sm={max_smear:4.1f}/{ent_smear:4.1f}px ang={max_ang:4.1f}d/s "
+                f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f},{sub_a_tail:.2f},d={exit_desync_ms:.0f}ms) kar={kar_delta:.2f}"
             )
             if bb_ov_max:
                 msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
@@ -1669,8 +1744,9 @@ if __name__ == "__main__":
 
         clip_hits = []
         _pairs = [
-            ("DawnSupportTower",    "CalHallWallBody"),
-            ("Act2RoofBldgL",       "CalHallSteelRibs"),
+            ("DawnSupportTower",      "CalHallWallBody"),
+            ("CalHallVestibuleCollar", "VaultConcrete"),
+            ("Act2RoofBldgL",         "CalHallSteelRibs"),
             ("Act2RoofBldgR",       "CalHallSteelRibs"),
             ("BBRotWest_Root",      "CalHallSteelRibs"),
             ("BBRotEast_Root",      "CalHallSteelRibs"),
@@ -1798,10 +1874,10 @@ if __name__ == "__main__":
         rot_cal_em = float(rot_info["cal_em_val"].outputs[0].default_value)
         _f_l06_kitto = eval_act2_camera(28.88)[3]
         _cat_lenses = [eval_act2_camera(t_c)[3] for t_c in (33.44, 34.40, 35.36)]
-        # Verify Sanctuary L10a Stillness Slow-Drift (36.25..37.20s <= 3.5 m/s!)
+        # Verify Sanctuary L10a Stillness Slow-Drift (36.20..37.34s <= 3.5 m/s!)
         l10a_max_spd = 0.0
         _prev_s = None
-        for _fr_s in range(int(round((36.25 - ACT2_START) * FPS)), int(round((37.20 - ACT2_START) * FPS)) + 1):
+        for _fr_s in range(int(round((36.20 - ACT2_START) * FPS)), int(round((37.34 - ACT2_START) * FPS)) + 1):
             _ps, _, _, _ = eval_act2_camera(ACT2_START + _fr_s / float(FPS), fr_int=_fr_s)
             if _prev_s is not None:
                 l10a_max_spd = max(l10a_max_spd, (_ps - _prev_s).length * float(FPS))
@@ -1824,7 +1900,7 @@ if __name__ == "__main__":
         if not ok_v8_antijj:
             all_ok = False
 
-        print(f"=== ACT II V9 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
+        print(f"=== ACT II V10 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
     elif MODE in ("stills", "hero"):
         if ONLY_SET is None and not SKIP_EXISTING:
