@@ -761,11 +761,11 @@ Z_ROOF_ROLL = [
     (25.10, 0.0, 'flow'),
 ]
 Z_ROOF_LENS = [
-    (22.20, 28.0, 'smooth'),
-    (23.24, 28.0, 'flow'),
-    (23.56, 25.0, 'flow'),   # Vertigo Dolly-Zoom start (25mm)
-    (24.50, 36.0, 'flow'),   # Vertigo Dolly-Zoom peak (36mm -> looming twilight horizon!)
-    (25.10, 25.0, 'flow'),   # Widen cleanly over parapet into crisp drum beat-cut!
+    (22.20, 28.0, 'am_out'),      # Exact 28.0mm Act I seam
+    (23.24, 28.0, 'am_drift'),    # Silky S-curve handoff from L04a into L04b (zero sudden jerk!)
+    (23.56, 25.0, 'am_vertigo'),  # Calibrated editorial Bezier (0.45,0,0.25,1) log-space vertigo pull 25->36mm!
+    (24.50, 36.0, 'am_in'),       # Expo-In (0.70,0,0.84,0) magnetic optical pull accelerating INTO 25.10s drum snap cut!
+    (25.10, 24.0, 'am_out'),
 ]
 
 Z_ROT_POS = [
@@ -865,49 +865,118 @@ Z_ROT_ROLL = [
     (27.34,  0.0, 'silk'),
     (27.68, -4.8, 'flow'),   # Gentle -4.8 deg directional banking on graphic close L06a
     (28.50, -4.8, 'silk'),
-    (28.74,  0.0, 'flow'),   # Crisp 0.0 deg level for Dramatic Dolly-Zoom & onwards!
+    (28.74,  0.0, 'flow'),   # Crisp 0.0 deg level for Dramatic Dolly-Zoom & Cathedral entry
+    (34.70,  0.0, 'silk'),
+    (35.06, +3.2, 'flow'),   # Subtle +3.2 deg ascending counter-bank on L09c surging out of Cathedral!
+    (35.70, +3.2, 'silk'),
+    (36.06,  0.0, 'flow'),   # Clean 0.0 deg level for Sanctuary stillness L10a -> Macro Splash -> Act III!
     (40.20,  0.0, 'flow'),
 ]
 
 Z_ROT_LENS = [
-    (25.12, 21.0, 'flow'),   # Wide 21mm Low-Angle Cathedral Establish (L05a)
-    (26.46, 23.0, 'flow'),
-    (26.74, 33.0, 'flow'),   # Tight 33mm Asymmetric Split (1.5x scale contrast!) (L05b)
-    (27.34, 33.0, 'flow'),
-    (27.68, 26.5, 'flow'),   # Editorial Graphic Hero Close (L06a)
-    (28.50, 26.5, 'flow'),
-    # Dramatic Dolly-Zoom (25mm -> 42mm) + Physical 3D Lighting Flip on "kitto"!
-    (28.74, 25.0, 'flow'),
-    (29.04, 42.0, 'flow'),
-    # Medium-Wide East Glide onto BBRotEast (25mm)
-    (29.34, 25.0, 'flow'),
-    (30.08, 25.0, 'flow'),
-    # High Elevated Arch Float (22.5mm)
-    (30.38, 22.5, 'flow'),
-    (30.88, 22.5, 'flow'),
-    # Bay 14 + Portal Reveal
-    (31.26, 23.5, 'flow'),
-    (31.92, 23.5, 'silk'),
-    (32.20, 26.0, 'flow'),
-    (32.82, 26.0, 'silk'),
-    # Kanji Cathedral 3-Step Crescendo (48mm Tele -> 23.5mm Monumental Low-Angle -> 23.5mm Ascent!)
-    (33.16, 48.0, 'flow'),
-    (33.78, 48.0, 'silk'),
-    (34.12, 23.5, 'flow'),
-    (34.70, 23.5, 'silk'),
-    (35.06, 23.5, 'flow'),
-    (35.70, 23.5, 'silk'),
-    # Sanctuary Stillness Slow-Drift
-    (36.06, 23.5, 'flow'),
-    (37.28, 23.5, 'flow'),
-    # Converging Ruby Drop Orbit -> Sculptural 44mm Macro Push-In on Splash Crown & Worthington Pearl!
-    (37.68, 27.0, 'flow'),
-    (38.92, 30.0, 'silk'),
-    (39.24, 34.0, 'silk'),
-    (39.54, 42.0, 'flow'),
-    (39.88, 44.0, 'flow'),
-    (40.20, 40.0, 'flow'),
+    (25.12, 21.0, 'am_out'),    # Post-cut Out-Expo silky landing into Wide 21->23mm Cathedral Establish (L05a)
+    (26.46, 23.0, 'am_inout'),  # Expo In-Out optical scale jump into Tight 33mm Asymmetric Split (L05b)
+    (26.74, 33.0, 'am_out'),
+    (27.34, 33.0, 'am_inout'),  # Expo In-Out pull back into Editorial Graphic Close (L06a)
+    (27.68, 26.5, 'am_out'),
+    (28.50, 26.5, 'am_in'),     # Expo-In anticipation pull-back right INTO 28.74s "kitto" lighting-flip!
+    # Dramatic Dolly-Zoom (calibrated Out-Expo (0.22,1,0.36,1) log-space 25->42mm) on "kitto" impact!
+    (28.74, 25.0, 'am_kitto'),
+    (29.04, 42.0, 'am_inout'),  # Expo In-Out release back to East Bay 3 Glide (L07a)
+    (29.34, 25.0, 'am_out'),
+    (30.08, 25.0, 'am_inout'),  # Expo In-Out widen into High Elevated Arch Float (L07b)
+    (30.38, 22.5, 'am_out'),
+    (30.88, 22.5, 'am_inout'),  # Expo In-Out transition to Bay 14 (L08a)
+    (31.26, 23.5, 'am_out'),
+    (31.92, 23.5, 'am_in'),     # Expo-In Zoom-Through surge piercing Kanji Cathedral Portal (Y=194m -> L08b)!
+    (32.20, 26.5, 'am_out'),
+    (32.82, 26.5, 'am_inout'),  # Expo In-Out log-space telephoto surge (26.5->48mm) into L09a!
+    (33.16, 48.0, 'am_out'),
+    (33.78, 48.0, 'am_inout'),  # Expo In-Out log-space wide reveal (48->23.5mm) into Low-Angle Hero L09b!
+    (34.12, 23.5, 'am_out'),
+    (34.70, 23.5, 'am_inout'),
+    (35.06, 23.5, 'am_out'),
+    (35.70, 23.5, 'am_inout'),
+    # Sanctuary Stillness Slow-Drift (23.5mm) -> Converging Orbit (27->30mm)
+    (36.06, 23.5, 'am_out'),
+    (37.28, 23.5, 'am_inout'),  # Expo In-Out smooth glide into Ruby Drop Orbit (L10b)
+    (37.68, 27.0, 'am_drift'),  # Continuous editorial optical drift (27->30mm) during L10b
+    (38.92, 30.0, 'am_in'),     # Expo-In gravitational suction INTO 39.20s liquid splash impact!
+    (39.24, 34.0, 'am_out'),    # Out-Expo macro surge straight out of Splash Crown impact (34->42mm)!
+    (39.54, 42.0, 'am_out'),    # Velvety Out-Expo crest onto Worthington Jet & Pearl (42->44mm)
+    (39.88, 44.0, 'am_inout'),  # Silky Expo In-Out settle (44->40mm) into Act III dissolve
+    (40.20, 40.0, 'am_out'),
 ]
+
+def am_cubic_bezier(x1, y1, x2, y2, u):
+    """High-precision Alight Motion XML cubic-bezier(x1,y1,x2,y2) graph solver (Newton + bisection fallback)."""
+    u = clamp01(u)
+    if u <= 0.0:
+        return 0.0
+    if u >= 1.0:
+        return 1.0
+    ax = 3.0 * x1 - 3.0 * x2 + 1.0
+    bx = 3.0 * x2 - 6.0 * x1
+    cx = 3.0 * x1
+    t = u
+    lo, hi = 0.0, 1.0
+    for _ in range(8):
+        xt = ((ax * t + bx) * t + cx) * t - u
+        if abs(xt) < 1e-7:
+            break
+        if xt < 0.0:
+            lo = t
+        else:
+            hi = t
+        dx = (3.0 * ax * t + 2.0 * bx) * t + cx
+        if abs(dx) > 1e-6:
+            tn = t - xt / dx
+            t = tn if (lo < tn < hi) else 0.5 * (lo + hi)
+        else:
+            t = 0.5 * (lo + hi)
+    ay = 3.0 * y1 - 3.0 * y2 + 1.0
+    by = 3.0 * y2 - 6.0 * y1
+    cy = 3.0 * y1
+    return ((ay * t + by) * t + cy) * t
+
+AM_ZOOM_PRESETS = {
+    "am_inout":   (0.83, 0.00, 0.17, 1.00),  # Alight Motion Expo/Quint In-Out (inter-shot optical transitions)
+    "am_out":     (0.16, 1.00, 0.30, 1.00),  # Alight Motion Out-Expo/Quint (silky post-cut / impact landing)
+    "am_in":      (0.70, 0.00, 0.84, 0.00),  # Alight Motion Expo-In (magnetic acceleration into beat/climax)
+    "am_vertigo": (0.45, 0.00, 0.25, 1.00),  # Calibrated editorial Dolly-Zoom Bezier (smooth L04b entry, low smear)
+    "am_kitto":   (0.22, 1.00, 0.36, 1.00),  # Calibrated punchy Out-Expo for L06b "kitto" (editorial, non-JJ)
+    "am_drift":   (0.37, 0.00, 0.63, 1.00),  # Smooth editorial S-drift for continuous optical breathing
+}
+
+def eval_log_lens_spline(keys, t):
+    """
+    Optical Log-Space Focal Length Evaluator: f(t) = f0 * (f1 / f0) ** u_am
+    Ensures constant perceived magnification velocity in log-focal space using Alight Motion Cubic-Bezier graphs.
+    """
+    if t <= keys[0][0]:
+        return float(keys[0][1])
+    if t >= keys[-1][0]:
+        return float(keys[-1][1])
+    for i in range(len(keys) - 1):
+        t0, f0, mode = keys[i]
+        t1, f1, _    = keys[i + 1]
+        if t0 <= t <= t1:
+            raw_u = clamp01((t - t0) / max(1e-5, t1 - t0))
+            if mode == 'cut':
+                return float(f0)
+            if isinstance(mode, tuple) and len(mode) == 4:
+                u = am_cubic_bezier(mode[0], mode[1], mode[2], mode[3], raw_u)
+            elif mode in AM_ZOOM_PRESETS:
+                x1, y1, x2, y2 = AM_ZOOM_PRESETS[mode]
+                u = am_cubic_bezier(x1, y1, x2, y2, raw_u)
+            elif mode == 'smooth':
+                u = smootherstep(raw_u)
+            else:
+                u = raw_u
+            if abs(f1 - f0) < 1e-6:
+                return float(f0)
+            return float(f0) * ((float(f1) / float(f0)) ** u)
+    return float(keys[-1][1])
 
 def eval_act2_camera(t_sec, fr_int=None):
     is_r = (fr_int <= CUT_ROT_FR) if (fr_int is not None) else (t_sec <= T_CUT_ROT + 1e-6)
@@ -915,17 +984,22 @@ def eval_act2_camera(t_sec, fr_int=None):
         pos  = eval_keyed_spline(Z_ROOF_POS,  t_sec, vec=True)
         look = eval_keyed_spline(Z_ROOF_LOOK, t_sec, vec=True)
         roll = eval_keyed_spline(Z_ROOF_ROLL, t_sec, vec=False)
-        lens = eval_keyed_spline(Z_ROOF_LENS, t_sec, vec=False)
+        lens = eval_log_lens_spline(Z_ROOF_LENS, t_sec)
     else:
         pos  = eval_keyed_spline(Z_ROT_POS,  t_sec, vec=True)
         look = eval_keyed_spline(Z_ROT_LOOK, t_sec, vec=True)
         roll = eval_keyed_spline(Z_ROT_ROLL, t_sec, vec=False)
-        lens = eval_keyed_spline(Z_ROT_LENS, t_sec, vec=False)
-        # Act II V6: Subtle smooth focal beat-breath (+2.5mm Gaussian swell) on the 3 Kanji Cathedral "kitto" peaks (ZERO shake smear!)
-        for _tb in (33.48, 34.42, 35.36):
+        lens = eval_log_lens_spline(Z_ROT_LENS, t_sec)
+        # Act II V6.1: Asymmetric Alight Motion Optical Beat-Pulse in Log-Space (ZERO robotic symmetric Gaussian!)
+        # Expo-In (0.70,0,0.84,0) pull (-0.12s -> 0.00s) -> Out-Expo (0.16,1,0.30,1) velvety landing (0.00s -> +0.34s)
+        for _tb, _ratio in ((33.48, 1.055), (34.42, 1.085), (35.36, 1.090)):
             _dt_b = t_sec - _tb
-            if abs(_dt_b) < 0.32:
-                lens += 2.5 * math.exp(-((_dt_b / 0.095) ** 2))
+            if -0.12 <= _dt_b < 0.0:
+                _u_p = am_cubic_bezier(0.70, 0.0, 0.84, 0.0, (_dt_b + 0.12) / 0.12)
+                lens *= (_ratio ** _u_p)
+            elif 0.0 <= _dt_b <= 0.34:
+                _u_r = 1.0 - am_cubic_bezier(0.16, 1.0, 0.30, 1.0, _dt_b / 0.34)
+                lens *= (_ratio ** _u_r)
     return pos, look, roll, lens
 
 # Helper: place world-anchored 3D phrase precisely in camera-frame coordinates at its hold timestamp!
@@ -1134,12 +1208,12 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
         L_TYPO_RIM.data.color   = (1.0, 0.24, 0.52) if u_flip > 0.1 else ((1.0, 0.38, 0.64) if is_crim else (1.0, 0.34, 0.66))
         L_TYPO_WARM.data.energy = 0.0
 
-    # Camera Transition Veils (Act II V6: Crisp 0.18s beat-cut eclipse snap @ 25.10s + gentle nocturnal dissolve 40.08..40.20s to Act III!)
-    if 24.98 <= t <= 25.16:
-        va = smootherstep((t - 24.98) / 0.10) * (1.0 - smootherstep((t - T_POST_ROT) / 0.07))
+    # Camera Transition Veils (Act II V6.1: Razor-crisp 0.12s drum snap-cut @ 25.10s + gentle nocturnal dissolve 40.08..40.20s to Act III!)
+    if 25.02 <= t <= 25.14:
+        va = smootherstep((t - 25.02) / 0.07) * (1.0 - smootherstep((t - T_POST_ROT) / 0.04))
         v_rad_on.outputs[0].default_value = 1.0
-        v_em.inputs["Strength"].default_value = 1.35
-        v_al.outputs[0].default_value = va * 0.76
+        v_em.inputs["Strength"].default_value = 1.40
+        v_al.outputs[0].default_value = va * 0.78
         veil_quad.hide_render = (va < 0.005)
     elif t >= 40.08:
         va = smootherstep((t - 40.08) / 0.12) * 0.68
@@ -1761,7 +1835,27 @@ if __name__ == "__main__":
             f"| cat_wave={cat_peaks} | L10a_still={l10a_max_spd:.1f}m/s(<=3.5) -> {'PASS' if ok_v6 else 'FAIL'}",
             flush=True,
         )
-        if not ok_v6:
+        # Verify Alight Motion Log-Space Cubic-Bezier zoom curves + L09c subtle banking (+3.2 deg -> 0.0 deg)
+        _f_l04b_mid = eval_act2_camera(24.03)[3]
+        _f_l06b_mid = eval_act2_camera(28.89)[3]
+        _f_cat_pre  = eval_act2_camera(34.36)[3]
+        _f_cat_pk   = eval_act2_camera(34.42)[3]
+        _f_cat_post = eval_act2_camera(34.56)[3]
+        _r_l09c = eval_act2_camera(35.38)[2]
+        _r_l10a = eval_act2_camera(36.10)[2]
+        ok_am_zoom = (
+            30.0 <= _f_l04b_mid <= 34.0
+            and 35.0 <= _f_l06b_mid <= 41.5
+            and (_f_cat_pk > _f_cat_pre) and (_f_cat_pk > _f_cat_post) and (_f_cat_post > 23.55)
+            and abs(_r_l09c - 3.2) <= 0.05 and abs(_r_l10a) <= 0.05
+        )
+        print(
+            f"[AUDIT_V6_AM_ZOOM] log_bezier=True | L04b_mid={_f_l04b_mid:.2f}mm | L06b_kitto={_f_l06b_mid:.2f}mm "
+            f"| beat_asym(pre={_f_cat_pre:.2f},pk={_f_cat_pk:.2f},post={_f_cat_post:.2f}mm) "
+            f"| L09c_bank={_r_l09c:+.1f}d->L10a={_r_l10a:+.1f}d -> {'PASS' if ok_am_zoom else 'FAIL'}",
+            flush=True,
+        )
+        if not (ok_v6 and ok_am_zoom):
             all_ok = False
 
         print(f"=== ACT II V6 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
