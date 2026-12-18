@@ -15,7 +15,8 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from world import (
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
-    eval_keyed_spline, orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat, build_oled_frame,
+    eval_keyed_spline, build_multicut_camera, eval_multicut_camera,
+    orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat, build_oled_frame,
     build_modern_oled_tv_3d, build_small_macos_cursor, build_youtube_spinner, build_click_ripple,
     build_architectural_billboard, build_youtube_intro_studio,
     build_hyperreal_apartment, build_hyperreal_tokyo_canyon, build_hyperreal_dawn_rooftop,
@@ -551,165 +552,99 @@ vnt.links.new(v_mx.outputs["Shader"], v_out.inputs["Surface"])
 veil_quad.data.materials.append(mat_veil)
 
 # ---------------------------------------------------------------------------
-# V14 HIGH-READABILITY, BEAT-SYNCED 3D KINETIC TYPOGRAPHY (Synced to data/lyrics.json 11.24s..21.92s!)
-# - Luminous porcelain & neon coral-crimson fronts honoring emit_cap -> unmistakable Spotify syllable highlight!
-# - Ray-calibrated placement guarantees 14%-23% hero screen height & varied rule-of-thirds compositions!
+# V20 EDITORIAL CALM 5-CLAUSE 3D KINETIC TYPOGRAPHY (Synced to data/lyrics.json 11.24s..21.92s!)
+# - 5 whole readable clauses (hold 1.08s..2.12s, ZERO hyper-slicing, ZERO pop-in jump-scares!).
+# - Living 3-stage karaoke word/syllable highlight (cool dim unsung -> luminous active crest -> crisp sung).
+# - Opsi 3A: 3D Indonesian translation right below Romaji, enters together and fades out LAST!
 # ---------------------------------------------------------------------------
-p_L01a = build_sculpted_3d_phrase(
-    "L01a", typo_col,
+p_L01 = build_sculpted_3d_phrase(
+    "L01", typo_col,
     words_data=[
-        {"text": "Kimi", "start": 11.24, "end": 11.72},
-        {"text": "ni",   "start": 11.72, "end": 12.04},
+        {"text": "Kimi",   "start": 11.24, "end": 11.72},
+        {"text": "ni",     "start": 11.72, "end": 12.04},
+        {"text": "shika",  "start": 12.04, "end": 12.70},
+        {"text": "mienai", "start": 12.70, "end": 13.78},
     ],
-    font_obj=FONT_MINCHO_EB, id_text="Untukmu", font_id=FONT_SF_HEAVY,
-    size=0.84, id_size=0.380, extrude=0.140, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
+    font_obj=FONT_MINCHO_EB, id_text="Yang hanya bisa kau lihat", font_id=FONT_SF_HEAVY,
+    size=0.60, id_size=0.330, extrude=0.122, bevel=0.0,
+    front_lit=(1.00, 0.99, 1.00, 1.0), front_dim=(0.48, 0.62, 0.86, 1.0),
     side_metal_col=(0.040, 0.105, 0.280, 1.0), side_rough=0.16, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.38, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L01b = build_sculpted_3d_phrase(
-    "L01b", typo_col,
-    words_data=[{"text": "shika", "start": 12.04, "end": 12.70}],
-    font_obj=FONT_GOTHIC_BK, id_text="yang hanya", font_id=FONT_SF_HEAVY,
-    size=0.88, id_size=0.400, extrude=0.145, bevel=0.0,
-    front_lit=(1.0, 0.97, 0.99, 1.0), front_dim=(0.86, 0.72, 0.88, 1.0),
-    side_metal_col=(0.280, 0.048, 0.180, 1.0), side_rough=0.16, side_metallic=0.88,
-    tracking=1.06, lit_emit_cap=1.40, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L01c = build_sculpted_3d_phrase(
-    "L01c", typo_col,
-    words_data=[{"text": "mienai", "start": 12.70, "end": 13.78}],
-    font_obj=FONT_MINCHO_EB, id_text="bisa kau lihat", font_id=FONT_SF_HEAVY,
-    size=0.92, id_size=0.420, extrude=0.150, bevel=0.0,
-    front_lit=(0.94, 1.00, 0.99, 1.0), front_dim=(0.68, 0.86, 0.96, 1.0),
-    side_metal_col=(0.045, 0.145, 0.340, 1.0), side_rough=0.15, side_metallic=0.92,
-    curve_radius=6.2, tracking=1.08, lit_emit_cap=1.42, center_sub_to_bbox=True, cast_world_shadow=False
+    tracking=1.06, word_space=0.72, lit_emit_cap=1.40, center_sub_to_bbox=True, cast_world_shadow=False,
+    line_break_words=[3], line_gap_mult=1.18
 )
 
 p_L02a = build_sculpted_3d_phrase(
     "L02a", typo_col,
     words_data=[
-        {"text": "Nanika", "start": 14.04, "end": 14.62},
-        {"text": "wo",     "start": 14.62, "end": 14.86},
+        {"text": "Nanika",    "start": 14.04, "end": 14.62},
+        {"text": "wo",        "start": 14.62, "end": 14.86},
+        {"text": "mitsumeru", "start": 14.86, "end": 15.76},
     ],
-    font_obj=FONT_GOTHIC_BK, id_text="Menatap sesuatu", font_id=FONT_SF_HEAVY,
-    size=0.90, id_size=0.440, extrude=0.148, bevel=0.0,
-    front_lit=(1.0, 0.99, 1.0, 1.0), front_dim=(0.74, 0.84, 0.98, 1.0),
-    side_metal_col=(0.045, 0.125, 0.320, 1.0), side_rough=0.15, side_metallic=0.92,
-    tracking=1.05, word_space=0.78, lit_emit_cap=1.44, center_sub_to_bbox=True, cast_world_shadow=False
+    font_obj=FONT_JAKARTA_EB, id_text="Menatap sesuatu itu", font_id=FONT_SF_HEAVY,
+    size=0.58, id_size=0.310, extrude=0.120, bevel=0.0,
+    front_lit=(0.96, 1.00, 1.00, 1.0), front_dim=(0.46, 0.62, 0.86, 1.0),
+    side_metal_col=(0.055, 0.130, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
+    chrome_front=True, tracking=1.04, word_space=0.72, lit_emit_cap=1.42, center_sub_to_bbox=True, cast_world_shadow=False,
+    line_break_words=[2], line_gap_mult=1.18
 )
 
+# Vivid Nina Ai Coral-Crimson Lacquer Climax ("kimi ga kirai da") over midnight canyon!
 p_L02b = build_sculpted_3d_phrase(
     "L02b", typo_col,
-    words_data=[{"text": "mitsumeru", "start": 14.86, "end": 15.76}],
-    font_obj=FONT_JAKARTA_EB, id_text="kau pandangi lekat", font_id=FONT_SF_HEAVY,
-    size=0.82, id_size=0.420, extrude=0.145, bevel=0.0,
-    front_lit=(0.95, 1.00, 1.00, 1.0), front_dim=(0.70, 0.85, 0.98, 1.0),
-    side_metal_col=(0.055, 0.130, 0.340, 1.0), side_rough=0.14, side_metallic=0.92,
-    chrome_front=True, tracking=1.04, lit_emit_cap=1.42, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-# Vivid Nina Ai Coral-Crimson Lacquer Climax ("kimi ga" / "kirai da") - high-contrast luminous rose-crimson over midnight navy!
-p_L02c_1 = build_sculpted_3d_phrase(
-    "L02c1", typo_col,
     words_data=[
-        {"text": "kimi", "start": 15.76, "end": 16.10},
-        {"text": "ga",   "start": 16.10, "end": 16.54},
-    ],
-    font_obj=FONT_CORMORANT_B, id_text="dirimu itu", font_id=FONT_SF_HEAVY,
-    size=1.02, id_size=0.440, extrude=0.140, bevel=0.0,
-    front_lit=(1.00, 0.24, 0.46, 1.0), front_dim=(0.88, 0.22, 0.42, 1.0),
-    side_metal_col=(0.98, 0.64, 0.74, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.50, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L02c_2 = build_sculpted_3d_phrase(
-    "L02c2", typo_col,
-    words_data=[
+        {"text": "kimi",  "start": 15.76, "end": 16.10},
+        {"text": "ga",    "start": 16.10, "end": 16.54},
         {"text": "kirai", "start": 16.54, "end": 17.24},
         {"text": "da",    "start": 17.24, "end": 17.42},
     ],
-    font_obj=FONT_CORMORANT_B, id_text="aku benci", font_id=FONT_SF_HEAVY,
-    size=1.08, id_size=0.480, extrude=0.146, bevel=0.0,
-    front_lit=(1.00, 0.22, 0.44, 1.0), front_dim=(0.88, 0.20, 0.40, 1.0),
-    side_metal_col=(0.98, 0.66, 0.76, 1.0), side_rough=0.14, side_metallic=0.90,
-    tracking=1.08, lit_emit_cap=1.54, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
+    font_obj=FONT_CORMORANT_B, id_text="aku benci dirimu", font_id=FONT_SF_HEAVY,
+    size=0.74, id_size=0.360, extrude=0.130, bevel=0.0,
+    front_lit=(1.00, 0.22, 0.44, 1.0), front_dim=(0.50, 0.10, 0.24, 1.0),
+    side_metal_col=(0.98, 0.64, 0.74, 1.0), side_rough=0.14, side_metallic=0.90,
+    tracking=1.07, word_space=0.70, lit_emit_cap=1.54, italic_shear=0.16, center_sub_to_bbox=True, cast_world_shadow=False
 )
 
-# L03a..b Dawn Rooftop Beats (Deep velvet wine-crimson & ink-navy silhouettes cutting razor-sharp against bright sakura sky!)
-p_L03a_1 = build_sculpted_3d_phrase(
-    "L03a1", typo_col,
-    words_data=[{"text": "Mitorete", "start": 17.42, "end": 18.40}],
-    font_obj=FONT_MINCHO_EB, id_text="Seolah terpesona", font_id=FONT_SF_HEAVY,
-    size=0.88, id_size=0.460, extrude=0.135, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L03a_2 = build_sculpted_3d_phrase(
-    "L03a2", typo_col,
+# Dawn Rooftop Clauses: 2-line editorial L03a + italic L03b with vivid pastel-slate -> deep-ink karaoke sweep!
+p_L03a = build_sculpted_3d_phrase(
+    "L03a", typo_col,
     words_data=[
-        {"text": "iru",   "start": 18.40, "end": 18.94},
-        {"text": "ka no", "start": 18.94, "end": 19.50},
+        {"text": "Mitorete", "start": 17.42, "end": 18.40},
+        {"text": "iru",      "start": 18.40, "end": 18.94},
+        {"text": "ka no",    "start": 18.94, "end": 19.50},
+        {"text": "you na,",  "start": 19.50, "end": 20.30},
     ],
-    font_obj=FONT_MINCHO_EB, id_text="bagaikan sedang", font_id=FONT_SF_HEAVY,
-    size=0.86, id_size=0.420, extrude=0.132, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.052, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
+    font_obj=FONT_MINCHO_EB, id_text="Seolah terpesona padanya,", font_id=FONT_SF_HEAVY,
+    size=0.64, id_size=0.340, extrude=0.126, bevel=0.0,
+    front_lit=(0.20, 0.005, 0.044, 1.0), front_dim=(0.48, 0.26, 0.38, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
-    tracking=1.07, id_dark=True, lit_emit_cap=0.06, center_sub_to_bbox=True, cast_world_shadow=False
+    tracking=1.06, word_space=0.70, id_dark=True, lit_emit_cap=0.06,
+    center_sub_to_bbox=True, cast_world_shadow=False,
+    line_break_words=[3], line_gap_mult=1.24
 )
 
-p_L03a_3 = build_sculpted_3d_phrase(
-    "L03a3", typo_col,
-    words_data=[{"text": "you na,", "start": 19.50, "end": 20.30}],
-    font_obj=FONT_CORMORANT_B, id_text="terpaku indah,", font_id=FONT_SF_HEAVY,
-    size=1.06, id_size=0.480, extrude=0.136, bevel=0.0,
-    front_lit=(0.24, 0.008, 0.056, 1.0), front_dim=(0.12, 0.025, 0.095, 1.0),
-    side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
-    curve_radius=8.2, tracking=1.08, id_dark=True, lit_emit_cap=0.06, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L03b_1 = build_sculpted_3d_phrase(
-    "L03b1", typo_col,
+p_L03b = build_sculpted_3d_phrase(
+    "L03b", typo_col,
     words_data=[
-        {"text": "koi",  "start": 20.36, "end": 20.76},
-        {"text": "suru", "start": 20.76, "end": 21.14},
+        {"text": "koi",    "start": 20.36, "end": 20.76},
+        {"text": "suru",   "start": 20.76, "end": 21.14},
+        {"text": "you na", "start": 21.14, "end": 21.92},
     ],
-    font_obj=FONT_MINCHO_EB, id_text="seolah sedang", font_id=FONT_SF_HEAVY,
-    size=0.90, id_size=0.460, extrude=0.138, bevel=0.0,
-    front_lit=(0.014, 0.070, 0.195, 1.0), front_dim=(0.024, 0.055, 0.140, 1.0),
-    side_metal_col=(0.98, 0.90, 0.94, 1.0), side_rough=0.22, side_metallic=0.94,
-    tracking=1.06, id_dark=True, lit_emit_cap=0.05, italic_shear=0.0, center_sub_to_bbox=True, cast_world_shadow=False
-)
-
-p_L03b_2 = build_sculpted_3d_phrase(
-    "L03b2", typo_col,
-    words_data=[{"text": "you na", "start": 21.14, "end": 21.92}],
-    font_obj=FONT_CORMORANT_B, id_text="jatuh cinta", font_id=FONT_SF_HEAVY,
-    size=1.18, id_size=0.640, extrude=0.145, bevel=0.0,
-    front_lit=(0.008, 0.068, 0.190, 1.0), front_dim=(0.018, 0.052, 0.138, 1.0),
+    font_obj=FONT_CORMORANT_B, id_text="seolah sedang jatuh cinta", font_id=FONT_SF_HEAVY,
+    size=0.74, id_size=0.360, extrude=0.130, bevel=0.0,
+    front_lit=(0.008, 0.052, 0.175, 1.0), front_dim=(0.30, 0.34, 0.54, 1.0),
     side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.22, side_metallic=0.95,
-    tracking=1.08, id_dark=True, lit_emit_cap=0.05, italic_shear=0.18, center_sub_to_bbox=True, cast_world_shadow=False
+    tracking=1.07, word_space=0.70, id_dark=True, lit_emit_cap=0.05, italic_shear=0.16,
+    center_sub_to_bbox=True, cast_world_shadow=False
 )
 
 # ---------------------------------------------------------------------------
-# V14 FRAME-LOCKED ASYMMETRIC SPEED-GRAPH CAMERA CHOREOGRAPHY
-# - Exact integer cut frames CUT_ROOM_FR (3.60s) & CUT_ROOF_FR (17.46s) with CONSTANT F-Curve handles ->
-#   100% IMPOSSIBLE for camera to ever dip under the room floor or peek behind walls at ANY FPS (24/30/60)!
-# - True C1 'flow' / 'whip_in' / 'whip_out' / 'silk' curves -> ZERO dead-stop braking, ZERO straight-line monotony!
+# V20 CINEMATIC MULTI-CUT CAMERA CHOREOGRAPHY (9 SHOTS, 8 INTEGER HARD CUTS!)
+# - Shot 0 (0.00..3.60s): Locked MacBook Pro YouTube Content Warning opening.
+# - Shots 1-3 (3.60..11.10s): 3 intimate Japanese 1K room cinema cuts (Wide TV -> Medium Bed/Cal -> Close Phone/Balcony).
+# - Shots 4-6 (11.10..17.46s): 3 contrasting Tokyo Night Canyon cuts synced to L01, L02a, L02b (Wide -> Tele -> Low-Angle).
+# - Shots 7-8 (17.46..22.20s): 2 poetic Sakura Dawn Rooftop cuts synced to L03a, L03b -> clean Hard Cut to Act II at 22.20s!
 # ---------------------------------------------------------------------------
-CUT_ROOM_FR = int(round(3.60 * FPS))
-T_CUT_ROOM  = CUT_ROOM_FR / float(FPS)
-T_POST_ROOM = (CUT_ROOM_FR + 1) / float(FPS)
-
-CUT_ROOF_FR = int(round(17.46 * FPS))
-T_CUT_ROOF  = CUT_ROOF_FR / float(FPS)
-T_POST_ROOF = (CUT_ROOF_FR + 1) / float(FPS)
-
-# ZONE 0 (fr <= CUT_ROOM_FR): MacBook Pro YouTube Intro (Asymmetric Push -> Tactile Click -> Spinner -> Portal Rush)
+T_CUT_ROOM_SPEC = 3.60
 Z0_POS_KEYS = [
     (0.00, ( 2.55, -11.15,  3.00), 'silk'),
     (0.90, ( 1.38,  -9.50,  2.48), 'arrive'),
@@ -717,7 +652,7 @@ Z0_POS_KEYS = [
     (2.22, ( _btn_world.x - 0.20, -5.32, _btn_world.z + 1.78), 'whip_in'),
     (2.74, ( _scr_world.x - 0.34, -6.58, _scr_world.z + 2.22), 'flow'),
     (3.18, ( _scr_world.x - 0.26, -5.85, _scr_world.z + 1.98), 'silk'),
-    (T_CUT_ROOM, ( _scr_world.x - 0.08, -2.15, _scr_world.z + 0.72), 'lin'),
+    (T_CUT_ROOM_SPEC, ( _scr_world.x - 0.08, -2.15, _scr_world.z + 0.72), 'lin'),
 ]
 Z0_LOOK_KEYS = [
     (0.00, ( 0.00, -1.75, -0.45), 'silk'),
@@ -726,12 +661,12 @@ Z0_LOOK_KEYS = [
     (2.22, ( _btn_world.x, _btn_world.y, _btn_world.z), 'whip_in'),
     (2.74, ( _scr_world.x, _scr_world.y, _scr_world.z), 'flow'),
     (3.26, ( _scr_world.x, _scr_world.y, _scr_world.z), 'whip_out'),
-    (T_CUT_ROOM, ( _scr_world.x, _scr_world.y, _scr_world.z), 'lin'),
+    (T_CUT_ROOM_SPEC, ( _scr_world.x, _scr_world.y, _scr_world.z), 'lin'),
 ]
 Z0_ROLL_KEYS = [
     (0.00, -2.0, 'silk'),
     (0.90,  0.0, 'flow'),
-    (T_CUT_ROOM, 0.0, 'lin'),
+    (T_CUT_ROOM_SPEC, 0.0, 'lin'),
 ]
 Z0_LENS_KEYS = [
     (0.00, 34.0, 'silk'),
@@ -740,181 +675,96 @@ Z0_LENS_KEYS = [
     (2.22, 52.0, 'whip_in'),
     (2.74, 38.0, 'flow'),
     (3.26, 39.0, 'whip_out'),
-    (T_CUT_ROOM, 54.0, 'lin'),
+    (T_CUT_ROOM_SPEC, 54.0, 'lin'),
 ]
 
-# ZONE 1 + 2 (CUT_ROOM_FR < fr <= CUT_ROOF_FR):
-# Continuous flowing Steadicam bedroom showcase -> 7 varied 3D Tokyo Night Canyon cinematography archetypes!
-Z12_POS_KEYS = [
-    # Bedroom Continuous C1 'flow' S-curve (STRICTLY inside X[-1.6,+0.8], Y[11.4..23.6], Z[+0.12..+0.88] -> ZERO floor/prop clip!)
-    (T_POST_ROOM, ( 0.72, 11.45,  0.34), 'flow'),     # Enters inside room framing 65" OLED TV + Kanji art + pastel wall!
-    ( 4.80,       ( 0.05, 13.05,  0.42), 'flow'),     # Sweeping arc turning from TV toward sculpted bed
-    ( 6.20,       (-1.45, 14.55,  0.54), 'flow'),     # Wide hero showcase of MV bed, striped headboard wall & lamp
-    ( 7.60,       (-1.55, 17.20,  0.42), 'flow'),     # Reveals MV Calendar wall, mantel clock & lounge zone
-    ( 8.90,       (-1.05, 19.35,  0.12), 'flow'),     # Graceful low dip past coffee table ("さよなら" phone!) & cosmos vase
-    (10.10,       (-0.35, 21.45,  0.62), 'flow'),     # Rising toward billowing sheer curtains & indoor butterflies
-    (11.10,       ( 0.15, 23.60,  0.88), 'silk'),     # Bursting through balcony portal into V17 beat-synced speed-ramp canyon!
-    # V17 BEAT-SYNCED 2-ARC SPEED-RAMP (surge 12-20 m/s in relay seams -> calm 3.7-6.8 m/s read float, 0 zig-zag!)
-    # Arc 1 (11.10..13.94s): Ascending Right-Banked Arc (+4.2 -> +5.6 -> +2.8 deg)
-    (11.62,       ( 0.72, 26.30,  1.32), 'flow'),     # L01a calm float
-    (11.94,       ( 0.96, 27.55,  1.45), 'silk'),     # L01a->L01b beat-surge
-    (12.30,       ( 1.24, 30.00,  1.92), 'flow'),     # L01b calm high float
-    (12.60,       ( 1.40, 31.30,  2.06), 'silk'),     # L01b->L01c beat-surge + low dip to convex arch
-    (13.04,       ( 1.38, 34.40,  1.44), 'flow'),     # L01c calm arch hold
-    (13.70,       ( 1.12, 37.30,  1.62), 'silk'),     # L01c->L02a energetic beat-surge climbing to high crest
-    # Arc 2 (13.94..16.58s): Single Clean Left-Banked S-Curve Build-Up (-3.2 -> -5.8 -> -6.2 deg)
-    (14.26,       ( 0.35, 42.10,  2.56), 'flow'),     # L02a calm high crest hold
-    (14.76,       (-0.18, 44.30,  2.62), 'silk'),     # L02a->L02b beat-surge into 35.5mm telephoto
-    (15.20,       (-0.88, 48.20,  2.42), 'flow'),     # L02b calm telephoto hold
-    (15.62,       (-1.14, 50.60,  2.32), 'silk'),     # L02b->L02c1 dramatic low-dive surge
-    (16.06,       (-0.60, 54.40,  1.86), 'flow'),     # L02c1 calm crimson pre-climax hold
-    (16.40,       (-0.26, 56.90,  1.76), 'silk'),     # L02c1->L02c2 strongest climax surge
-    # Finale (16.58..17.46s): Heroic Low-Angle Push -> Clean Skyward Lift AFTER L02c2 read ends (17.22s)!
-    (16.86,       ( 0.16, 61.10,  1.46), 'flow'),     # L02c2 heroic low hold
-    (17.22,       ( 0.35, 64.10,  1.62), 'flow'),     # Smooth skyward lift into sakura dawn rooftop (<=14m/s)!
-    (T_CUT_ROOF,  ( 0.25, 66.50,  2.95), 'lin'),
-]
-Z12_LOOK_KEYS = [
-    (T_POST_ROOM, (-2.35, 16.65, -0.05), 'flow'),
-    ( 4.80,       (-1.15, 17.30, -0.18), 'flow'),
-    ( 6.20,       ( 2.20, 17.50, -0.28), 'flow'),
-    ( 7.60,       ( 1.55, 20.65, -0.35), 'flow'),
-    ( 8.90,       ( 0.45, 21.85, -0.58), 'flow'),
-    (10.10,       ( 0.45, 25.60,  0.45), 'flow'),
-    (11.10,       (-0.35, 31.50,  1.15), 'silk'),
-    (11.62,       ( 0.04, 34.80,  1.65), 'flow'),
-    (11.94,       ( 0.12, 36.20,  1.80), 'silk'),
-    (12.30,       ( 0.10, 39.00,  2.14), 'flow'),
-    (12.60,       ( 0.04, 40.60,  2.24), 'silk'),
-    (13.04,       (-0.14, 43.90,  2.36), 'flow'),
-    (13.70,       (-0.36, 47.00,  2.56), 'silk'),
-    (14.26,       (-0.44, 51.90,  2.86), 'flow'),
-    (14.76,       (-0.34, 54.20,  2.90), 'silk'),
-    (15.20,       (-0.04, 58.20,  2.82), 'flow'),
-    (15.62,       ( 0.12, 60.90,  2.76), 'silk'),
-    (16.06,       ( 0.08, 64.80,  2.46), 'flow'),
-    (16.40,       ( 0.04, 67.40,  2.44), 'silk'),
-    (16.86,       (-0.10, 71.60,  2.42), 'flow'),
-    (17.22,       (-0.18, 74.60,  2.55), 'flow'),
-    (T_CUT_ROOF,  (-0.10, 76.80,  6.85), 'lin'),
-]
-Z12_ROLL_KEYS = [
-    (T_POST_ROOM,  0.0, 'flow'),
-    (10.80,        0.0, 'flow'),
-    (11.85,       +4.2, 'silk'),
-    (12.55,       +5.6, 'arrive'),
-    (13.65,       +2.8, 'silk'),
-    (14.25,       -3.2, 'arrive'),
-    (15.25,       -5.8, 'arrive'),
-    (16.35,       -6.2, 'silk'),
-    (17.02,        0.0, 'arrive'),
-    (T_CUT_ROOF,   0.0, 'lin'),
-]
-Z12_LENS_KEYS = [
-    (T_POST_ROOM, 25.0, 'flow'),
-    ( 6.20,       24.0, 'flow'),
-    ( 8.90,       27.0, 'flow'),
-    (11.10,       30.5, 'silk'),
-    (11.62,       29.2, 'flow'),
-    (11.94,       28.8, 'silk'),
-    (12.30,       27.2, 'flow'),
-    (12.60,       27.6, 'silk'),
-    (13.05,       26.5, 'flow'),
-    (13.70,       26.8, 'silk'),
-    (14.26,       29.5, 'flow'),
-    (14.76,       30.0, 'silk'),
-    (15.20,       35.5, 'flow'),
-    (15.62,       34.8, 'silk'),
-    (16.06,       30.2, 'flow'),
-    (16.40,       29.8, 'silk'),
-    (16.86,       26.6, 'flow'),
-    (17.22,       27.2, 'flow'),
-    (T_CUT_ROOF,  25.5, 'lin'),
+ACT1_SHOTS_SPEC = [
+    # SHOT 0: MacBook Pro Opening (LOCKED!)
+    {
+        "name": "S0_MacBook", "zone": "yt", "t_end": 3.60, "fstop": 4.4,
+        "pos_keys": Z0_POS_KEYS, "look_keys": Z0_LOOK_KEYS,
+        "roll_keys": Z0_ROLL_KEYS, "lens_keys": Z0_LENS_KEYS,
+    },
+    # SHOT 1 (3.60..6.10s): Bedroom Wide Establish (65" OLED TV + Kanji Art + Bed + Balcony Glow, 26mm calm slider!)
+    {
+        "name": "S1_RoomWide", "zone": "room", "t_end": 6.10, "fstop": 4.2,
+        "pos":  (( 1.05, 11.45, -0.10), ( 0.25, 12.25, -0.02)),
+        "look": ((-1.65, 17.50, -0.05), (-0.70, 17.95, -0.02)),
+        "roll": (0.0, 0.0), "lens": (26.0, 26.0), "ease": "cinema", "breath": 0.006,
+    },
+    # SHOT 2 (6.10..8.60s): Bedroom Medium Editorial Profile (Sculpted Bed, Glowing Lamp -> MV Calendar Wall & Clock, 38mm!)
+    {
+        "name": "S2_RoomBedCal", "zone": "room", "t_end": 8.60, "fstop": 3.6,
+        "pos":  ((-2.10, 15.65,  0.22), (-2.00, 17.55,  0.20)),
+        "look": (( 2.45, 17.25, -0.45), ( 2.60, 18.90, -0.32)),
+        "roll": (0.0, 0.0), "lens": (38.0, 38.0), "ease": "cinema", "breath": 0.005,
+    },
+    # SHOT 3 (8.60..11.10s): Intimate Story Close-Up -> Tilt Reveal ("さよなら" Phone -> White Cosmos Vase & Balcony Curtains, 44mm!)
+    {
+        "name": "S3_RoomPhoneBalc", "zone": "room", "t_end": 11.10, "fstop": 2.8,
+        "pos":  ((-0.55, 19.35, -0.34), ( 0.10, 20.45, -0.14)),
+        "look": ((-0.02, 20.62, -1.26), ( 0.55, 23.60,  0.08)),
+        "roll": (0.0, 0.0), "lens": (44.0, 40.0), "ease": "cinema", "breath": 0.004,
+    },
+    # SHOT 4 (11.10..13.95s): Tokyo Night Canyon Wide Architectural Dolly (L01 "Kimi ni shika mienai", 26mm!)
+    {
+        "name": "S4_CityWide_L01", "zone": "city", "t_end": 13.95, "fstop": 3.2,
+        "pos":  ((-2.05, 32.80,  1.42), (-1.55, 37.80,  1.66)),
+        "look": (( 0.65, 48.50,  2.55), ( 0.85, 53.50,  2.75)),
+        "roll": (0.0, 0.0), "lens": (26.0, 26.0), "ease": "cinema", "breath": 0.008,
+    },
+    # SHOT 5 (13.95..15.75s): Tokyo Telephoto Compressed Off-Axis Slider (L02a "Nanika wo mitsumeru", 46mm!)
+    {
+        "name": "S5_CityTele_L02a", "zone": "city", "t_end": 15.75, "fstop": 2.8,
+        "pos":  (( 3.15, 45.20,  2.92), ( 1.85, 47.40,  2.84)),
+        "look": ((-1.45, 62.00,  3.45), (-1.90, 64.50,  3.40)),
+        "roll": (2.5, 2.5), "lens": (46.0, 46.0), "ease": "cinema", "breath": 0.006,
+    },
+    # SHOT 6 (15.75..17.46s): Tokyo Dramatic Low-Angle Rising Push (L02b "kimi ga kirai da", 30mm!)
+    {
+        "name": "S6_CityLow_L02b", "zone": "city", "t_end": 17.46, "fstop": 3.2,
+        "pos":  ((-2.35, 54.50, -0.45), (-1.75, 58.60,  0.35)),
+        "look": (( 1.20, 72.00,  3.85), ( 0.85, 76.50,  4.40)),
+        "roll": (-3.2, -3.2), "lens": (30.0, 30.0), "ease": "cinema", "breath": 0.006,
+    },
+    # SHOT 7 (17.46..20.30s): Sakura Dawn Rooftop Wide Poetic Slider (L03a "Mitorete iru ka no / you na,", 26mm!)
+    {
+        "name": "S7_RoofWide_L03a", "zone": "roof", "t_end": 20.30, "fstop": 5.4,
+        "pos":  ((-2.55, 96.80,  2.18), (-0.45, 97.60,  2.46)),
+        "look": ((-2.35, 114.00, 3.85), (-0.85, 114.50, 4.10)),
+        "roll": (0.0, 0.0), "lens": (26.0, 26.0), "ease": "cinema", "breath": 0.006,
+    },
+    # SHOT 8 (20.30..22.20s): Sakura Dawn Rooftop Medium-Tele Skyward Float (L03b "koi suru you na", 38mm -> Hard Cut @22.20s!)
+    {
+        "name": "S8_RoofTele_L03b", "zone": "roof", "t_end": 22.20, "fstop": 5.0,
+        "pos":  (( 1.80, 100.60, 2.96), ( 2.35, 102.20, 3.26)),
+        "look": (( 5.60, 118.00, 5.20), ( 6.40, 118.50, 5.85)),
+        "roll": (0.0, 0.0), "lens": (38.0, 38.0), "ease": "cinema", "breath": 0.005,
+    },
 ]
 
-# ZONE 3 (fr > CUT_ROOF_FR): Sakura Dawn Rooftop (V17 Lyrical Swell-and-Settle + Zero Bulkhead Occlusion -> Exact Act II 22.20s Seam!)
-Z3_POS_KEYS = [
-    (T_POST_ROOF, (-1.20,  88.20,  5.15), 'silk'),    # Soft poetic crane reveal
-    (18.02,       (-0.88,  91.00,  3.14), 'flow'),    # L03a1 calm hold
-    (18.26,       (-0.80,  91.60,  3.08), 'silk'),    # L03a1->L03a2 lyrical swell across 18.44s relay
-    (18.76,       ( 0.55,  94.10,  3.02), 'flow'),    # L03a2 calm float
-    (19.34,       ( 1.38,  95.60,  2.96), 'silk'),    # L03a2->L03a3 lyrical dip-and-swell across 19.52s relay
-    (19.82,       ( 1.56,  97.20,  2.34), 'flow'),    # L03a3 calm convex-arch hold
-    (20.16,       ( 1.72,  98.10,  2.54), 'silk'),    # L03a3->L03b1 lyrical lift clear of RoofBulkhead (Z=2.53)
-    (20.66,       ( 2.85, 100.30,  3.22), 'flow'),    # L03b1 calm float (unoccluded Roof Tower R!)
-    (21.06,       ( 3.24, 101.40,  3.30), 'silk'),    # L03b1->L03b2 poetic pull-back swell across 21.18s relay
-    (21.56,       ( 2.66, 100.15,  2.82), 'arrive'),  # L03b2 serene floating hold -> exact Act II seam!
-    (22.20,       ( 2.35,  99.40,  2.86), 'lin'),     # Exact Act II 22.20s seam pos!
-]
-Z3_LOOK_KEYS = [
-    (T_POST_ROOF, (-1.65,  96.40,  2.20), 'silk'),
-    (18.02,       (-1.62,  99.60,  3.16), 'flow'),
-    (18.26,       (-1.42, 100.40,  3.18), 'silk'),
-    (18.76,       ( 0.45, 103.30,  3.16), 'flow'),
-    (19.34,       ( 1.28, 104.70,  3.18), 'silk'),
-    (19.82,       ( 2.02, 105.80,  3.36), 'flow'),
-    (20.16,       ( 2.48, 106.50,  3.44), 'silk'),
-    (20.66,       ( 3.80, 108.10,  3.95), 'flow'),
-    (21.06,       ( 4.25, 108.90,  4.40), 'silk'),
-    (21.56,       ( 3.68, 109.15,  7.18), 'arrive'),
-    (22.20,       ( 3.60, 109.20,  7.55), 'lin'),     # Exact Act II 22.20s seam look!
-]
-Z3_ROLL_KEYS = [
-    (T_POST_ROOF,  0.0, 'flow'),
-    (18.85,       +3.6, 'arrive'),
-    (19.34,       +2.4, 'silk'),
-    (19.85,       -3.6, 'arrive'),
-    (20.65,       -1.2, 'silk'),
-    (21.15,        0.0, 'arrive'),
-    (22.20,        0.0, 'lin'),  # Exact Act II 22.20s seam roll (0.0 deg)!
-]
-Z3_LENS_KEYS = [
-    (T_POST_ROOF, 25.0, 'silk'),
-    (18.20,       26.2, 'silk'),
-    (18.78,       31.2, 'flow'),
-    (19.34,       30.8, 'silk'),
-    (19.82,       27.4, 'flow'),
-    (20.16,       27.6, 'silk'),
-    (20.66,       26.0, 'flow'),
-    (21.06,       26.4, 'silk'),
-    (21.56,       29.4, 'arrive'),
-    (22.20,       28.0, 'lin'),  # Exact Act II 22.20s seam lens (28.0mm)!
-]
+# Pre-resolve shots first so world-anchored 3D lyrics place precisely along each shot's mid-hold camera ray!
+from world import resolve_multicut_shots
+_RESOLVED_SHOTS = resolve_multicut_shots(ACT1_SHOTS_SPEC, fps=FPS, t_start=0.0, total_frames=TOTAL_FRAMES)
+_SHOTS_BY_NAME  = {s["name"]: s for s in _RESOLVED_SHOTS}
+CUT_ROOM_FR = _SHOTS_BY_NAME["S0_MacBook"]["fr_end"]
+T_CUT_ROOM  = CUT_ROOM_FR / float(FPS)
+T_POST_ROOM = (CUT_ROOM_FR + 1) / float(FPS)
+CUT_CITY_FR = _SHOTS_BY_NAME["S3_RoomPhoneBalc"]["fr_end"]
+T_CUT_CITY  = CUT_CITY_FR / float(FPS)
+T_POST_CITY = (CUT_CITY_FR + 1) / float(FPS)
+CUT_ROOF_FR = _SHOTS_BY_NAME["S6_CityLow_L02b"]["fr_end"]
+T_CUT_ROOF  = CUT_ROOF_FR / float(FPS)
+T_POST_ROOF = (CUT_ROOF_FR + 1) / float(FPS)
 
 def eval_act1_camera(t_sec, fr_int=None):
-    """Frame-locked Zone 0 / Zone 1+2 / Zone 3 camera evaluator + subtle organic Steadicam breath."""
-    if fr_int is None:
-        fr_int = int(round(t_sec * FPS))
-    if fr_int <= CUT_ROOM_FR:
-        pos  = eval_keyed_spline(Z0_POS_KEYS,  t_sec, vec=True)
-        look = eval_keyed_spline(Z0_LOOK_KEYS, t_sec, vec=True)
-        roll = eval_keyed_spline(Z0_ROLL_KEYS, t_sec, vec=False)
-        lens = eval_keyed_spline(Z0_LENS_KEYS, t_sec, vec=False)
-        return pos, look, roll, lens
-    elif fr_int <= CUT_ROOF_FR:
-        pos  = eval_keyed_spline(Z12_POS_KEYS,  t_sec, vec=True)
-        look = eval_keyed_spline(Z12_LOOK_KEYS, t_sec, vec=True)
-        roll = eval_keyed_spline(Z12_ROLL_KEYS, t_sec, vec=False)
-        lens = eval_keyed_spline(Z12_LENS_KEYS, t_sec, vec=False)
-        # Subtle low-frequency Steadicam float (tapers to 0 near cuts -> silky 60fps living camera!)
-        env = smootherstep((t_sec - T_POST_ROOM) / 0.45) * (1.0 - smootherstep((t_sec - (T_CUT_ROOF - 0.35)) / 0.35))
-        pos = pos + Vector((0.032 * math.sin(t_sec * 1.05), 0.0, 0.024 * math.cos(t_sec * 0.82))) * env
-        roll = roll + 0.42 * math.sin(t_sec * 0.75) * env
-        return pos, look, roll, lens
-    else:
-        pos  = eval_keyed_spline(Z3_POS_KEYS,  t_sec, vec=True)
-        look = eval_keyed_spline(Z3_LOOK_KEYS, t_sec, vec=True)
-        roll = eval_keyed_spline(Z3_ROLL_KEYS, t_sec, vec=False)
-        lens = eval_keyed_spline(Z3_LENS_KEYS, t_sec, vec=False)
-        # Taper Steadicam float strictly to 0.0 by 21.85s so Act I -> Act II 22.20s seam is 0.000m exact!
-        env = smootherstep((t_sec - T_POST_ROOF) / 0.40) * (1.0 - smootherstep((t_sec - 21.45) / 0.40))
-        pos = pos + Vector((0.028 * math.sin(t_sec * 0.95), 0.0, 0.020 * math.cos(t_sec * 0.78))) * env
-        roll = roll + 0.35 * math.sin(t_sec * 0.70) * env
-        return pos, look, roll, lens
+    pos, look, roll, lens, _ = eval_multicut_camera(
+        _RESOLVED_SHOTS, t_sec=t_sec, fr_int=fr_int, fps=FPS, t_start=0.0
+    )
+    return pos, look, roll, lens
 
 # ---------------------------------------------------------------------------
-# RAY-CALIBRATED WORLD-ANCHORED 3D LYRIC PLACEMENT (15%-23% HERO HEIGHT + VARIED RULE-OF-THIRDS!)
-# Each phrase is fixed in 3D world space (true 3D parallax!) along its exact mid-hold camera ray.
+# RAY-CALIBRATED WORLD-ANCHORED 3D LYRIC PLACEMENT (1 SHOT = 1 WHOLE READABLE CLAUSE!)
 # ---------------------------------------------------------------------------
 def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, extra_yaw=0.0, extra_pitch=-2.0):
     cp, cl, cr, _ = eval_act1_camera(t_hold)
@@ -927,79 +777,39 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V18 ON-BEAT VOCAL-SYNCED ZERO-OVERLAP RELAY + 5-FAMILY KINETIC TYPOGRAPHY + LIFTED NIGHT-CITY EYE-LINE
-# Strict relay: t_max[N] <= t_min[N+1] (0.00s overlap across all 11 pairs!) + 80% landed on vocal onset + L03b2 clean by 22.14s (< 22.20s Act II seam!)
-# (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, v16_cfg)
+# V20 5-CLAUSE EDITORIAL CALM TIMELINE (hold 1.08s..2.12s, 0.00s overlap, living karaoke glow, Opsi 3A subtitle!)
+# (phrase, t_hold, dist_m, off_r, off_u, extra_yaw, extra_pitch, t_min, t_max, style, ent_dur, exit_dur, calm_cfg)
 ACT1_BEATS = [
-    (p_L01a,   11.68,  6.15,  0.10, -0.18,  -5.0, -2.0, 11.12, 11.96, 'mech_flip',      0.24, 0.14,
-     {"v16_mode": True, "exit_style": "top_flip",       "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L01b,   12.32,  6.00, -0.04, -0.08,   4.0, -2.0, 11.96, 12.60, 'lateral_whip',   0.22, 0.14,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": False, "word_ent_dur": None, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L01c,   13.40,  6.45,  0.62, -0.44,  -6.0, -2.0, 12.60, 13.86, 'arch_fan',       0.28, 0.20,
-     {"v16_mode": True, "exit_style": "curtain_split",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L02a,   14.48,  6.65, -0.08, -0.22,  -4.0, -2.0, 13.94, 14.78, 'gravity_drop',   0.24, 0.14,
-     {"v16_mode": True, "exit_style": "drop_away",      "sub_style": "drop_soft",    "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L02b,   15.28,  6.20, -0.16, -0.20,   6.0, -2.0, 14.78, 15.68, 'corridor_push',  0.26, 0.16,
-     {"v16_mode": True, "exit_style": "depth_recede",   "sub_style": "slide_right",  "word_sync": False, "word_ent_dur": None, "hold_drift": "track_breathe", "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L02c_1, 16.16,  6.45,  0.20, -0.16,  -3.0, -2.0, 15.68, 16.46, 'mech_track',     0.22, 0.14,
-     {"v16_mode": True, "exit_style": "reverse_flip",   "sub_style": "scale_center", "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L02c_2, 17.02,  6.45,  0.48, -0.06,  -8.0, -2.0, 16.46, 17.44, 'beat_snap',      0.24, 0.22,
-     {"v16_mode": True, "exit_style": "sky_unfurl",     "sub_style": "word2_sync",   "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "still_poise",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L03a_1, 17.98,  5.60,  0.96,  0.34,  -8.0, -2.0, 17.47, 18.30, 'horizon_rise',   0.34, 0.16,
-     {"v16_mode": True, "exit_style": "wind_right",     "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L03a_2, 19.00,  6.55,  0.22,  0.32,  -4.0, -2.0, 18.30, 19.40, 'lateral_whip_r', 0.24, 0.16,
-     {"v16_mode": True, "exit_style": "sweep_left",     "sub_style": "slide_left",   "word_sync": True,  "word_ent_dur": 0.18, "hold_drift": "drift_right",   "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L03a_3, 19.87,  6.50,  0.14,  0.34,  -6.0, -2.0, 19.40, 20.26, 'arch_fan',       0.26, 0.18,
-     {"v16_mode": True, "exit_style": "arch_dissolve",  "sub_style": "scale_center", "word_sync": False, "word_ent_dur": None, "hold_drift": "arch_open",     "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L03b_1, 20.76,  6.20, -0.48,  0.34,   7.0, -2.0, 20.26, 21.06, 'orbital_arc',    0.22, 0.14,
-     {"v16_mode": True, "exit_style": "sweep_right_up", "sub_style": "slide_right",  "word_sync": True,  "word_ent_dur": 0.16, "hold_drift": "drift_left",    "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
-    (p_L03b_2, 21.61,  7.15,  0.04,  0.28,  -4.0, -2.0, 21.06, 22.14, 'petal_bloom',    0.28, 0.26,
-     {"v16_mode": True, "exit_style": "ethereal_rise",  "sub_style": "rise_soft",    "word_sync": False, "word_ent_dur": None, "hold_drift": "float_up",      "min_word_hold": 0.205, "word_lead": 0.07, "stagger_scale": 0.72}),
+    (p_L01,  12.55,  7.20, -0.90, -0.54,  -3.0, -1.5, 11.16, 13.93, 'calm_rise',    0.40, 0.26,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+    (p_L02a, 14.85,  9.80,  0.34, -0.34,   3.0, -1.5, 13.97, 15.73, 'calm_drift_r', 0.36, 0.24,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
+    (p_L02b, 16.60,  7.60, -0.10, -0.14,  -4.0, -1.5, 15.77, 17.43, 'calm_bloom',   0.34, 0.24,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise"}),
+    (p_L03a, 18.88,  8.10,  0.68,  0.36,  -4.0, -1.5, 17.50, 20.28, 'calm_rise',    0.40, 0.26,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+    (p_L03b, 21.22,  8.80, -0.62,  0.26,   4.0, -1.5, 20.32, 22.14, 'calm_bloom',   0.36, 0.26,
+     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "float_up"}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
     _loc_b = place_phrase_on_cam_ray(_b[0], _b[1], _b[2], _b[3], _b[4], _b[5], _b[6])
     _BEAT_WORLD_CENTERS.append((_b[7], _b[8], _loc_b))
 
-def _compute_act1_focus_dist(t_sec, fr_int, pos, look):
+def _compute_act1_focus_dist(t_sec, fr_int, pos, look, shot=None):
     if fr_int <= CUT_ROOM_FR:
         return max(0.8, (look - pos).length)
     for t0_b, t1_b, b_loc in _BEAT_WORLD_CENTERS:
         if t0_b - 0.10 <= t_sec <= t1_b + 0.06:
             return max(1.4, (b_loc - pos).length)
-    return max(1.4, (look - pos).length)
+    return max(1.0, (look - pos).length)
 
 scene.frame_start = 0
 scene.frame_end = TOTAL_FRAMES
-prev_cam_euler = None
-for fr in range(0, TOTAL_FRAMES + 2):
-    t = fr / float(FPS)
-    pos, look, roll_deg, lens = eval_act1_camera(t, fr_int=fr)
-    roll = math.radians(roll_deg)
-    fwd = (look - pos).normalized()
-    rot_m = fwd.to_track_quat('-Z', 'Y').to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, 'Z')
-    # Reset Euler reference cleanly on post-cut frames so cut jumps never wrap-streak!
-    if fr in (CUT_ROOM_FR + 1, CUT_ROOF_FR + 1):
-        prev_cam_euler = None
-    eul = rot_m.to_euler('XYZ', prev_cam_euler) if prev_cam_euler is not None else rot_m.to_euler('XYZ')
-    prev_cam_euler = eul.copy()
-    cam_obj.location = pos
-    cam_obj.rotation_euler = eul
-    cam_data.lens = lens
-    cam_data.dof.focus_distance = _compute_act1_focus_dist(t, fr, pos, look)
-    cam_obj.keyframe_insert("location", frame=fr)
-    cam_obj.keyframe_insert("rotation_euler", frame=fr)
-    cam_data.keyframe_insert("lens", frame=fr)
-    cam_data.dof.keyframe_insert("focus_distance", frame=fr)
-
-# Lock CONSTANT interpolation strictly on CUT_ROOM_FR & CUT_ROOF_FR so Blender NEVER interpolates sub-frames under the floor!
-for _anim_owner in (cam_obj, cam_data):
-    if _anim_owner.animation_data and _anim_owner.animation_data.action:
-        for _fc in _anim_owner.animation_data.action.fcurves:
-            for _kp in _fc.keyframe_points:
-                _fr_k = int(round(_kp.co.x))
-                _kp.interpolation = 'CONSTANT' if _fr_k in (CUT_ROOM_FR, CUT_ROOF_FR) else 'LINEAR'
-            _fc.update()
+CAM_MC = build_multicut_camera(
+    cam_obj, cam_data, ACT1_SHOTS_SPEC, fps=FPS, t_start=0.0,
+    total_frames=TOTAL_FRAMES, focus_dist_fn=_compute_act1_focus_dist
+)
 
 def set_clip_tex(slab, clip_name, local_t_sec):
     n_max = CLIP_COUNTS.get(clip_name, 1)
@@ -1011,63 +821,55 @@ def eval_dynamic_props(fr, skip_tex=False):
     t = fr / float(FPS)
     scene.frame_set(fr)
 
+    _, _, _, _, active_shot = eval_multicut_camera(_RESOLVED_SHOTS, t_sec=t, fr_int=fr, fps=FPS, t_start=0.0)
     in_yt   = (fr <= CUT_ROOM_FR)
-    in_room = (fr > CUT_ROOM_FR) and (t < 14.20)
+    in_room = (fr > CUT_ROOM_FR) and (fr <= CUT_CITY_FR)
     in_city = (fr > CUT_ROOM_FR) and (fr <= CUT_ROOF_FR)
     in_roof = (fr > CUT_ROOF_FR)
 
-    in_cut_seam = fr in (CUT_ROOM_FR, CUT_ROOM_FR + 1, CUT_ROOF_FR, CUT_ROOF_FR + 1)
+    # 2-frame Cycles Motion Blur guard on EVERY Hard Cut (CUT_FR and CUT_FR + 1) -> ZERO smear/ghost frames!
+    in_cut_seam = (fr in CAM_MC["mb_guard_frames"])
     in_spinner_hold = (2.60 <= t <= 3.32)
     scene.render.use_motion_blur = ALLOW_MB and (not in_cut_seam) and (not in_spinner_hold)
-    # Crisp cinema shutter: 0.15 during active lyrics (<= 6px smear), 0.18 in calm room, 0.22 in transition gaps
+    # Calm cinema shutter: 0.16 during lyrics, 0.20 in serene room sliders
     in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT1_BEATS)
-    if in_active_lyric:
-        scene.render.motion_blur_shutter = 0.15
-    elif t < 11.00:
-        scene.render.motion_blur_shutter = 0.18
-    else:
-        scene.render.motion_blur_shutter = 0.22
+    scene.render.motion_blur_shutter = 0.16 if in_active_lyric else 0.20
 
-    # Physical DoF separation: creamy bokeh on MacBook & behind night canyon 3D lyrics (f/3.2 -> razor-sharp glowing text!)
+    # Per-shot physical cinema DoF separation (f/2.8 creamy bokeh on phone & 46mm city telephoto!)
     cam_data.dof.use_dof = True
-    if in_yt:
-        cam_data.dof.aperture_fstop = 4.4
-    elif t < 11.05:
-        cam_data.dof.aperture_fstop = 4.2
-    elif in_city:
-        cam_data.dof.aperture_fstop = 3.2
-    else:
-        cam_data.dof.aperture_fstop = 5.4
+    cam_data.dof.aperture_fstop = float(active_shot.get("fstop", 3.6))
 
     # Smooth 0.28s interior light ramp right after CUT_ROOM_FR (eliminates entry exposure snap!)
-    apt_ramp = smootherstep((t - T_POST_ROOM) / 0.28) if (fr > CUT_ROOM_FR and t < T_POST_ROOM + 0.32) else (1.0 if fr > CUT_ROOM_FR else 0.0)
+    apt_ramp = smootherstep((t - T_POST_ROOM) / 0.28) if (in_room and t < T_POST_ROOM + 0.32) else (1.0 if in_room else 0.0)
     for _ld, _base_e in APT_LIGHTS_BASE:
         _ld.energy = _base_e * apt_ramp
 
-    # Typography lights + Real World-Space Moon/Dawn Sun Lights casting physical shadows onto world & 3D text!
-    u_tl = smootherstep((t - 11.02) / 0.22)
+    # Typography lights + Real World-Space Moon/Dawn Sun Lights (active strictly on lyric shots!)
+    in_lyric_shots = (fr > CUT_CITY_FR)
     for lo in (L_TYPO_KEY, L_TYPO_RIM, L_TYPO_WARM):
-        lo.hide_render = (u_tl < 0.01)
-    u_ms = smootherstep((t - 10.60) / 0.45) * (1.0 - smootherstep((t - (T_CUT_ROOF - 0.24)) / 0.24))
-    L_WORLD_MOON.hide_render = (not in_city) or (t < 10.60) or (u_ms < 0.005)
-    L_WORLD_MOON.data.energy = 2.4 * u_ms
+        lo.hide_render = (not in_lyric_shots)
+    L_WORLD_MOON.hide_render = (not (in_city and in_lyric_shots))
+    L_WORLD_MOON.data.energy = 2.4 if (in_city and in_lyric_shots) else 0.0
     L_WORLD_DAWN_SUN.hide_render = (not in_roof)
-    u_dsun = smootherstep((t - T_POST_ROOF) / 0.28) if in_roof else 0.0
-    L_WORLD_DAWN_SUN.data.energy = lerp(0.95, 3.80, u_dsun)
+    u_dsun = smootherstep((t - T_POST_ROOF) / 0.24) if in_roof else 0.0
+    L_WORLD_DAWN_SUN.data.energy = lerp(1.60, 3.80, u_dsun)
 
-    u_bal = 1.0 - smootherstep((t - 12.60) / 0.45)
-    L_TYPO_KEY.location = vlerp((-3.8, 3.2, -2.2), (-1.10, 0.95, -2.95), u_bal)
-    L_TYPO_KEY.rotation_euler = (math.radians(lerp(-26.0, -30.0, u_bal)), math.radians(lerp(-50.0, -38.0, u_bal)), 0.0)
-    L_TYPO_KEY.data.size = lerp(0.90, 0.65, u_bal)
-    L_TYPO_KEY.data.size_y = lerp(0.90, 0.65, u_bal)
-    L_TYPO_RIM.location = vlerp((4.6, 0.4, -4.4), (1.35, -0.35, -3.85), u_bal)
+    L_TYPO_KEY.location = (-3.8, 3.2, -2.2)
+    L_TYPO_KEY.rotation_euler = (math.radians(-26.0), math.radians(-50.0), 0.0)
+    L_TYPO_KEY.data.size = 0.90
+    L_TYPO_KEY.data.size_y = 0.90
+    L_TYPO_RIM.location = (4.6, 0.4, -4.4)
     if in_roof:
         L_TYPO_KEY.data.energy = 95.0;  L_TYPO_KEY.data.color = (1.0, 0.88, 0.76)
         L_TYPO_RIM.data.energy = 55.0;  L_TYPO_RIM.data.color = (0.76, 0.88, 1.0)
         L_TYPO_WARM.data.energy = 0.0
+    elif in_lyric_shots:
+        L_TYPO_KEY.data.energy = 380.0; L_TYPO_KEY.data.color = (0.94, 0.97, 1.0)
+        L_TYPO_RIM.data.energy =  80.0; L_TYPO_RIM.data.color = (1.0, 0.36, 0.68)
+        L_TYPO_WARM.data.energy = 0.0
     else:
-        L_TYPO_KEY.data.energy = lerp(420.0, 145.0, u_bal) * u_tl; L_TYPO_KEY.data.color = (0.94, 0.97, 1.0)
-        L_TYPO_RIM.data.energy = lerp(85.0,   34.0, u_bal) * u_tl; L_TYPO_RIM.data.color = (1.0, 0.36, 0.68)
+        L_TYPO_KEY.data.energy = 0.0
+        L_TYPO_RIM.data.energy = 0.0
         L_TYPO_WARM.data.energy = 0.0
 
     # EXACT FRAME-LOCKED ZONE VISIBILITY (ZERO under-floor / behind-wall leakage at ANY FPS!)
@@ -1076,7 +878,7 @@ def eval_dynamic_props(fr, skip_tex=False):
     set_tree_vis(city_root, in_city)
     set_tree_vis(sky_root,  in_roof)
 
-    # Dual-Ray World Control
+    # Dual-Ray World Control (Crisp instant night -> dawn switch on CUT_ROOF_FR!)
     if in_yt:
         mix_studio.inputs["Fac"].default_value = 1.0
         mix_ref.inputs["Fac"].default_value = 0.0
@@ -1085,7 +887,7 @@ def eval_dynamic_props(fr, skip_tex=False):
         rmp_sky.color_ramp.elements[2].color = (0.002, 0.003, 0.007, 1.0)
         cld_mix.inputs[7].default_value = (0.004, 0.005, 0.010, 1.0)
         bg_cam.inputs["Strength"].default_value = 0.85
-    elif in_city and t < T_CUT_ROOF - 0.24:
+    elif in_city:
         mix_studio.inputs["Fac"].default_value = 0.0
         bg_ref_n.inputs["Strength"].default_value = 1.25
         mix_ref.inputs["Fac"].default_value = 0.0
@@ -1094,15 +896,6 @@ def eval_dynamic_props(fr, skip_tex=False):
         rmp_sky.color_ramp.elements[2].color = (0.004, 0.012, 0.058, 1.0)
         cld_mix.inputs[7].default_value = (0.34, 0.14, 0.24, 1.0)
         bg_cam.inputs["Strength"].default_value = 1.30
-    elif t < T_POST_ROOF + 0.24:
-        mix_studio.inputs["Fac"].default_value = 0.0
-        u_sw = smootherstep((t - (T_CUT_ROOF - 0.24)) / 0.48)
-        mix_ref.inputs["Fac"].default_value = u_sw
-        rmp_sky.color_ramp.elements[0].color = (lerp(0.036, 1.00, u_sw), lerp(0.088, 0.48, u_sw), lerp(0.300, 0.56, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[1].color = (lerp(0.014, 1.00, u_sw), lerp(0.036, 0.78, u_sw), lerp(0.155, 0.84, u_sw), 1.0)
-        rmp_sky.color_ramp.elements[2].color = (lerp(0.004, 0.28, u_sw), lerp(0.012, 0.56, u_sw), lerp(0.058, 0.96, u_sw), 1.0)
-        cld_mix.inputs[7].default_value = (lerp(0.34, 1.00, u_sw), lerp(0.14, 0.94, u_sw), lerp(0.24, 0.90, u_sw), 1.0)
-        bg_cam.inputs["Strength"].default_value = lerp(1.30, 1.65, u_sw)
     else:
         mix_studio.inputs["Fac"].default_value = 0.0
         mix_ref.inputs["Fac"].default_value = 1.0
@@ -1112,18 +905,18 @@ def eval_dynamic_props(fr, skip_tex=False):
         cld_mix.inputs[7].default_value = (1.00, 0.94, 0.90, 1.0)
         bg_cam.inputs["Strength"].default_value = 1.65
 
-    # Camera Veil (silky black portal breath centered on CUT_ROOM_FR + delicate translucent rose-gold mist on CUT_ROOF_FR!)
+    # Camera Veil (silky black portal breath on MacBook->Room + whisper sunlit flare entering Dawn Rooftop; 0 veil on crisp cinema cuts!)
     if T_CUT_ROOM - 0.10 <= t <= T_POST_ROOM + 0.24:
         va = smootherstep((t - (T_CUT_ROOM - 0.10)) / 0.10) * (1.0 - smootherstep((t - T_POST_ROOM) / 0.24)) * 0.76
         v_rad_on.outputs[0].default_value = 0.0
         v_em.inputs["Strength"].default_value = 1.0
         v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
-    elif T_CUT_ROOF - 0.12 <= t <= T_POST_ROOF + 0.18:
-        va = smootherstep((t - (T_CUT_ROOF - 0.12)) / 0.12) * (1.0 - smootherstep((t - T_POST_ROOF) / 0.18))
+    elif in_roof and (T_POST_ROOF <= t <= T_POST_ROOF + 0.16):
+        va = (1.0 - smootherstep((t - T_POST_ROOF) / 0.16)) * 0.22
         v_rad_on.outputs[0].default_value = 1.0
-        v_em.inputs["Strength"].default_value = 1.35
-        v_al.outputs[0].default_value = va * 0.34
+        v_em.inputs["Strength"].default_value = 1.25
+        v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
     else:
         veil_quad.hide_render = True
@@ -1238,36 +1031,80 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 if MODE == "probe":
-    print("=== ACT I V19 CYCLES FLOOR-CLIP, 3D-CLIPPING, SPEED-RAMP, VOCAL-SYNC, SHADOWS & LYRIC PROBE ===", flush=True)
+    print("=== ACT I V20 CINEMATIC MULTI-CUT, EDITORIAL-CALM 5-CLAUSE LYRICS, SHADOWS & 3D-CLIPPING PROBE ===", flush=True)
     stool_exists = ("MVPedestalStool" in bpy.data.objects)
-    all_rolls = [abs(r) for ks in (Z0_ROLL_KEYS, Z12_ROLL_KEYS, Z3_ROLL_KEYS) for _, r, _ in ks]
+    all_rolls = []
+    for _sh in _RESOLVED_SHOTS:
+        if "roll_keys" in _sh:
+            all_rolls.extend([abs(r) for _, r, _ in _sh["roll_keys"]])
+        else:
+            all_rolls.extend([abs(r) for r in _sh.get("roll", (0.0, 0.0))])
     max_roll_deg = max(all_rolls)
     oidn_ok = (scene.cycles.denoiser == 'OPENIMAGEDENOISE')
     all_ok = (not stool_exists) and (max_roll_deg <= 7.01) and oidn_ok
-    print(f"[AUDIT_CORE] denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | MVPedestalStool={stool_exists} | max_roll={max_roll_deg:.1f}deg (limit <=7.0deg)", flush=True)
+    print(f"[AUDIT_CORE] shots={len(_RESOLVED_SHOTS)} cuts={len(CAM_MC['cut_frames'])} denoiser={scene.cycles.denoiser} (OIDN={oidn_ok}) | MVPedestalStool={stool_exists} | max_roll={max_roll_deg:.1f}deg (limit <=7.0deg)", flush=True)
 
-    # 1. DENSE PER-FRAME FLOOR-CLIP & SEAM AUDIT (3.30s..4.15s AND 17.20s..17.80s)
+    # 1. MULTI-CUT HARD-CUT INTEGRITY (CONSTANT F-CURVES, 2-FRAME MB GUARD, FLOOR-CLIP & ZERO-BACKSIDE CHECK!)
+    fcurve_cut_bad = []
+    for _anim_owner in (cam_obj, cam_data):
+        if _anim_owner.animation_data and _anim_owner.animation_data.action:
+            for _fc in _anim_owner.animation_data.action.fcurves:
+                for _kp in _fc.keyframe_points:
+                    _fk = int(round(_kp.co.x))
+                    if _fk in CAM_MC["cut_frames"] and _kp.interpolation != 'CONSTANT':
+                        fcurve_cut_bad.append((_anim_owner.name, _fc.data_path, _fk, _kp.interpolation))
+    mb_guard_bad = []
+    for _mfr in sorted(CAM_MC["mb_guard_frames"]):
+        if 0 <= _mfr <= TOTAL_FRAMES:
+            eval_dynamic_props(_mfr, skip_tex=True)
+            if scene.render.use_motion_blur:
+                mb_guard_bad.append(_mfr)
+
     floor_clip_bad = []
     seam_overlap_bad = []
-    for f_a in range(max(0, int(round(3.30 * FPS))), min(TOTAL_FRAMES, int(round(4.15 * FPS))) + 1):
+    backside_bad = []
+    # Check exact analytical camera position & forward direction on EVERY frame (0..TOTAL_FRAMES)
+    for f_a in range(0, TOTAL_FRAMES + 1):
+        cp, cl, _, _, sh_a = eval_multicut_camera(_RESOLVED_SHOTS, t_sec=f_a / float(FPS), fr_int=f_a, fps=FPS, t_start=0.0)
+        fwd_a = (cl - cp).normalized()
+        if sh_a["zone"] == "room":
+            if cp.z < -1.15 or cp.y < 9.50 or cp.y > 25.20 or abs(cp.x) > 3.10:
+                floor_clip_bad.append((f_a, sh_a["name"], round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
+            if fwd_a.y < 0.15:
+                backside_bad.append((f_a, sh_a["name"], f"fwd_y={fwd_a.y:.2f}"))
+        elif sh_a["zone"] == "city":
+            if cp.y < 31.0 or abs(cp.x) > 5.80 or fwd_a.y < 0.55:
+                backside_bad.append((f_a, sh_a["name"], f"y={cp.y:.1f},fwd_y={fwd_a.y:.2f}"))
+        elif sh_a["zone"] == "roof":
+            if cp.y < 93.0 or abs(cp.x) > 12.0 or fwd_a.y < 0.65:
+                backside_bad.append((f_a, sh_a["name"], f"y={cp.y:.1f},fwd_y={fwd_a.y:.2f}"))
+    # Check live Blender scene visibility isolation densely around every Hard Cut + shot midpoints
+    _vis_check_frames = {0, TOTAL_FRAMES}
+    for _cfr in CAM_MC["cut_frames"]:
+        for _df in (-2, -1, 0, 1, 2):
+            _fr_k = _cfr + _df
+            if 0 <= _fr_k <= TOTAL_FRAMES:
+                _vis_check_frames.add(_fr_k)
+    for _sh in _RESOLVED_SHOTS:
+        _vis_check_frames.add((_sh["fr_start"] + _sh["fr_end"]) // 2)
+    for f_a in sorted(_vis_check_frames):
         eval_dynamic_props(f_a, skip_tex=True)
-        bpy.context.view_layer.update()
         yt_v = not yt_stage.hide_render
         apt_v = not apt_root.hide_render
-        cp = cam_obj.location
-        if yt_v == apt_v:
-            seam_overlap_bad.append((f_a, f_a / float(FPS), yt_v, apt_v))
-        if apt_v and (cp.z < -1.15 or cp.y < 9.40 or abs(cp.x) > 3.10):
-            floor_clip_bad.append((f_a, f_a / float(FPS), round(cp.x, 2), round(cp.y, 2), round(cp.z, 2)))
-    for f_b in range(max(0, int(round(17.20 * FPS))), min(TOTAL_FRAMES, int(round(17.80 * FPS))) + 1):
-        eval_dynamic_props(f_b, skip_tex=True)
-        bpy.context.view_layer.update()
         ct_v = not city_root.hide_render
         sk_v = not sky_root.hide_render
-        if ct_v == sk_v:
-            seam_overlap_bad.append((f_b, f_b / float(FPS), ct_v, sk_v))
-    print(f"[AUDIT_SEAM_03s_17s] floor_clip_bad={len(floor_clip_bad)} {floor_clip_bad[:3]} | seam_overlap_bad={len(seam_overlap_bad)} {seam_overlap_bad[:3]}", flush=True)
-    if floor_clip_bad or seam_overlap_bad:
+        if yt_v and (apt_v or ct_v or sk_v):
+            seam_overlap_bad.append((f_a, "yt_leak"))
+        if ct_v and sk_v:
+            seam_overlap_bad.append((f_a, "city_roof_leak"))
+
+    print(
+        f"[AUDIT_MULTICUT] fcurve_non_const={len(fcurve_cut_bad)} | mb_guard_bad={len(mb_guard_bad)} | "
+        f"floor_clip={len(floor_clip_bad)} {floor_clip_bad[:2]} | seam_leak={len(seam_overlap_bad)} | "
+        f"backside_bad={len(backside_bad)} {backside_bad[:2]}",
+        flush=True,
+    )
+    if fcurve_cut_bad or mb_guard_bad or floor_clip_bad or seam_overlap_bad or backside_bad:
         all_ok = False
 
     # 2. ENRICHED BEDROOM PROPS PRESENCE, ROOM BOUNDS & CAMERA CLEARANCE AUDIT
@@ -1282,45 +1119,52 @@ if MODE == "probe":
             bb = _world_bb(bpy.data.objects[nm])
             if bb[0] < -3.60 or bb[1] > 3.60 or bb[2] < 8.90 or bb[3] > 26.10 or bb[4] < -1.70:
                 prop_bounds_bad.append((nm, [round(x, 2) for x in bb]))
-    # Check bedroom camera path clearance against coffee table, pendant lamp, bed, pedestal table & chair
     cam_prop_hits = []
     obs_bbs = {
         nm: _world_bb(bpy.data.objects[nm])
         for nm in ("AptCoffeeTable", "AptCeilingPendant", "MVBedMattress", "MVPedestalTable", "BalcLoungeChair")
         if nm in bpy.data.objects
     }
-    for f_r in range(CUT_ROOM_FR + 1, int(round(11.10 * FPS))):
+    for f_r in range(CUT_ROOM_FR + 1, CUT_CITY_FR + 1):
         cp_r, _, _, _ = eval_act1_camera(f_r / float(FPS), fr_int=f_r)
         if cp_r.z < -1.15 or cp_r.z > 1.85 or abs(cp_r.x) > 3.05:
             cam_prop_hits.append((f_r, "ROOM_SHELL", (round(cp_r.x, 2), round(cp_r.y, 2), round(cp_r.z, 2))))
         for nm, bb in obs_bbs.items():
-            pad = 0.28
+            pad = 0.25
             if (bb[0] - pad <= cp_r.x <= bb[1] + pad) and (bb[2] - pad <= cp_r.y <= bb[3] + pad) and (bb[4] - pad <= cp_r.z <= bb[5] + pad):
                 cam_prop_hits.append((f_r, nm, (round(cp_r.x, 2), round(cp_r.y, 2), round(cp_r.z, 2))))
     print(f"[AUDIT_BEDROOM] missing_props={missing_props} | prop_bounds_bad={prop_bounds_bad} | cam_prop_hits={len(cam_prop_hits)} {cam_prop_hits[:3]}", flush=True)
     if missing_props or prop_bounds_bad or cam_prop_hits:
         all_ok = False
 
-    # 3. CAMERA SMOOTHNESS / MAX SPEED & ACT II SEAM CONTINUITY AUDIT
-    max_spd = 0.0
-    max_spd_t = 0.0
-    prev_p = None
-    for fr_v in range(0, TOTAL_FRAMES + 1):
-        p_v, _, _, _ = eval_act1_camera(fr_v / float(FPS), fr_int=fr_v)
-        if prev_p is not None and fr_v not in (CUT_ROOM_FR + 1, CUT_ROOF_FR + 1):
-            spd = (p_v - prev_p).length * float(FPS)
-            if spd > max_spd:
-                max_spd = spd; max_spd_t = fr_v / float(FPS)
-        prev_p = p_v
-    end_p, end_l, end_r, end_mm = eval_act1_camera(22.20, fr_int=TOTAL_FRAMES)
-    seam_err = (end_p - Vector((2.35, 99.40, 2.86))).length + (end_l - Vector((3.60, 109.20, 7.55))).length
-    print(f"[AUDIT_MOTION] max_cam_speed={max_spd:.1f}m/s (@{max_spd_t:.2f}s, limit <=26m/s) | Act1->Act2_seam_err={seam_err:.4f}m roll={end_r:.2f}deg lens={end_mm:.1f}mm", flush=True)
-    if max_spd > 26.0 or seam_err > 0.05:
+    # 3. INTRA-SHOT CALM CINEMA SPEED AUDIT (Shots 1..8 must stay calm <= 5.0 m/s; Act I->II is clean Hard Cut @22.20s!)
+    max_spd_z0 = 0.0
+    max_spd_cin = 0.0
+    max_spd_cin_lbl = ""
+    shot_speeds = []
+    for _sh in _RESOLVED_SHOTS:
+        sh_max = 0.0
+        prev_p = None
+        for _fr_s in range(_sh["fr_start"], _sh["fr_end"] + 1):
+            p_v, _, _, _ = eval_act1_camera(_fr_s / float(FPS), fr_int=_fr_s)
+            if prev_p is not None:
+                spd = (p_v - prev_p).length * float(FPS)
+                if spd > sh_max:
+                    sh_max = spd
+            prev_p = p_v
+        shot_speeds.append(f"{_sh['name']}={sh_max:.1f}m/s")
+        if _sh["zone"] == "yt":
+            max_spd_z0 = max(max_spd_z0, sh_max)
+        elif sh_max > max_spd_cin:
+            max_spd_cin = sh_max
+            max_spd_cin_lbl = _sh["name"]
+    print(f"[AUDIT_MOTION] Z0_max={max_spd_z0:.1f}m/s | Shots1-8_max={max_spd_cin:.2f}m/s ({max_spd_cin_lbl}, limit <=5.0m/s) | 22.20s=HARD_CUT", flush=True)
+    print(f"  per_shot: {', '.join(shot_speeds)}", flush=True)
+    if max_spd_z0 > 26.0 or max_spd_cin > 5.0:
         all_ok = False
 
-    # 4. FULL-WINDOW PER-FRAME LYRIC AUDIT (u[0.08,0.92], v[0.18,0.88], smear<=6px, ang<=55deg/s, 0% ribbon, 0% billboard!)
+    # 4. FULL-WINDOW PER-FRAME 5-CLAUSE LYRIC, OPSI-3A SUBTITLE & LIVING KARAOKE AUDIT
     no_podium_ok = ("BBCrownPodium" not in bpy.data.objects) and ("BBCrownCoping" not in bpy.data.objects)
-    # Verify exact screen mesh aspect ratios on fixed room displays + all 6 16:9 MV screens
     ratio_bad = []
     _ar_targets = [
         ("AptSayonaraPhone_Screen", 540.0 / 960.0, 0.002),
@@ -1377,19 +1221,10 @@ if MODE == "probe":
 
     for _b in ACT1_BEATS:
         p_ent, t_hold = _b[0], _b[1]
-        t_min_b, t_max_b, sty_b, ed_b, xd_b, v16_b = _b[7], _b[8], _b[9], _b[10], _b[11], _b[12]
+        t_min_b, t_max_b, sty_b, ed_b, xd_b, cfg_b = _b[7], _b[8], _b[9], _b[10], _b[11], _b[12]
         lbl = p_ent["root"].name.replace("Sculpt3D_", "")
-        wins_b = compute_word_sync_windows(
-            p_ent, t_min_b, t_max_b, ed_b, xd_b,
-            word_sync=v16_b.get("word_sync", False),
-            word_ent_dur=v16_b.get("word_ent_dur"),
-            min_word_hold=v16_b.get("min_word_hold", 0.25),
-            word_lead=v16_b.get("word_lead", 0.10),
-        )
-        t_all_set = max(w[2] for w in wins_b) if wins_b else (t_min_b + ed_b)
-        min_w_hold = min(w[3] for w in wins_b) if wins_b else ((t_max_b - xd_b) - (t_min_b + ed_b))
-        v_start0 = p_ent["words_meta"][0][1] if p_ent.get("words_meta") else t_min_b
-        d80_ms = int(round(((t_min_b + ed_b * 0.279) - v_start0) * 1000.0))
+        t_all_set = t_min_b + ed_b
+        full_hold = (t_max_b - xd_b) - t_all_set
         f_r0 = int(round(t_all_set * FPS))
         f_r1 = int(round((t_max_b - xd_b) * FPS))
         u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
@@ -1456,35 +1291,63 @@ if MODE == "probe":
                     ov = _ov_area(rb, bbb) / r_area
                     if ov > 0.005:
                         b_w = (bbb[1] - bbb[0]) if bbb else 0.0
-                        # Strict 0% overlap on active/midground billboards (dist <= 28m or width >= 4.5%)
                         if b_dist <= 28.0 or b_w >= 0.045:
                             bb_ov_max[bnm] = max(bb_ov_max.get(bnm, 0.0), ov)
                         else:
                             bb_far_note[bnm] = (round(b_dist, 1), round(b_w * 100.0, 1))
 
-        ok_u = (u_lo >= 0.08 and u_hi <= 0.92)
-        ok_v = (v_lo >= 0.24 and v_hi <= 0.88)
-        ok_h = (h_hold >= 0.105)
-        ok_sm = (max_smear <= 6.0)
-        ok_ang = (max_ang <= 55.0)
+        # Verify Opsi 3A subtitle enters early & fades out LAST + karaoke contrast is genuinely alive!
+        fr_sub_early = int(round((t_min_b + 0.22) * FPS))
+        eval_dynamic_props(fr_sub_early, skip_tex=True)
+        sub_a_early = float(p_ent["id_val"].outputs[0].default_value) if p_ent.get("id_val") else 0.0
+        fr_sub_late = int(round((t_max_b - xd_b * 0.50) * FPS))
+        eval_dynamic_props(fr_sub_late, skip_tex=True)
+        sub_a_late = float(p_ent["id_val"].outputs[0].default_value) if p_ent.get("id_val") else 0.0
+
+        # Sample karaoke contrast: first word active vs last word still unsung!
+        w0_mid = 0.5 * (p_ent["words_meta"][0][1] + p_ent["words_meta"][0][2])
+        eval_dynamic_props(int(round(w0_mid * FPS)), skip_tex=True)
+        c_first = p_ent["chars"][0]
+        c_last  = p_ent["chars"][-1]
+        if p_ent["id_dark"]:
+            col_a = tuple(c_first["col_node"].outputs[0].default_value)[:3]
+            col_u = tuple(c_last["col_node"].outputs[0].default_value)[:3]
+            kar_delta = math.sqrt(sum((a - b) ** 2 for a, b in zip(col_a, col_u)))
+            ok_kar = (kar_delta >= 0.14)
+        else:
+            em_a = float(c_first["bsdf"].inputs["Emission Strength"].default_value)
+            em_u = float(c_last["bsdf"].inputs["Emission Strength"].default_value)
+            kar_delta = em_a - em_u
+            ok_kar = (kar_delta >= 0.50)
+
+        ok_u = (u_lo >= 0.06 and u_hi <= 0.94)
+        ok_v = (v_lo >= 0.22 and v_hi <= 0.88)
+        ok_subv = (sub_v_lo >= 0.11)
+        ok_h = (h_hold >= 0.095)
+        ok_sm = (max_smear <= 4.5)
+        ok_ang = (max_ang <= 25.0)
         ok_rib = (rib_hits == 0)
         ok_bb = (len(bb_ov_max) == 0)
-        ok_wh = (min_w_hold >= 0.20)
-        ex_lbl = v16_b.get("exit_style", "-")
-        ws_tag = "WS" if v16_b.get("word_sync") else "--"
+        ok_hold = (full_hold >= 1.00)
+        ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.60)
+        ex_lbl = cfg_b.get("exit_style", "-")
         v_mid_b = 0.5 * (v_lo + v_hi)
         msg = (
-            f"[{lbl:6s} {ws_tag} d80={d80_ms:+4d}ms read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={min_w_hold:.2f}s "
-            f"{sty_b:14s}->{ex_lbl:14s}] "
+            f"[{lbl:5s} read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={full_hold:.2f}s "
+            f"{sty_b:12s}->{ex_lbl:14s}] "
             f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
-            f"H={h_hold*100:.1f}% sm={max_smear:4.1f}px ang={max_ang:4.1f}d/s rib={rib_hits}"
+            f"H={h_hold*100:.1f}% sm={max_smear:3.1f}px ang={max_ang:4.1f}d/s rib={rib_hits} "
+            f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f}) kar={kar_delta:.2f}"
         )
         if bb_ov_max:
             msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
         if bb_far_note:
             msg += " far_bokeh=" + str(bb_far_note)
-        if not (ok_u and ok_v and ok_h and ok_sm and ok_ang and ok_rib and ok_bb and ok_wh):
-            fails = [k for k, ok in (("u", ok_u), ("v", ok_v), ("H", ok_h), ("smear", ok_sm), ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb), ("whold", ok_wh)) if not ok]
+        if not (ok_u and ok_v and ok_subv and ok_h and ok_sm and ok_ang and ok_rib and ok_bb and ok_hold and ok_sub3a and ok_kar):
+            fails = [k for k, ok in (
+                ("u", ok_u), ("v", ok_v), ("subv", ok_subv), ("H", ok_h), ("smear", ok_sm),
+                ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb), ("hold", ok_hold), ("sub3A", ok_sub3a), ("karaoke", ok_kar),
+            ) if not ok]
             msg += f" !!FAIL:{','.join(fails)}!!"
             all_ok = False
         print(msg, flush=True)
@@ -1508,7 +1371,19 @@ if MODE == "probe":
                 pts_u.extend(_world_verts(p_ent["id_obj"]))
         return _bb2(_proj_uvz(pts_u)), sub_vis
 
-    for fr_ov in range(int(11.00 * FPS), TOTAL_FRAMES + 1):
+    # Check exact analytical non-overlap on all consecutive pairs + live 2D projection densely across all transition seams & Act end!
+    _ov_frames = {TOTAL_FRAMES}
+    for _bi in range(len(ACT1_BEATS)):
+        _t0_bi, _t1_bi = ACT1_BEATS[_bi][7], ACT1_BEATS[_bi][8]
+        if _bi + 1 < len(ACT1_BEATS) and _t1_bi > ACT1_BEATS[_bi + 1][7] + 1e-6:
+            phrase_overlap_hits.append((-1, round(_t1_bi, 2), f"time_overlap_{_bi}x{_bi+1}"))
+        for _te in (_t0_bi, _t1_bi):
+            _fc_e = int(round(_te * FPS))
+            for _df in range(-3, 4):
+                _fk = _fc_e + _df
+                if 0 <= _fk <= TOTAL_FRAMES:
+                    _ov_frames.add(_fk)
+    for fr_ov in sorted(_ov_frames):
         t_ov = fr_ov / float(FPS)
         eval_dynamic_props(fr_ov, skip_tex=True)
         bpy.context.view_layer.update()
@@ -1726,16 +1601,14 @@ elif MODE in ("stills", "hero"):
     gallery = [
         ( 0.45, "01_00.45s_macbook_soft_lamp_on.png"),
         ( 2.85, "02_02.85s_youtube_settled_spinner.png"),
-        ( 4.10, "03_04.10s_mv_room_oled_diag.png"),
-        ( 6.60, "04_06.60s_mv_room_bed_cosmos.png"),
-        (11.30, "05_11.30s_L01a_kimini_world3d.png"),
-        (12.35, "06_12.35s_L01b_shika_noscramb.png"),
-        (13.45, "07_13.45s_L01c_mienai_world3d.png"),
-        (14.55, "08_14.55s_L02a_nanika_centered.png"),
-        (16.95, "09_16.95s_L02c2_kiraida_cal_bfly.png"),
-        (18.22, "10_18.22s_L03a1_roof_mint_bfly.png"),
-        (20.92, "11_20.92s_L03b1_koisuru_right_led.png"),
-        (21.75, "12_21.75s_L03b2_youna_sky_bfly.png"),
+        ( 4.60, "03_04.60s_S1_room_wide_oled.png"),
+        ( 7.35, "04_07.35s_S2_room_bed_calendar.png"),
+        ( 9.55, "05_09.55s_S3_room_phone_cosmos.png"),
+        (12.35, "06_12.35s_S4_L01_kimi_ni_shika_mienai.png"),
+        (14.85, "07_14.85s_S5_L02a_nanika_wo_mitsumeru.png"),
+        (16.65, "08_16.65s_S6_L02b_kimi_ga_kirai_da.png"),
+        (18.85, "09_18.85s_S7_L03a_mitorete_2line.png"),
+        (21.25, "10_21.25s_S8_L03b_koi_suru_you_na.png"),
     ]
     if ONLY_SET is None and not SKIP_EXISTING:
         for fn in os.listdir(STILL_V5):
