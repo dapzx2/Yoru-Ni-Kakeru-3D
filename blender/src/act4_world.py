@@ -655,16 +655,16 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(o_gd, col); o_gd.parent = r_root
         return r_root
 
-    # Raise Ring 1 & Giant Clock Hands Z to 6.60 so ClockHub crowns ABOVE L15a ("Hora mata") cleanly!
-    ring1       = _build_giant_clock_ring("ClockRing1",      24.0, 6.60,  6.45,  7.05, 0.44, 12, 48, mat_inlay_primary, add_cogs=False)
-    ring2       = _build_giant_clock_ring("ClockRing2",      38.5, 5.90,  8.85,  9.55, 0.54, 12, 48, mat_inlay_accent,  add_cogs=False)
-    ring3       = _build_giant_clock_ring("ClockRing3",      56.5, 6.40, 14.80, 15.80, 0.68, 12, 36, mat_inlay_primary, add_cogs=True)
-    # Inner Cathedral Focal Ring (Y=60.5m, R=5.7..6.4m) -> frames L16b telephoto bokeh, L17a crimson quote & L17b dead freeze!
-    ring3_inner = _build_giant_clock_ring("ClockRing3Inner", 60.5, 5.85,  5.65,  6.35, 0.48, 12, 36, mat_inlay_accent,  add_cogs=True)
+    # V3 Monumental Enlarged Clockwork Astrolabe Apertures (ZERO pink/cyan rings cutting through L15a..L17b text!)
+    ring1       = _build_giant_clock_ring("ClockRing1",      24.0, 6.80,  8.40,  9.10, 0.46, 12, 48, mat_inlay_primary, add_cogs=False)
+    ring2       = _build_giant_clock_ring("ClockRing2",      38.5, 6.40, 12.20, 13.00, 0.56, 12, 48, mat_inlay_accent,  add_cogs=False)
+    ring3       = _build_giant_clock_ring("ClockRing3",      56.5, 6.80, 22.40, 23.55, 0.72, 12, 36, mat_inlay_primary, add_cogs=True)
+    # Colossal Inner Cathedral Astrolabe Ring (Y=62.5m, R_in=18.2m) -> frames L15..L17 strictly outside lyric corridor (0% overlap!)
+    ring3_inner = _build_giant_clock_ring("ClockRing3Inner", 62.5, 6.60, 18.20, 19.05, 0.52, 12, 36, mat_inlay_accent,  add_cogs=True)
 
-    # 5B. MONUMENTAL 3D ANIMATED ESCAPEMENT CLOCK HANDS (mounted on Ring 1 axis at (0, 23.56, 6.60)!)
+    # 5B. MONUMENTAL 3D ANIMATED ESCAPEMENT CLOCK HANDS (raised to Z=7.60m so all 3 hands crown cleanly ABOVE L15a!)
     hands_root = bpy.data.objects.new("GiantClockHands_Root", None)
-    hands_root.location = (0.0, 23.56, 6.60)
+    hands_root.location = (0.0, 23.56, 7.60)
     link_obj(hands_root, col); hands_root.parent = root
 
     # Center mechanical hub boss
@@ -686,17 +686,17 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(oh, col); oh.parent = hands_root
         return oh
 
-    hand_hr  = _make_hand("ClockHandHour",   3.70, 0.20, 0.65, 0.10, mat_gold_trim,    0.04)
-    hand_min = _make_hand("ClockHandMinute", 5.30, 0.14, 0.85, 0.09, mat_inlay_primary, -0.06)
-    hand_sec = _make_hand("ClockHandSecond", 6.05, 0.085,1.25, 0.075, mat_hand_sec,     -0.16)
+    hand_hr  = _make_hand("ClockHandHour",   3.20, 0.20, 0.55, 0.10, mat_gold_trim,    0.04)
+    hand_min = _make_hand("ClockHandMinute", 4.60, 0.14, 0.70, 0.09, mat_inlay_primary, -0.06)
+    hand_sec = _make_hand("ClockHandSecond", 5.40, 0.085,0.95, 0.075, mat_hand_sec,     -0.16)
 
-    # 5C. FLOATING TRANSLUCENT DARK SMOKED-GLASS PARALLAX CLOCK ARCS (sized specifically inside 40mm frustum on Frame 44 L16a!)
+    # 5C. FLOATING TRANSLUCENT DARK SMOKED-GLASS PARALLAX CLOCK ARCS (widened to R_in=6.4..7.6m flanking corridor -> 0% text hit!)
     parallax_arcs = []
     for ai, (ay, az, rin, rout, a0, a1, dep) in enumerate((
-        (32.0, 5.05, 2.35, 2.95, math.radians(-38),  math.radians( 38), 0.16),  # Front-right parallax arc (in front of L16a!)
-        (32.4, 5.05, 2.45, 3.05, math.radians(142),  math.radians(218), 0.16),  # Front-left parallax arc (in front of L16a!)
-        (41.2, 5.35, 4.40, 5.35, math.radians( 22),  math.radians(158), 0.22),  # Rear upper translucent arc behind L16a!
-        (41.8, 5.20, 4.60, 5.55, math.radians(200),  math.radians(340), 0.22),  # Rear lower translucent arc behind L16a!
+        (32.0, 5.40, 6.40, 7.20, math.radians(-32),  math.radians( 32), 0.18),  # Front-right flank parallax arc
+        (32.4, 5.40, 6.50, 7.30, math.radians(148),  math.radians(212), 0.18),  # Front-left flank parallax arc
+        (42.5, 5.80, 7.60, 8.60, math.radians( 28),  math.radians(152), 0.22),  # Rear upper translucent arc
+        (43.2, 5.60, 7.60, 8.60, math.radians(208),  math.radians(332), 0.22),  # Rear lower translucent arc
     )):
         m_pa = _add_ring_mesh(f"ClockGlassArcM_{ai}", rin, rout, dep, segs=40, arc_start=a0, arc_end=a1)
         o_pa = bpy.data.objects.new(f"ClockGlassArc_{ai}", m_pa)
@@ -722,22 +722,20 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     o_ce = bpy.data.objects.new("ClockColStrips", m_ce); o_ce.data.materials.append(mat_inlay_accent); o_ce.visible_shadow = False
     link_obj(o_ce, col); o_ce.parent = root
 
-    # 7. THREE ANGLED 3D CHAMFERED-GLASS MV SCREENS PLAYING `act3_1/` & `act3_2/` (cleanly in front of camera at hero beats!)
+    # 7. THREE ANGLED 3D CHAMFERED-GLASS MV SCREENS IN FLANK CORRIDORS (|X| >= 8.6m -> ZERO text overlap!)
     init_c1 = os.path.join(mv_clips_dir, "act3_1", "f_0001.jpg")
     init_c2 = os.path.join(mv_clips_dir, "act3_2", "f_0001.jpg")
     scr_L = build_chamfered_mv_screen("ClockMVScreen_L", col, root, 4.60, 2.5875, 0.14, init_c1, emit_str=0.98, rim_col=(0.14, 0.84, 1.00))
-    scr_L["root"].location = (-7.85, 22.8, 4.10)
-    scr_L["root"].rotation_euler = (0.0, 0.0, math.radians(26.0))
+    scr_L["root"].location = (-8.80, 22.8, 4.30)
+    scr_L["root"].rotation_euler = (0.0, 0.0, math.radians(28.0))
 
     scr_R = build_chamfered_mv_screen("ClockMVScreen_R", col, root, 4.60, 2.5875, 0.14, init_c2, emit_str=0.98, rim_col=(1.00, 0.18, 0.56))
-    # Positioned cleanly in right flank of 70.85s L15b frame (z ~ +12m, u ~ [0.76..1.18], ZERO overlap with L15b!)
-    scr_R["root"].location = ( 5.75, 34.0, 4.60)
-    scr_R["root"].rotation_euler = (0.0, 0.0, math.radians(-24.0))
+    scr_R["root"].location = ( 8.45, 34.2, 4.65)
+    scr_R["root"].rotation_euler = (0.0, 0.0, math.radians(-26.0))
 
     scr_DL = build_chamfered_mv_screen("ClockMVScreen_DL", col, root, 4.40, 2.475, 0.15, init_c1, emit_str=0.88, rim_col=(0.86, 0.16, 0.48))
-    # Positioned cleanly in left flank of 75.85s L17a frame (z ~ +13m, u ~ [-0.15..0.24], ZERO overlap with L17a!)
-    scr_DL["root"].location = (-6.00, 49.0, 4.95)
-    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(22.0))
+    scr_DL["root"].location = (-11.40, 56.5, 4.55)
+    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(24.0))
 
     # 8. SIX PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (BLENDED Cones + Is Shadow Ray bypass, fading before floor!)
     shaft_mat = make_light_beam_mat("ClockShaftBeamMat", (0.20, 0.72, 1.00), emit_str=1.35, max_alpha=0.22, edge_pow=3.0)
@@ -847,11 +845,10 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0):
         if 0.0 <= dt_k < 0.18:
             tick_kick = max(tick_kick, math.exp(-dt_k * 20.0) * math.sin(dt_k * 42.0))
 
-    # Clock hands framed cleanly ABOVE & FLANKING L15a @ 68.95s (ZERO hand slicing across "Hora mata / chikutaku to,"!):
-    # At 68.95s (t_eff=1.45s): hr ~ 305 deg (10 o'clock upper-left), min ~ 46 deg (1:30 upper-right), sec ~ 96 deg (3:15 right flank!)
-    clock_info["hand_sec"].rotation_euler = (0.0, -(math.radians(72.0) + sec_ang), 0.0)
-    clock_info["hand_min"].rotation_euler = (0.0, -(math.radians(41.0) + t_eff * math.radians(3.5)), 0.0)
-    clock_info["hand_hr"].rotation_euler  = (0.0, -(math.radians(304.0) + t_eff * math.radians(0.45)), 0.0)
+    # Clock hands framed strictly ABOVE L15a @ 68.26..69.54s (hub Z=7.60m, all 3 tips & tails stay Z >= 6.8m -> 0% text overlap!)
+    clock_info["hand_sec"].rotation_euler = (0.0, -(math.radians(24.0) + sec_ang), 0.0)
+    clock_info["hand_min"].rotation_euler = (0.0,  (math.radians(36.0) + t_eff * math.radians(3.5)), 0.0)
+    clock_info["hand_hr"].rotation_euler  = (0.0, -(math.radians(28.0) + t_eff * math.radians(0.45)), 0.0)
 
     # Counter-rotating monumental rings + escapement micro-recoil!
     clock_info["ring1"].rotation_euler       = (0.0,  t_eff * math.radians(4.8) + math.radians(0.85 * tick_kick), 0.0)
@@ -1241,6 +1238,22 @@ def build_live_concert_arena(col, mv_clips_dir):
         link_obj(ocf, col); ocf.parent = root
         confetti_groups.append(ocf)
 
+    # 6B. 60 DISTANT TWILIGHT STAR-MOTES FOR SERENE END TITLE SKY (visible strictly t >= 84.60s, ZERO shadow/diffuse!)
+    mat_skym = make_pbr_mat("ArenaSkyMotesMat", (0.82, 0.88, 1.00, 1.0), 0.0, 0.2, 0.0, emission=(0.82, 0.88, 1.00, 1.0), emission_str=1.65)
+    bm_sm = bmesh.new()
+    for _ in range(60):
+        sx = rng_p.uniform(-34.0, 34.0)
+        sy = rng_p.uniform(-10.0, 26.0)
+        sz = rng_p.uniform(19.5, 44.0)
+        if abs(sx) < 5.5 and -26.0 < sy < -16.0 and 16.0 < sz < 22.0:
+            continue
+        bmesh.ops.create_icosphere(bm_sm, subdivisions=1, radius=rng_p.uniform(0.032, 0.070), matrix=Matrix.Translation((sx, sy, sz)))
+    msm = bpy.data.meshes.new("ArenaSkyMotesM"); bm_sm.to_mesh(msm); bm_sm.free(); set_smooth(msm)
+    osm = bpy.data.objects.new("ArenaSkyMotes", msm); osm.data.materials.append(mat_skym)
+    osm.visible_shadow = False; osm.visible_diffuse = False
+    osm.hide_render = True; osm.hide_viewport = True
+    link_obj(osm, col); osm.parent = root
+
     # 7. ARENA STAGE LIGHTING (Cycles-safe: visible_camera=False, visible_glossy=False -> ZERO sky softboxes!)
     rim_lights = {}
     for l_nm, l_loc, l_rot, l_sx, l_sy, l_en, l_col in (
@@ -1266,6 +1279,7 @@ def build_live_concert_arena(col, mv_clips_dir):
         "beam_mats": [bm_gold, bm_mag, bm_cyn],
         "penlight_groups": penlight_groups,
         "confetti_groups": confetti_groups,
+        "sky_motes": osm,
         "rim_lights": rim_lights,
     }
 
@@ -1342,3 +1356,13 @@ def animate_live_concert_arena(arena_info, t, bass=0.0):
             0.32 * math.cos(dt * (0.48 + 0.18 * ci)),
             ((dt * (0.55 + 0.20 * ci) + ci * 2.5) % 8.0) - 2.0,
         )
+
+    # Distant twilight sky star-motes gently ascending during serene End Title sky drift (t >= 84.60s!)
+    osm = arena_info.get("sky_motes")
+    if osm is not None:
+        show_sm = (t >= 84.60)
+        osm.hide_render = not show_sm
+        osm.hide_viewport = not show_sm
+        if show_sm:
+            dt_e = t - 84.60
+            osm.location = (0.35 * math.sin(dt_e * 0.45), 0.18 * math.cos(dt_e * 0.35), 0.42 * dt_e)

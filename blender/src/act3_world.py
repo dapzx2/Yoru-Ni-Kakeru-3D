@@ -104,11 +104,11 @@ def _make_lathe(name, profile, loc, mat, col, parent, segs=32):
 
 
 def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit_str=0.92, rim_tint=(1.0, 0.65, 0.75),
-                          subdiv_xy=None):
+                          rim_str=0.0, subdiv_xy=None):
     """
     2.5D High-Craft Official MV Anime Cel Plate with razor-clean Cycles Alpha transparency,
-    subtle cylindrical curve for natural parallax, and delicate warm sunset edge integration.
-    Supports optional (nx, nz) subdivision for locked-core outer-edge wind flutter.
+    subtle cylindrical curve for natural parallax, optional Fresnel backlit rim-light integration,
+    and optional (nx, nz) subdivision for locked-core outer-edge wind flutter.
     """
     mat = bpy.data.materials.new(name + "_Mat")
     mat.use_nodes = True
@@ -117,8 +117,8 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
     lp    = nt.nodes.new("ShaderNodeLightPath")
     trans = nt.nodes.new("ShaderNodeBsdfTransparent")
     bsdf  = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Roughness"].default_value = 0.86
-    bsdf.inputs["Specular IOR Level"].default_value = 0.08
+    bsdf.inputs["Roughness"].default_value = 0.82
+    bsdf.inputs["Specular IOR Level"].default_value = 0.14
     bsdf.inputs["Coat Weight"].default_value = 0.0
 
     tex = nt.nodes.new("ShaderNodeTexImage")
@@ -128,7 +128,20 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
     tex.image = img
 
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
-    nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
+    if rim_str > 1e-3:
+        # Warm backlit Fresnel sunset rim integration so 2.5D anime cel plates blend organically into 3D light!
+        lw = nt.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.38
+        pw = nt.nodes.new("ShaderNodeMath"); pw.operation = 'POWER'; pw.inputs[1].default_value = 2.8
+        nt.links.new(lw.outputs["Facing"], pw.inputs[0])
+        rm = nt.nodes.new("ShaderNodeMath"); rm.operation = 'MULTIPLY'; rm.inputs[1].default_value = rim_str
+        nt.links.new(pw.outputs["Value"], rm.inputs[0])
+        mx_r = nt.nodes.new("ShaderNodeMix"); mx_r.data_type = 'RGBA'; mx_r.blend_type = 'ADD'
+        mx_r.inputs[7].default_value = (*rim_tint, 1.0)
+        nt.links.new(rm.outputs["Value"], mx_r.inputs[0])
+        nt.links.new(tex.outputs["Color"], mx_r.inputs[6])
+        nt.links.new(mx_r.outputs[2], bsdf.inputs["Emission Color"])
+    else:
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = emit_str
 
     mx = nt.nodes.new("ShaderNodeMixShader")
@@ -560,21 +573,30 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = ledge_grp
 
-    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (cleaned V2C solid-alpha cutouts!):
+    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (V4: backlit coral-gold Fresnel rim + subtle hair/hem breeze flutter!):
     # Girl (aspect=0.730): standing on outer parapet ledge BEHIND coping (Y=+1.76m, bottom Z=0.56m occluded cleanly by coping front wall at Z=0.89m!)
     g_h = 2.18; g_w = g_h * 0.730
     roof_girl = _make_anime_cel_plate(
         "MV_RoofGirlPlate", os.path.join(plates_d, "mv_roof_girl_hd.png"),
-        w=g_w, h=g_h, col=col, parent=ledge_grp, curve_deg=6.0, emit_str=0.92
+        w=g_w, h=g_h, col=col, parent=ledge_grp, curve_deg=10.0, emit_str=0.78,
+        rim_tint=(1.00, 0.56, 0.42), rim_str=0.52, subdiv_xy=(16, 16)
     )
     roof_girl.location = (-0.60, 1.76, 0.56 + g_h * 0.5)
     roof_girl.rotation_euler = (0.0, 0.0, math.radians(10.0))
+    roof_girl_flutter_meta = []
+    for vi, v in enumerate(roof_girl.data.vertices):
+        ux = (v.co.x / max(1e-4, g_w)) + 0.5
+        vz = (v.co.z / max(1e-4, g_h)) + 0.5
+        r_core = math.hypot((ux - 0.50) / 0.30, (vz - 0.58) / 0.32)
+        w_edge = smootherstep(clamp01((r_core - 1.00) / 0.40))
+        roof_girl_flutter_meta.append((vi, v.co.x, v.co.y, v.co.z, ux, vz, w_edge))
 
     # Boy (aspect=0.808): standing INSIDE the 3D diamond chainlink fence (Y=-2.45m) reaching earnestly across toward her!
     b_h = 1.98; b_w = b_h * 0.808
     roof_boy = _make_anime_cel_plate(
         "MV_RoofBoyPlate", os.path.join(plates_d, "mv_roof_boy_hd.png"),
-        w=b_w, h=b_h, col=col, parent=ledge_grp, curve_deg=4.0, emit_str=0.90
+        w=b_w, h=b_h, col=col, parent=ledge_grp, curve_deg=8.0, emit_str=0.76,
+        rim_tint=(1.00, 0.52, 0.44), rim_str=0.45
     )
     roof_boy.location = (1.15, -2.45, 0.02 + b_h * 0.5)
     roof_boy.rotation_euler = (0.0, 0.0, math.radians(10.0))
@@ -626,13 +648,16 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         z_top = rng_ss.uniform(-1.5, 4.8) if abs(sx) > 10.0 else rng_ss.uniform(-3.0, 2.2)
         z_bot = -45.0
         _add_box(bm_sn, sx, sy, 0.5 * (z_top + z_bot), sw, sd, z_top - z_bot)
-        if rng_ss.random() < 0.35:
+        if rng_ss.random() < 0.55:
             _add_box(bm_sn, sx, sy, z_top + 0.55, sw * 0.58, sd * 0.58, 1.10)
-        if z_top > 0.2 and abs(sx) > 6.0:
-            for wk in range(3):
-                wx = sx + rng_ss.uniform(-sw * 0.32, sw * 0.32)
-                wz = z_top - rng_ss.uniform(0.6, 2.6)
-                _add_box(bm_sw, wx, sy - sd * 0.51, wz, 0.38, 0.06, 0.20)
+            _add_box(bm_sn, sx + sw * 0.16, sy, z_top + 1.18, sw * 0.24, sd * 0.24, 0.65)
+        if rng_ss.random() < 0.35:
+            _add_bar(bm_sn, (sx - sw * 0.18, sy, z_top + 0.8), (sx - sw * 0.18, sy, z_top + 3.4), 0.055, segs=6)
+        if z_top > 0.0 and abs(sx) > 5.0:
+            for wk in range(4):
+                wx = sx + rng_ss.uniform(-sw * 0.34, sw * 0.34)
+                wz = z_top - rng_ss.uniform(0.5, 3.2)
+                _add_box(bm_sw, wx, sy - sd * 0.51, wz, 0.40, 0.06, 0.22)
     for ix in range(-22, 23):
         sx = ix * 5.0 + rng_ss.uniform(-1.2, 1.2)
         sy = rng_ss.uniform(54.0, 78.0)
@@ -641,6 +666,8 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         z_top = rng_ss.uniform(-1.0, 7.5) if abs(sx) > 14.0 else rng_ss.uniform(-2.0, 3.6)
         z_bot = -48.0
         _add_box(bm_sf, sx, sy, 0.5 * (z_top + z_bot), sw, sd, z_top - z_bot)
+        if rng_ss.random() < 0.45:
+            _add_box(bm_sf, sx, sy, z_top + 0.70, sw * 0.62, sd * 0.62, 1.40)
     for nm, bmx, mt in (
         ("SunSkylineNearObj", bm_sn, mat_sky_near),
         ("SunSkylineFarObj",  bm_sf, mat_sky_far),
@@ -651,6 +678,56 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         o.visible_shadow = False
         link_obj(o, col); o.parent = roof_root
+
+    # Warm Coral-Gold Sunset Atmospheric Horizon Mist Veil (Camera-ray only -> lush aerial depth between skyline tiers!)
+    mat_sun_mist = bpy.data.materials.new("SunHorizonMistMat")
+    mat_sun_mist.use_nodes = True
+    if hasattr(mat_sun_mist, "surface_render_method"):
+        mat_sun_mist.surface_render_method = 'BLENDED'
+    smnt = mat_sun_mist.node_tree; smnt.nodes.clear()
+    sm_out = smnt.nodes.new("ShaderNodeOutputMaterial")
+    sm_lp  = smnt.nodes.new("ShaderNodeLightPath")
+    sm_tr  = smnt.nodes.new("ShaderNodeBsdfTransparent")
+    sm_em  = smnt.nodes.new("ShaderNodeEmission")
+    sm_em.inputs["Color"].default_value = (1.00, 0.44, 0.36, 1.0)
+    sm_tc  = smnt.nodes.new("ShaderNodeTexCoord")
+    sm_sep = smnt.nodes.new("ShaderNodeSeparateXYZ")
+    smnt.links.new(sm_tc.outputs["UV"], sm_sep.inputs["Vector"])
+    sm_rmp = smnt.nodes.new("ShaderNodeValToRGB"); sm_rmp.color_ramp.interpolation = 'EASE'
+    sm_rmp.color_ramp.elements[0].position = 0.00; sm_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    sme1 = sm_rmp.color_ramp.elements.new(0.24);   sme1.color = (0.36, 0.36, 0.36, 1.0)
+    sm_rmp.color_ramp.elements[-1].position = 0.90; sm_rmp.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
+    smnt.links.new(sm_sep.outputs["Y"], sm_rmp.inputs["Fac"])
+    smnt.links.new(sm_rmp.outputs["Color"], sm_em.inputs["Strength"])
+    sm_add = smnt.nodes.new("ShaderNodeAddShader")
+    smnt.links.new(sm_tr.outputs["BSDF"], sm_add.inputs[0])
+    smnt.links.new(sm_em.outputs["Emission"], sm_add.inputs[1])
+    sm_mx = smnt.nodes.new("ShaderNodeMixShader")
+    smnt.links.new(sm_lp.outputs["Is Camera Ray"], sm_mx.inputs["Fac"])
+    smnt.links.new(sm_tr.outputs["BSDF"], sm_mx.inputs[1])
+    smnt.links.new(sm_add.outputs["Shader"], sm_mx.inputs[2])
+    smnt.links.new(sm_mx.outputs["Shader"], sm_out.inputs["Surface"])
+    bm_shm = bmesh.new(); uv_shm = bm_shm.loops.layers.uv.new("UVMap")
+    _add_uv_quad(bm_shm, uv_shm, [(-95.0, 48.0, -6.0), (95.0, 48.0, -6.0), (95.0, 48.0, 14.0), (-95.0, 48.0, 14.0)])
+    m_shm = bpy.data.meshes.new("SunHorizonMistM"); bm_shm.to_mesh(m_shm); bm_shm.free()
+    o_shm = bpy.data.objects.new("SunHorizonMist", m_shm); o_shm.data.materials.append(mat_sun_mist)
+    o_shm.visible_shadow = False
+    link_obj(o_shm, col); o_shm.parent = roof_root
+
+    # Subtle floating golden sunset dust motes around parapet for tactile 3D air depth (invisible to diffuse/shadow!)
+    mat_sdust = make_pbr_mat("SunDustGoldMat", (1.00, 0.80, 0.56, 1.0), 0.0, 0.2, 0.0, emission=(1.00, 0.78, 0.52, 1.0), emission_str=1.65)
+    bm_sd = bmesh.new()
+    for _ in range(70):
+        dx = rng_ss.uniform(-8.5, 8.5)
+        dy = rng_ss.uniform(-5.5, 8.5)
+        dz = rng_ss.uniform(0.6, 5.2)
+        if abs(dx + 0.5) < 1.8 and -1.0 < dy < 3.0 and 0.8 < dz < 3.2:
+            continue
+        bmesh.ops.create_icosphere(bm_sd, subdivisions=1, radius=rng_ss.uniform(0.012, 0.024), matrix=Matrix.Translation((dx, dy, dz)))
+    m_sd = bpy.data.meshes.new("SunDustMotesM"); bm_sd.to_mesh(m_sd); bm_sd.free(); set_smooth(m_sd)
+    o_sd = bpy.data.objects.new("SunDustMotes", m_sd); o_sd.data.materials.append(mat_sdust)
+    o_sd.visible_shadow = False; o_sd.visible_diffuse = False
+    link_obj(o_sd, col); o_sd.parent = ledge_grp
 
     # -----------------------------------------------------------------------
     # PART 7B: ICONIC 3D FREEFALL TOGETHER + SILKY WIDE TRANSLUCENT SATIN WIND BANNERS (Y = 220m)
@@ -677,7 +754,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         w_edge = smootherstep(clamp01((r_core - 1.00) / 0.42))
         fall_flutter_meta.append((vi, v.co.x, v.co.y, v.co.z, ux, vz, w_edge))
 
-    # 26 SILKY TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS (22 mid/background + 4 fast foreground parallax wisps!)
+    # 30 SILKY TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS (22 mid/background + 8 fast foreground parallax wisps!)
     mat_rib_mint  = _make_silky_wind_ribbon_mat("FallSilkMint",  (0.36, 0.96, 0.74), emit_str=0.88, max_alpha=0.72)
     mat_rib_coral = _make_silky_wind_ribbon_mat("FallSilkCoral", (0.98, 0.44, 0.58), emit_str=0.86, max_alpha=0.72)
     mat_rib_teal  = _make_silky_wind_ribbon_mat("FallSilkTeal",  (0.24, 0.54, 0.64), emit_str=0.68, max_alpha=0.66)
@@ -685,15 +762,15 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
 
     ribbons = []
     rib_mats = [mat_rib_mint, mat_rib_coral, mat_rib_teal, mat_rib_mint, mat_rib_coral, mat_rib_crim]
-    for ri in range(26):
-        # 22 mid/background banners + 4 ultra-thin foreground parallax wisps strictly outside couple's silhouette!
+    for ri in range(30):
+        # 22 mid/background banners + 8 ultra-thin foreground parallax wisps strictly outside couple's silhouette!
         is_fg_wisp = (ri >= 22)
         is_wisp = (ri % 6 == 5)
         if is_fg_wisp:
             side_s = -1.0 if (ri % 2 == 0) else 1.0
-            bx = side_s * rng.uniform(2.95, 4.45)
-            by = rng.uniform(-5.4, -3.6)
-            w_rib = rng.uniform(0.14, 0.24)
+            bx = side_s * rng.uniform(3.05, 5.20)
+            by = rng.uniform(-6.2, -3.0)
+            w_rib = rng.uniform(0.14, 0.26)
         elif is_wisp:
             side_s = -1.0 if (ri % 2 == 0) else 1.0
             bx = side_s * rng.uniform(3.15, 4.80)
@@ -743,6 +820,8 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     return {
         "roof_root": roof_root,
         "roof_girl": roof_girl,
+        "roof_girl_flutter_meta": roof_girl_flutter_meta,
+        "roof_dust": o_sd,
         "roof_boy": roof_boy,
         "roof_bfly": roof_sun_bfly,
         "fall_root": fall_root,
@@ -751,6 +830,26 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         "ribbons": ribbons,
         "fall_bfly": fall_bfly,
     }
+
+
+def animate_sunset_roof(sun_info, t, t_roof_start=44.80):
+    """Delicate outer-edge hair/hem rooftop sunset breeze flutter + golden dust drift (100% locked face/body core!)."""
+    dt = max(0.0, t - t_roof_start)
+    g = sun_info.get("roof_girl")
+    g_meta = sun_info.get("roof_girl_flutter_meta")
+    if g and g_meta and g.data and len(g.data.vertices) == len(g_meta):
+        verts = g.data.vertices
+        for vi, bx, by, bz, ux, vz, we in g_meta:
+            if we <= 1e-4:
+                continue
+            ph = dt * 6.5 - vz * 6.0 + ux * 2.8
+            dy = (0.018 * math.sin(ph) + 0.007 * math.cos(ph * 1.6)) * we
+            dz = (0.009 * math.cos(ph * 0.85)) * we
+            verts[vi].co = (bx, by + dy, bz + dz)
+        g.data.update()
+    dust = sun_info.get("roof_dust")
+    if dust:
+        dust.location = (0.14 * math.sin(dt * 0.9), 0.10 * math.cos(dt * 0.7), 0.16 * dt)
 
 
 def animate_sunset_fall(sun_info, t, t_fall_start=47.40):
@@ -778,6 +877,61 @@ def animate_sunset_fall(sun_info, t, t_fall_start=47.40):
     for rb in sun_info["ribbons"]:
         sp = rb["span"]
         rb["obj"].location.z = ((rb["z0"] + dt * rb["speed"] + sp * 0.5) % sp) - sp * 0.5
+
+
+def _apply_am_right_pane_backdrop(mat, top_rgb=(0.24, 0.055, 0.125), bot_rgb=(0.075, 0.095, 0.205)):
+    """
+    Cleanly replaces the Apple Music right lyrics pane (UV x in [0.51..0.97], y in [0.13..0.90]) with a
+    smooth Apple Music swirling rose-plum-indigo glass backdrop while keeping the left album art, title,
+    Lossless badge, live ticking clock, scrub bar, transport row, top-right controls, and bottom-right A文
+    icon 100% untouched! Guarantees identical clean backing on Colab (blank zip) AND local (prevents double-text)
+    for our native 3D Apple Music Sing karaoke lyrics!
+    """
+    if not mat or not mat.use_nodes:
+        return
+    nt = mat.node_tree
+    bsdf = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if bsdf is None or not bsdf.inputs["Emission Color"].is_linked:
+        return
+    orig_em_sock = bsdf.inputs["Emission Color"].links[0].from_socket
+    orig_bc_sock = bsdf.inputs["Base Color"].links[0].from_socket if bsdf.inputs["Base Color"].is_linked else orig_em_sock
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(tc.outputs["UV"], sep.inputs["Vector"])
+
+    def _band_mask(sock, lo, hi, feather=0.025):
+        m_lo = nt.nodes.new("ShaderNodeMapRange"); m_lo.clamp = True; m_lo.interpolation_type = 'SMOOTHSTEP'
+        m_lo.inputs["From Min"].default_value = lo; m_lo.inputs["From Max"].default_value = lo + feather
+        nt.links.new(sock, m_lo.inputs["Value"])
+        m_hi = nt.nodes.new("ShaderNodeMapRange"); m_hi.clamp = True; m_hi.interpolation_type = 'SMOOTHSTEP'
+        m_hi.inputs["From Min"].default_value = hi - feather; m_hi.inputs["From Max"].default_value = hi
+        m_hi.inputs["To Min"].default_value = 1.0; m_hi.inputs["To Max"].default_value = 0.0
+        nt.links.new(sock, m_hi.inputs["Value"])
+        mul = nt.nodes.new("ShaderNodeMath"); mul.operation = 'MULTIPLY'
+        nt.links.new(m_lo.outputs["Result"], mul.inputs[0])
+        nt.links.new(m_hi.outputs["Result"], mul.inputs[1])
+        return mul.outputs["Value"]
+
+    mx_u = _band_mask(sep.outputs["X"], 0.495, 0.975, feather=0.032)
+    mx_v = _band_mask(sep.outputs["Y"], 0.115, 0.910, feather=0.035)
+    mask_all = nt.nodes.new("ShaderNodeMath"); mask_all.operation = 'MULTIPLY'
+    nt.links.new(mx_u, mask_all.inputs[0])
+    nt.links.new(mx_v, mask_all.inputs[1])
+
+    # Lush vertical Apple Music Sing rose-plum -> deep indigo mesh backdrop
+    grad = nt.nodes.new("ShaderNodeMix"); grad.data_type = 'RGBA'; grad.blend_type = 'MIX'
+    grad.inputs[6].default_value = (*bot_rgb, 1.0)
+    grad.inputs[7].default_value = (*top_rgb, 1.0)
+    nt.links.new(sep.outputs["Y"], grad.inputs[0])
+
+    mix_em = nt.nodes.new("ShaderNodeMix"); mix_em.data_type = 'RGBA'; mix_em.blend_type = 'MIX'
+    nt.links.new(mask_all.outputs["Value"], mix_em.inputs[0])
+    nt.links.new(orig_em_sock, mix_em.inputs[6])
+    nt.links.new(grad.outputs[2], mix_em.inputs[7])
+    nt.links.new(mix_em.outputs[2], bsdf.inputs["Emission Color"])
+    if orig_bc_sock == orig_em_sock:
+        nt.links.new(mix_em.outputs[2], bsdf.inputs["Base Color"])
 
 
 # ===========================================================================
@@ -1082,11 +1236,12 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     m_cp = bpy.data.meshes.new("BedV2CosmosPetM"); bm_cp.to_mesh(m_cp); bm_cp.free(); set_smooth(m_cp)
     o_cp = bpy.data.objects.new("BedV2CosmosPet", m_cp); o_cp.data.materials.append(mat_petal); link_obj(o_cp, col); o_cp.parent = bed_root
 
-    # ARCHITECTURALLY EMBEDDED 4K APPLE MUSIC SING GLASS SCREEN (flush inside recessed wall niche, ZERO corner vignette!)
+    # ARCHITECTURALLY EMBEDDED 4K APPLE MUSIC SING GLASS SCREEN (flush inside recessed wall niche, clean right backdrop for native 3D karaoke!)
     mat_am_bed, tex_am_bed, _, _ = make_oled_glass_mat(
         "AM_WallBedScreenMat", image_path=am_init_img,
         emission_strength=1.22, glass_rough=0.16, coat_wt=0.12, spec_lvl=0.09, vignette=0.0
     )
+    _apply_am_right_pane_backdrop(mat_am_bed, top_rgb=(0.24, 0.055, 0.125), bot_rgb=(0.065, 0.095, 0.195))
     bm_amb = bmesh.new(); uv_amb = bm_amb.loops.layers.uv.new("UVMap")
     _add_uv_quad(bm_amb, uv_amb, [
         (-2.56, 5.95, 1.16), (2.56, 5.95, 1.16),
@@ -1245,6 +1400,7 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
         "AM_MonolithSancMat", image_path=am_init_img,
         emission_strength=1.22, glass_rough=0.18, coat_wt=0.05, spec_lvl=0.05, vignette=0.0
     )
+    _apply_am_right_pane_backdrop(mat_am_sanc, top_rgb=(0.26, 0.060, 0.145), bot_rgb=(0.080, 0.085, 0.220))
     bm_ams = bmesh.new(); uv_ams = bm_ams.loops.layers.uv.new("UVMap")
     y_mf = my_c + 0.02
     _add_uv_quad(bm_ams, uv_ams, [

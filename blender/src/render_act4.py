@@ -215,9 +215,12 @@ s7e1 = s07_rmp.color_ramp.elements.new(0.28);   s7e1.color = (0.009, 0.012, 0.03
 s07_rmp.color_ramp.elements[-1].position = 0.96; s07_rmp.color_ramp.elements[-1].color = (0.003, 0.004, 0.016, 1.0)
 wnt.links.new(s07_map.outputs["Result"], s07_rmp.inputs["Fac"])
 
+star_mp = wnt.nodes.new("ShaderNodeMapping")
+wnt.links.new(w_tc.outputs["Generated"], star_mp.inputs["Vector"])
+
 star_vor = wnt.nodes.new("ShaderNodeTexVoronoi")
 star_vor.inputs["Scale"].default_value = 165.0
-wnt.links.new(w_tc.outputs["Generated"], star_vor.inputs["Vector"])
+wnt.links.new(star_mp.outputs["Vector"], star_vor.inputs["Vector"])
 star_rmp = wnt.nodes.new("ShaderNodeValToRGB")
 star_rmp.color_ramp.elements[0].position = 0.000; star_rmp.color_ramp.elements[0].color = (0.95, 0.95, 1.00, 1.0)
 star_rmp.color_ramp.elements[1].position = 0.048; star_rmp.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
@@ -225,7 +228,7 @@ wnt.links.new(star_vor.outputs["Distance"], star_rmp.inputs["Fac"])
 
 star_vor2 = wnt.nodes.new("ShaderNodeTexVoronoi")
 star_vor2.inputs["Scale"].default_value = 310.0
-wnt.links.new(w_tc.outputs["Generated"], star_vor2.inputs["Vector"])
+wnt.links.new(star_mp.outputs["Vector"], star_vor2.inputs["Vector"])
 star_rmp2 = wnt.nodes.new("ShaderNodeValToRGB")
 star_rmp2.color_ramp.elements[0].position = 0.000; star_rmp2.color_ramp.elements[0].color = (0.58, 0.66, 0.92, 1.0)
 star_rmp2.color_ramp.elements[1].position = 0.055; star_rmp2.color_ramp.elements[1].color = (0.0, 0.0, 0.0, 1.0)
@@ -602,121 +605,151 @@ CUT_T = 78.68
 FR_CUT = int(round((CUT_T - ACT4_START) * FPS))  # Exact integer cut frame (S06: 0..FR_CUT-1, S07: FR_CUT..TOTAL_FRAMES)
 CUT_MB_GUARD_FRAMES = {FR_CUT - 1, FR_CUT}
 
-# Shot 0: S06 Clockwork Sanctuary (2 sweeping unidirectional arcs, ZERO L-R-L-R slalom, ZERO JJ lens-punch!)
+# Shot 0: S06 Clockwork Sanctuary V3 (Multi-Angle 4-Elevation FPV Bolt-Cam weaving through Enlarged Ring 1 -> Ring 2 -> Ring 3!)
 S06_POS = [
-    (67.50, ( 0.00,  6.00, 2.15), 'am_glide'),   # Entry reveal on Obsidian Pedestal & CC0 Mantel Clock
-    (67.90, ( 0.00,  7.10, 2.25), 'am_settle'),  # Still 01: Mantel Clock + Monumental Ring 1
-    (68.95, (-0.85, 11.20, 3.60), 'am_glide'),   # L15a "Hora mata / chikutaku to,"
-    (69.70, (-1.20, 15.80, 3.80), 'am_snap'),    # Glide smoothly left-of-center through Ring 1
-    (70.85, (-1.15, 21.40, 3.88), 'am_settle'),  # Still 02: L15b gliding through Ring 1
-    (72.60, (-0.45, 26.80, 4.35), 'am_glide'),   # Arc 1 sweeping smoothly L -> R past smoked-glass arcs (L16a)
-    (73.50, ( 0.75, 29.80, 4.65), 'am_snap'),    # Smooth right-side telephoto approach
-    (74.20, ( 1.15, 31.20, 4.78), 'am_settle'),  # L16b telephoto compression through Ring 3
-    (75.00, ( 0.80, 34.40, 4.55), 'am_snap'),    # Arc 2 centering smoothly toward crimson climax
-    (75.85, ( 0.55, 35.80, 4.45), 'am_settle'),  # Still 03: L17a deep crimson-magenta hero quote
-    (77.22, ( 0.12, 39.80, 4.62), 'am_settle'),  # Deceleration ramp into time freeze
-    (78.52, ( 0.00, 41.60, 4.70), 'flow'),       # TOTAL DEAD FREEZE starts at 78.52s!
-    (78.68, ( 0.00, 41.60, 4.70), 'flow'),
+    (67.50, ( 0.00,  6.20, 2.05), 'am_glide'),   # Solid veil reveal on Obsidian Pedestal & Mantel Clock
+    (67.90, (-0.45,  7.30, 2.12), 'am_settle'),  # Still 01: Hero Mantel Clock + Monumental Enlarged Ring 1!
+    (68.26, (-1.20, 10.10, 2.30), 'am_glide'),   # L15a start: Low worm's-eye left-flank rising orbit!
+    (68.90, (-0.45, 11.40, 2.75), 'am_settle'),  # L15a t_hold center (hands crown cleanly above Z=7.6m!)
+    (69.54, ( 0.22, 13.00, 3.25), 'am_glide'),   # L15a end (orbit held cleanly through t_max!)
+    (69.85, ( 2.35, 18.60, 5.15), 'am_snap'),    # Banked climb & fly-through approach into Ring 1!
+    (70.60, ( 1.80, 21.10, 5.35), 'am_settle'),  # L15b t_hold high-right crane sweep!
+    (70.85, ( 1.45, 21.85, 5.30), 'am_settle'),  # Still 02: L15b gliding through Ring 1 + right flank MV screen!
+    (71.34, ( 0.15, 23.80, 4.95), 'am_glide'),   # L15b end (passes smoothly through Ring 1 plane Y=24.0!)
+    (71.68, (-2.65, 26.80, 3.85), 'am_snap'),    # Diagonal dive left past Ring 1 into smoked-glass flank arcs!
+    (72.55, (-1.35, 28.00, 4.65), 'am_settle'),  # L16a t_hold left-flank rising orbital sweep!
+    (73.44, ( 0.15, 29.40, 5.45), 'am_glide'),   # L16a end (symmetric orbit held through t_max!)
+    (73.76, ( 2.55, 32.10, 6.00), 'am_snap'),    # High-right telephoto approach into Ring 2!
+    (74.15, ( 1.75, 32.85, 5.45), 'am_settle'),  # L16b t_hold descending telephoto arc!
+    (74.68, ( 0.45, 33.85, 4.70), 'am_glide'),   # L16b end!
+    (75.02, ( 1.65, 38.00, 5.80), 'am_snap'),    # Fly-through Ring 2 (Y=38.5) into Crimson Cathedral!
+    (75.90, ( 0.15, 39.40, 4.90), 'am_settle'),  # Still 03 (75.85s): L17a grand crimson high-to-low sweep + ScrDL!
+    (77.08, (-1.75, 41.10, 3.90), 'am_glide'),   # L17a end (symmetric orbit held through t_max=77.08, vang <= 18d!)
+    (77.45, (-1.65, 43.10, 3.88), 'am_settle'),  # L17b low-left rising decelerating hero arc!
+    (78.20, (-0.35, 44.80, 4.55), 'am_settle'),  # L17b t_hold approaching Dead Freeze!
+    (78.52, ( 0.00, 45.40, 4.75), 'flow'),       # TOTAL DEAD FREEZE starts at 78.52s!
+    (78.68, ( 0.00, 45.40, 4.75), 'flow'),
 ]
 S06_LOOK = [
-    (67.50, (0.00, 13.50, 1.94), 'am_glide'),
-    (67.90, (0.00, 14.20, 2.08), 'am_settle'),
-    (68.95, (0.00, 24.00, 5.20), 'am_glide'),
-    (70.85, (0.00, 38.50, 5.05), 'am_settle'),
-    (72.60, (0.00, 42.00, 5.25), 'am_glide'),
-    (74.20, (0.00, 60.00, 5.72), 'am_settle'),
-    (75.85, (0.00, 60.00, 5.75), 'am_settle'),
-    (77.22, (0.00, 60.00, 5.80), 'am_settle'),
-    (78.52, (0.00, 60.00, 5.84), 'flow'),
-    (78.68, (0.00, 60.00, 5.84), 'flow'),
+    (67.50, ( 0.00, 13.50, 1.92), 'am_glide'),
+    (67.90, ( 0.00, 13.50, 2.02), 'am_settle'),
+    (68.26, ( 0.00, 21.50, 4.35), 'am_glide'),
+    (68.90, ( 0.00, 22.00, 4.45), 'am_settle'),
+    (69.54, ( 0.00, 22.50, 4.55), 'am_glide'),
+    (69.85, ( 0.25, 34.50, 4.95), 'am_snap'),
+    (70.60, ( 0.30, 35.50, 5.05), 'am_settle'),
+    (70.85, ( 0.30, 35.80, 5.08), 'am_settle'),
+    (71.34, ( 0.15, 36.50, 5.10), 'am_glide'),
+    (71.68, (-0.45, 42.00, 5.25), 'am_snap'),
+    (72.55, (-0.35, 43.00, 5.35), 'am_settle'),
+    (73.44, (-0.15, 44.00, 5.45), 'am_glide'),
+    (73.76, ( 0.20, 52.00, 5.65), 'am_snap'),
+    (74.15, ( 0.15, 53.00, 5.65), 'am_settle'),
+    (74.68, ( 0.05, 54.00, 5.65), 'am_glide'),
+    (75.02, (-0.45, 55.50, 5.55), 'am_snap'),
+    (75.90, (-0.45, 56.50, 5.55), 'am_settle'),
+    (77.08, (-0.35, 57.50, 5.60), 'am_glide'),
+    (77.45, ( 0.00, 59.50, 5.75), 'am_settle'),
+    (78.20, ( 0.00, 60.50, 5.82), 'am_settle'),
+    (78.52, ( 0.00, 61.00, 5.85), 'flow'),
+    (78.68, ( 0.00, 61.00, 5.85), 'flow'),
 ]
-# Single calm unidirectional banking arc (-2.2 -> +1.8 -> 0.0 deg; ZERO 6x boat-roll!)
 S06_ROLL = [
-    (67.50,  0.0, 'am_glide'),
-    (68.95, -2.0, 'am_glide'),
-    (70.85, -2.4, 'am_settle'),
-    (72.60, -0.6, 'am_glide'),
-    (74.20,  1.8, 'am_settle'),
-    (75.85,  1.2, 'am_settle'),
-    (77.22,  0.0, 'am_settle'),
-    (78.52,  0.0, 'flow'),
-    (78.68,  0.0, 'flow'),
+    (67.50,  0.0, 'am_glide'), (67.90, -1.5, 'am_settle'),
+    (68.26, -3.2, 'am_glide'), (68.90, -1.2, 'am_settle'), (69.54,  1.4, 'am_glide'),
+    (69.85,  6.2, 'am_snap'),  (70.60,  2.2, 'am_settle'), (71.34, -1.6, 'am_glide'),
+    (71.68, -6.5, 'am_snap'),  (72.55, -2.0, 'am_settle'), (73.44,  1.8, 'am_glide'),
+    (73.76,  5.5, 'am_snap'),  (74.15,  1.6, 'am_settle'), (74.68, -1.2, 'am_glide'),
+    (75.02,  6.0, 'am_snap'),  (75.90,  1.4, 'am_settle'), (77.08, -2.2, 'am_glide'),
+    (77.45, -2.0, 'am_settle'),(78.20,  0.0, 'am_settle'), (78.68,  0.0, 'flow'),
 ]
-# Smooth optical Log-Space lens (ZERO JJ escapement lens-punch on L15a!)
 S06_LENS = [
-    (67.50, 34.0, 'am_drift'),
-    (67.90, 35.0, 'am_drift'),
-    (69.56, 36.5, 'am_io'),
-    (70.85, 39.5, 'am_drift'),
-    (72.60, 40.5, 'am_io'),
-    (74.20, 50.0, 'am_out'),
-    (75.00, 37.0, 'am_drift'),
-    (75.85, 36.5, 'am_drift'),
-    (78.52, 38.0, 'am_drift'),
-    (78.68, 38.0, 'am_drift'),
+    (67.50, 32.0, 'am_drift'), (67.90, 34.0, 'am_drift'),
+    (68.26, 33.5, 'am_drift'), (68.90, 35.0, 'am_drift'), (69.54, 35.0, 'am_drift'),
+    (69.85, 29.0, 'am_drift'), (70.60, 34.5, 'am_drift'), (71.34, 35.5, 'am_drift'),
+    (71.68, 30.0, 'am_drift'), (72.55, 36.0, 'am_drift'), (73.44, 36.5, 'am_drift'),
+    (73.76, 39.0, 'am_drift'), (74.15, 44.0, 'am_drift'), (74.68, 44.0, 'am_drift'),
+    (75.02, 29.5, 'am_drift'), (75.90, 35.5, 'am_drift'), (77.08, 36.5, 'am_drift'),
+    (77.45, 36.0, 'am_drift'), (78.20, 38.0, 'am_drift'), (78.68, 38.0, 'am_drift'),
 ]
 
-# Shot 1: S07 Live Concert Arena (controlled advance <= 22m/s, lyrical crane tilt <= 54 deg/s!)
+# Shot 1: S07 Live Concert Arena V3 (Sweeping Concert Crane L18a/L18b, Pullback HELD past 82.95s, Continuous tau_fn, Orbital Starfield Drift!)
 S07_POS = [
-    (78.68, ( 0.00, AY - 21.20,  3.15), 'am_glide'),
-    (79.00, ( 0.00, AY - 19.60,  3.00), 'am_glide'),   # Still 04: Wide dramatic arena drop!
-    (79.95, (-1.15, AY - 11.40,  2.18), 'am_settle'),  # Controlled smooth advance (<= 15 m/s!)
-    (80.60, (-0.85, AY - 10.80,  2.22), 'am_settle'),  # L18a "Kimi wa hajimete"
-    (81.50, ( 0.00, AY - 10.55,  2.26), 'am_settle'),
-    (82.05, ( 0.00, AY - 10.45,  2.28), 'am_settle'),  # Still 05: Dead-symmetric "waratta" + golden stage reflection!
-    (82.70, ( 0.00, AY - 15.20,  4.10), 'am_glide'),   # Grand crane pullback starts smoothly
-    (84.15, ( 0.00, AY - 33.80, 10.40), 'am_glide'),   # Still 06: Panoramic sea of 2,300 penlights + 16:9 Jumbotron!
-    (85.55, ( 0.00, AY - 33.40, 12.40), 'am_settle'),  # Unhurried lyrical sky tilt (<= 52 deg/s!)
-    (86.10, ( 0.00, AY - 33.30, 12.60), 'am_settle'),  # Still 07: End Title Card in pure starry night sky!
-    (88.00, ( 0.00, AY - 33.80, 13.00), 'flow'),
+    (78.68, (-3.60, AY - 21.80,  3.75), 'am_glide'),
+    (79.00, (-2.95, AY - 19.20,  3.42), 'am_glide'),   # Still 04: Sweeping wide diagonal arena drop!
+    (79.40, (-2.55, AY - 14.00,  2.65), 'am_settle'),  # L18a start: Stage-left sweeping concert crane arc!
+    (80.42, (-0.45, AY - 12.60,  2.85), 'am_settle'),  # L18a t_hold sweeping across stage!
+    (81.44, ( 1.75, AY - 11.40,  3.15), 'am_settle'),  # L18a end (orbit held cleanly through t_max=81.44!)
+    (82.05, ( 0.00, AY - 10.95,  3.48), 'am_settle'),  # Still 05: Rising symmetric "waratta" + golden reflection!
+    (82.95, (-1.25, AY - 11.45,  3.95), 'am_glide'),   # L18b end: Pullback HELD until 82.95s -> 0% Jumbotron bottom hit!
+    (83.60, (-0.35, AY - 21.80,  7.25), 'am_glide'),   # Silky sweeping mid-pullback (ZERO 83.13s step jump!)
+    (84.15, ( 0.65, AY - 32.80, 10.60), 'am_glide'),   # Still 06: Panoramic 2,300 penlights + 16:9 Jumbotron!
+    (84.85, ( 0.35, AY - 33.40, 11.95), 'am_settle'),  # Smooth lyrical tilt into starry sky
+    (85.55, ( 0.05, AY - 33.40, 12.45), 'am_settle'),
+    (86.10, ( 0.42, AY - 33.30, 12.70), 'am_settle'),  # Still 07: End Title Card in living starry sky!
+    (88.00, ( 2.35, AY - 33.60, 14.15), 'flow'),       # Gentle serene orbital starfield drift to fade-out!
 ]
 S07_LOOK = [
-    (78.68, (0.00, AY + 12.50,  3.35), 'am_glide'),
-    (79.00, (0.00, AY + 12.50,  3.45), 'am_glide'),
-    (79.95, (0.00, AY + 14.80,  4.25), 'am_settle'),
-    (80.60, (0.00, AY + 14.80,  4.35), 'am_settle'),
-    (82.05, (0.00, AY + 14.80,  4.45), 'am_settle'),
-    (84.15, (0.00, AY +  2.50,  3.10), 'am_glide'),
-    (85.55, (0.00, AY +  8.00, 33.80), 'am_settle'),
-    (86.10, (0.00, AY +  8.00, 35.00), 'am_settle'),
-    (88.00, (0.00, AY +  8.00, 36.20), 'flow'),
+    (78.68, ( 0.00, AY + 12.50,  3.75), 'am_glide'),
+    (79.00, ( 0.00, AY + 12.50,  3.85), 'am_glide'),
+    (79.40, ( 0.00, AY + 14.80,  4.85), 'am_settle'),
+    (80.42, ( 0.00, AY + 14.80,  5.15), 'am_settle'),
+    (81.44, ( 0.00, AY + 14.80,  5.35), 'am_settle'),
+    (82.05, ( 0.00, AY + 14.80,  5.60), 'am_settle'),
+    (82.95, ( 0.00, AY + 14.80,  5.70), 'am_glide'),
+    (83.60, ( 0.00, AY +  8.50,  5.00), 'am_glide'),
+    (84.15, ( 0.00, AY +  2.80,  3.60), 'am_glide'),
+    (84.85, ( 0.00, AY +  6.20, 21.50), 'am_settle'),
+    (85.55, ( 0.00, AY +  8.00, 34.00), 'am_settle'),
+    (86.10, ( 0.18, AY +  8.00, 34.80), 'am_settle'),
+    (88.00, ( 1.05, AY +  8.00, 36.80), 'flow'),
 ]
 S07_ROLL = [
-    (78.68, -1.6, 'am_glide'),
-    (79.00, -1.2, 'am_glide'),
-    (80.60,  0.8, 'am_settle'),
-    (81.45,  0.0, 'am_settle'),
-    (88.00,  0.0, 'flow'),
+    (78.68, -3.0, 'am_glide'), (79.00, -2.2, 'am_glide'),
+    (79.40, -1.6, 'am_settle'),(80.42,  0.0, 'am_settle'),
+    (81.44,  1.5, 'am_settle'),(82.05,  0.0, 'am_settle'),
+    (82.95, -0.8, 'am_glide'), (84.15,  0.6, 'am_glide'),
+    (85.55,  0.0, 'am_settle'),(88.00,  0.0, 'flow'),
 ]
 S07_LENS = [
-    (78.68, 24.0, 'am_drift'),
-    (79.00, 24.5, 'am_io'),
-    (79.95, 31.5, 'am_drift'),
-    (80.60, 32.0, 'am_drift'),
-    (82.05, 34.0, 'am_io'),
-    (84.10, 24.0, 'am_io'),
-    (85.30, 33.5, 'am_drift'),
-    (86.10, 34.0, 'am_drift'),
-    (88.00, 34.0, 'am_drift'),
+    (78.68, 23.5, 'am_drift'), (79.00, 24.5, 'am_drift'),
+    (79.40, 29.0, 'am_drift'), (80.42, 31.5, 'am_drift'),
+    (81.44, 32.5, 'am_drift'), (82.05, 34.0, 'am_drift'),
+    (82.95, 33.8, 'am_drift'), (84.35, 24.5, 'am_drift'),
+    (85.55, 33.5, 'am_drift'), (86.10, 34.0, 'am_drift'), (88.00, 34.5, 'am_drift'),
 ]
+
+def _s06_tau(t):
+    if t <= 67.80 or t >= 78.30:
+        return 0.0
+    if (69.54 <= t <= 69.92) or (71.34 <= t <= 71.75) or (73.44 <= t <= 73.82) or (74.68 <= t <= 75.08):
+        return 0.022
+    return 0.044
+
+def _s07_tau(t):
+    # C1 Continuous smootherstep tau profile (ZERO 83.13s step-jump discontinuity!)
+    u_drop = smootherstep((t - 78.90) / 0.40)
+    u_hero = smootherstep((t - 81.20) / 0.35) * (1.0 - smootherstep((t - 82.85) / 0.45))
+    u_end  = 1.0 - smootherstep((t - 85.15) / 0.45)
+    return 0.042 * u_drop * (1.0 - 0.55 * u_hero) * u_end
 
 _S06_EVAL = build_am_buttery_track(
     S06_POS, S06_LOOK, S06_ROLL,
     lambda ts: eval_log_lens(S06_LENS, ts),
     t_start=ACT4_START, t_end=CUT_T,
-    tau_fn=lambda t: 0.0 if (t <= 67.80 or t >= 78.30) else 0.052,
-    breath_fn=lambda t: 0.0 if (t <= 67.80 or t >= 78.20) else 0.45,
-    banking_fn=lambda t: 0.0,
-    sim_hz=240,
+    tau_fn=_s06_tau,
+    breath_fn=lambda t: 0.0 if (t <= 67.80 or t >= 78.20) else 0.40,
+    banking_fn=lambda t: 0.40 if ((69.54 <= t <= 69.90) or (71.34 <= t <= 71.72) or (73.44 <= t <= 73.80) or (74.68 <= t <= 75.06)) else 0.0,
+    sim_hz=240, max_roll_deg=11.0, max_bank_deg=2.2, bank_gain=0.040,
 )
 _S07_EVAL = build_am_buttery_track(
     S07_POS, S07_LOOK, S07_ROLL,
     lambda ts: eval_log_lens(S07_LENS, ts),
     t_start=CUT_T, t_end=ACT4_END,
-    tau_fn=lambda t: 0.0 if (t <= 79.10 or (81.40 <= t <= 82.65) or t >= 85.40) else 0.048,
-    breath_fn=lambda t: 0.0 if ((81.40 <= t <= 82.65) or t >= 85.20) else 0.38,
-    banking_fn=lambda t: 0.0,
-    sim_hz=240,
+    tau_fn=_s07_tau,
+    breath_fn=lambda t: 0.0 if ((81.40 <= t <= 82.95) or t >= 85.20) else 0.35,
+    banking_fn=lambda t: 0.25 if (82.95 <= t <= 84.30) else 0.0,
+    sim_hz=240, max_roll_deg=11.0, max_bank_deg=2.2, bank_gain=0.040,
 )
 
 def eval_act4_camera(t_sec, fr_int=None):
@@ -742,24 +775,24 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_r=0.0, off_u=0.14, eyaw=0.0, e
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT IV V2: 8 EDITORIAL-CALM 3D OPSI 3A LYRIC BEATS + LOCKSTEP 2-LINE END TITLE
+# ACT IV V3: 8 EDITORIAL-CALM 3D OPSI 3A LYRIC BEATS CENTERED FOR SYMMETRIC ACTIVE ORBITS + EXTENDED END TITLE (84.85..87.75s)
 # (ent, t_hold, dist, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_d, ext_d, freeze_cut, cfg)
 ACT4_BEATS = [
-    (p_L15a, 68.95,  8.60,  0.00,  0.02, 0.0, -1.5, 68.26, 69.54, 'calm_rise',    0.22, 0.18, False,
+    (p_L15a, 68.90,  7.60,  0.22,  0.04, 0.0, -1.5, 68.26, 69.54, 'calm_rise',    0.22, 0.18, False,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.45}),
-    (p_L15b, 70.85,  9.40,  0.00,  0.22, 0.0, -1.5, 69.56, 71.34, 'calm_depth',   0.26, 0.18, False,
+    (p_L15b, 70.60,  8.60,  0.00,  0.22, 0.0, -1.5, 69.56, 71.34, 'calm_depth',   0.26, 0.18, False,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.55}),
-    (p_L16a, 72.60,  9.60,  0.00,  0.24, 0.0, -1.5, 71.36, 73.44, 'calm_drift_l', 0.28, 0.20, False,
+    (p_L16a, 72.55,  8.80,  0.42,  0.24, 0.0, -1.5, 71.36, 73.44, 'calm_drift_l', 0.28, 0.20, False,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.35}),
-    (p_L16b, 74.20, 11.40,  0.00,  0.20, 0.0, -1.5, 73.54, 74.68, 'calm_rise',    0.22, 0.16, False,
+    (p_L16b, 74.15, 10.60,  0.00,  0.22, 0.0, -1.5, 73.54, 74.68, 'calm_rise',    0.22, 0.16, False,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "drift_left",  "energy_tier": 0.42}),
-    (p_L17a, 75.85,  8.80,  0.00,  0.24, 0.0, -1.5, 74.70, 77.08, 'calm_bloom',   0.28, 0.20, False,
+    (p_L17a, 75.90,  8.60,  0.00,  0.22, 0.0, -1.5, 74.70, 77.08, 'calm_bloom',   0.28, 0.20, False,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.72}),
-    (p_L17b, 78.50,  8.90,  0.00,  0.24, 0.0, -1.5, 77.20, 79.20, 'calm_unison',  0.28, 0.18, True,
+    (p_L17b, 78.20,  8.80,  0.00,  0.22, 0.0, -1.5, 77.20, 79.20, 'calm_unison',  0.28, 0.18, True,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.65}),
-    (p_L18a, 80.60,  9.20,  0.00,  0.48, 0.0, -1.5, 79.40, 81.44, 'calm_rise',    0.30, 0.20, False,
+    (p_L18a, 80.42,  9.00,  0.00,  0.54, 0.0, -1.5, 79.40, 81.44, 'calm_rise',    0.30, 0.20, False,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.28}),
-    (p_L18b, 82.05,  8.80,  0.00,  0.56, 0.0, -1.5, 81.48, 83.05, 'calm_bloom',   0.30, 0.28, False,
+    (p_L18b, 82.05,  8.80,  0.00,  0.78, 0.0, -1.5, 81.48, 82.95, 'calm_bloom',   0.28, 0.22, False,
      {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "still_poise", "energy_tier": 0.20}),
 ]
 
@@ -837,14 +870,16 @@ def eval_dynamic_props(fr, skip_tex=None):
     t = ACT4_START + fr / float(FPS)
     scene.frame_set(fr)
 
-    # Integer-locked visibility & 2-frame Motion Blur cut guard (ZERO void frames!)
+    # Integer-locked visibility, 2-frame Motion Blur cut guard & V26.1 Fast Anti-Smear Shutter Discipline
     in_clock = (fr < FR_CUT)
     scene.render.use_motion_blur = ALLOW_MB and (fr not in CUT_MB_GUARD_FRAMES)
     in_snap = (
-        (69.30 <= t <= 70.10) or (73.15 <= t <= 73.80) or (74.55 <= t <= 75.20)
-        or (79.00 <= t <= 79.95) or (82.80 <= t <= 85.30)
+        (69.52 <= t <= 69.92) or (71.32 <= t <= 71.75) or (73.42 <= t <= 73.82)
+        or (74.66 <= t <= 75.08) or (78.68 <= t <= 79.45) or (82.95 <= t <= 84.90)
     )
-    scene.render.motion_blur_shutter = 0.12 if in_snap else 0.14
+    in_exit_tail = any((not _b[12]) and ((_b[8] - _b[11] - 0.05) <= t <= (_b[8] + 0.04)) for _b in ACT4_BEATS)
+    in_lyric = any((_b[7] <= t < (CUT_T if _b[12] else _b[8])) for _b in ACT4_BEATS)
+    scene.render.motion_blur_shutter = 0.080 if (in_snap or in_exit_tail) else (0.095 if in_lyric else 0.11)
 
     bass = max(0.0, float(bass_drv["mult"](fr, 0.0, 1.0)) - 1.0) if bass_drv else 0.0
 
@@ -879,6 +914,7 @@ def eval_dynamic_props(fr, skip_tex=None):
             set_clip_tex(z_arena["jumbotron"], "act3_3", max(0.0, t - CUT_T), clamp_end=True)
 
         is_end = (t >= 84.75)
+        star_mp.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(max(0.0, t - 84.50) * 0.95))
         L_TYPO_KEY.data.energy = 155.0 if is_end else 195.0
         L_TYPO_KEY.data.color  = (0.98, 0.97, 1.00) if is_end else (1.00, 0.92, 0.80)
         L_TYPO_RIM.data.energy = 70.0 if is_end else 105.0
@@ -887,24 +923,27 @@ def eval_dynamic_props(fr, skip_tex=None):
         cam_data.dof.aperture_fstop = 3.4 if (82.70 <= t < 84.80) else 4.8
         apply_glare_safe(c_gl, threshold=1.48, size=7, mix=-0.56)
 
-    # Seamless Cinematic Veils (1:1 seam match at 67.50s vstr=0.85, anamorphic stage drop, clean black fade @ 88.00s!)
+    # Seamless Cinematic Veils (1:1 full-opacity va=1.00 seam match @ 67.50s -> MAE=0.00, anamorphic stage drop, late clean black fade 87.45..87.96s!)
     va = 0.0
-    vcol = (0.008, 0.010, 0.042, 1.0)
-    vstr = 0.85
+    vcol = (0.006, 0.009, 0.036, 1.0)
+    vstr = 0.72
     ana_on = 0.0
 
-    if t < 67.85:
-        u_ent = smootherstep((t - 67.50) / 0.35)
-        va = 0.82 * ((1.0 - u_ent) ** 1.35)
-        vcol = (0.008, 0.010, 0.042, 1.0)
-        vstr = 0.85
+    if t <= 67.54:
+        va = 1.00
+        vcol = (0.006, 0.009, 0.036, 1.0)
+        vstr = 0.72
+    elif t < 68.05:
+        va = 1.0 - smootherstep((t - 67.54) / 0.51)
+        vcol = (0.006, 0.009, 0.036, 1.0)
+        vstr = 0.72
     elif 78.65 <= t <= 78.95:
         u_up = smootherstep((t - 78.65) / 0.04)
         u_dn = 1.0 - smootherstep((t - 78.69) / 0.26)
         va = 0.50 * u_up * u_dn
         ana_on = 1.0
-    elif t >= 87.15:
-        va = smootherstep((t - 87.15) / 0.85)
+    elif t >= 87.45:
+        va = smootherstep((t - 87.45) / 0.51)
         vcol = (0.0, 0.0, 0.0, 1.0)
         vstr = 0.0
 
@@ -931,14 +970,14 @@ def eval_dynamic_props(fr, skip_tex=None):
             else:
                 set_tree_vis(ent["root"], False)
 
-    # Lockstep 2-line Minimalist Cinema End Title (84.85..87.25s)
-    if 84.85 <= t < 87.25:
+    # Lockstep 2-line Minimalist Cinema End Title (84.85..87.75s -> solid until 87.40s, ZERO premature blackout!)
+    if 84.85 <= t < 87.75:
         animate_sculpted_phrase(
-            p_END_TOP, t, style='calm_rise', t_min=84.85, t_max=87.25, ent_dur=0.45, exit_dur=0.40,
+            p_END_TOP, t, style='calm_rise', t_min=84.85, t_max=87.75, ent_dur=0.45, exit_dur=0.35,
             editorial_calm=True, exit_style='calm_drift_up', hold_drift='still_poise', energy_tier=0.0,
         )
         animate_sculpted_phrase(
-            p_END_MAIN, t, style='calm_rise', t_min=84.95, t_max=87.25, ent_dur=0.48, exit_dur=0.40,
+            p_END_MAIN, t, style='calm_rise', t_min=84.95, t_max=87.75, ent_dur=0.48, exit_dur=0.35,
             editorial_calm=True, exit_style='calm_drift_up', hold_drift='still_poise', energy_tier=0.0,
         )
     else:
@@ -1016,7 +1055,7 @@ def _check_camera_bvh_clearance(fr_samples):
 
 if __name__ == "__main__":
     if MODE == "probe":
-        print(f"=== ACT IV V2 STRICT PROBE ({FPS}fps, {TOTAL_FRAMES}f, Cycles T4 + 16:9 Jumbo + 3D Opsi 3A) ===", flush=True)
+        print(f"=== ACT IV V3 STRICT PROBE ({FPS}fps, {TOTAL_FRAMES}f, Cycles T4 + Multi-Angle FPV Clockwork + Smooth Arena & Ending) ===", flush=True)
         all_ok = True
 
         # 1. Engine, Transparent Bounces, DITHERED & Font Gate
@@ -1047,13 +1086,11 @@ if __name__ == "__main__":
                 bad_txt_sh.append(ent["id_obj"].name)
         bad_cam_lights = [o.name for o in bpy.data.objects if o.type == 'LIGHT' and o.data.type == 'AREA' and o.visible_camera]
         bad_veil = veil_quad.visible_shadow or veil_quad.visible_diffuse or veil_quad.visible_glossy
-        # Verify ArenaJumbotronLED exact 16:9 ratio
         j_scr = bpy.data.objects.get("ArenaJumbotronLED_Screen")
         j_ar_err = 999.0
         if j_scr and j_scr.data:
             j_vs = [v.co for v in j_scr.data.vertices]
             j_h = max(v.z for v in j_vs) - min(v.z for v in j_vs)
-            # Arc length along curved Jumbotron X/Y
             j_top = sorted([(v.x, v.y) for v in j_vs if v.z > 0.0], key=lambda p: p[0])
             j_arc_w = sum(math.hypot(j_top[k+1][0]-j_top[k][0], j_top[k+1][1]-j_top[k][1]) for k in range(len(j_top)-1))
             j_ar_err = ((j_arc_w / max(1e-4, j_h)) / (16.0 / 9.0) - 1.0) * 100.0
@@ -1061,9 +1098,11 @@ if __name__ == "__main__":
         if bad_txt_sh or bad_cam_lights or bad_veil or abs(j_ar_err) > 1.5:
             all_ok = False
 
-        # 3. Full-Timeline Zero-Void Cut & Kinematics Gate
+        # 3. Full-Timeline Zero-Void Cut, Kinematics, Anti-Static Motion & Smooth Pullback Continuity Gate
         void_frames = []
-        max_spd = 0.0; max_ang = 0.0; max_read_ang = 0.0; max_smear = 0.0
+        max_spd = 0.0; max_swoop_ang = 0.0; max_read_ang = 0.0
+        clk_lat_z_disp = 0.0; arena_l18_disp = 0.0; end_drift_disp = 0.0
+        max_pb_ang_jerk = 0.0; prev_ang_pb = None
         prev_p = None; prev_f = None; prev_clk = None
         for fr in range(0, TOTAL_FRAMES + 1):
             t = ACT4_START + fr / float(FPS)
@@ -1073,22 +1112,33 @@ if __name__ == "__main__":
                 void_frames.append((fr, round(t, 3), round(p.y, 2)))
             fwd = (l - p).normalized()
             if prev_p is not None and (is_clk == prev_clk):
-                spd = (p - prev_p).length * FPS
+                dp = p - prev_p
+                spd = dp.length * FPS
                 ang = math.degrees(math.acos(max(-1.0, min(1.0, float(fwd.dot(prev_f)))))) * FPS
                 if spd > max_spd: max_spd = spd
-                if ang > max_ang: max_ang = ang
+                if ang > max_swoop_ang: max_swoop_ang = ang
                 in_read = any((_b[7] + _b[10] <= t <= ((CUT_T - 0.02) if _b[12] else (_b[8] - _b[11]))) for _b in ACT4_BEATS)
-                if in_read:
-                    if ang > max_read_ang: max_read_ang = ang
-                    px_per_deg = (RES_X / max(1.0, math.degrees(2.0 * math.atan(18.0 / ln))))
-                    sm = ang * (0.14 / float(FPS)) * px_per_deg
-                    if sm > max_smear: max_smear = sm
+                if in_read and ang > max_read_ang:
+                    max_read_ang = ang
+                if is_clk and (68.26 <= t <= 78.50):
+                    clk_lat_z_disp += math.hypot(dp.x, dp.z)
+                if (not is_clk) and (79.40 <= t <= 82.95):
+                    arena_l18_disp += dp.length
+                if (not is_clk) and (84.85 <= t <= 87.95):
+                    end_drift_disp += dp.length
+                if (not is_clk) and (82.95 <= t <= 84.50):
+                    if prev_ang_pb is not None:
+                        max_pb_ang_jerk = max(max_pb_ang_jerk, abs(ang - prev_ang_pb))
+                    prev_ang_pb = ang
+                else:
+                    prev_ang_pb = None
             prev_p, prev_f, prev_clk = p, fwd, is_clk
-        print(f"[TIMELINE_GATE] void_frames={len(void_frames)} max_spd={max_spd:.1f}m/s max_ang={max_ang:.1f}d/s read_ang={max_read_ang:.1f}d/s smear={max_smear:.2f}px", flush=True)
-        if void_frames or max_read_ang > 55.0 or max_smear > 6.0 or max_ang > 65.0 or max_spd > 28.0:
+        ok_flow = (clk_lat_z_disp >= 16.0 and arena_l18_disp >= 6.0 and end_drift_disp >= 2.0 and max_pb_ang_jerk <= 18.0)
+        print(f"[TIMELINE_FLOW_GATE] void={len(void_frames)} max_spd={max_spd:.1f}m/s swoop_ang={max_swoop_ang:.1f}d/s read_ang={max_read_ang:.1f}d/s clk_xz={clk_lat_z_disp:.1f}m l18={arena_l18_disp:.1f}m end={end_drift_disp:.1f}m pb_jerk={max_pb_ang_jerk:.1f}d/s {'OK' if ok_flow else 'FAIL'}", flush=True)
+        if void_frames or max_read_ang > 45.0 or max_swoop_ang > 110.0 or max_spd > 38.0 or not ok_flow:
             all_ok = False
 
-        # 4. Read-Window Framing (v_min >= 0.14 incl. 3D sub!) & Zero-Ghost Lockstep Exit Gate (fast direct phrase eval!)
+        # 4. V26.1-Standard Read-Window Framing, vang <= 22d, Rigid 3-Point Smear <= 4.5px & Zero-Ghost Exit Gate
         set_tree_vis(z_clock["root"], False); set_tree_vis(z_arena["root"], False)
         for _b in ACT4_BEATS:
             ent, t0_b, t1_b, style_b, ent_d, ext_d, is_fc, cfg_b = _b[0], _b[7], _b[8], _b[9], _b[10], _b[11], _b[12], _b[13]
@@ -1097,12 +1147,23 @@ if __name__ == "__main__":
             u_lo, u_hi, v_lo, v_hi = 1e9, -1e9, 1e9, -1e9
             ghost_n = 0
             rom_last_vis = None; sub_last_vis = None
+            max_vang = 0.0
+            core_sm, exit_sm, ent_sm = 0.0, 0.0, 0.0
+            prev_anc = None
+            _xs_loc = [float(ce["obj"].location.x) for ce in ent["chars"]]
+            _hw_loc = max(0.5, 0.5 * (max(_xs_loc) - min(_xs_loc))) if _xs_loc else 1.0
             fr0 = max(0, int(math.floor((t0_b - ACT4_START) * FPS)))
             fr1 = min(TOTAL_FRAMES, int(math.ceil((t_end_eff - ACT4_START) * FPS)))
             for fr in range(fr0, fr1 + 1):
                 t = ACT4_START + fr / float(FPS)
                 scene.frame_set(fr)
                 in_clk = (fr < FR_CUT)
+                in_sn_f = (
+                    (69.52 <= t <= 69.92) or (71.32 <= t <= 71.75) or (73.42 <= t <= 73.82)
+                    or (74.66 <= t <= 75.08) or (78.68 <= t <= 79.45) or (82.95 <= t <= 84.90)
+                )
+                in_ex_f = (not is_fc) and (t >= (t1_b - ext_d - 0.05))
+                sh_r = 0.0 if (fr in CUT_MB_GUARD_FRAMES) else (0.080 if (in_sn_f or in_ex_f) else 0.095)
                 if is_fc:
                     if in_clk and (t0_b <= t):
                         animate_sculpted_phrase(ent, min(t, 78.52), style=style_b, t_min=t0_b, t_max=t1_b, ent_dur=ent_d, exit_dur=ext_d, **cfg_b)
@@ -1125,6 +1186,34 @@ if __name__ == "__main__":
                     ghost_n += 1
                 if is_fc and fr >= FR_CUT and (rom_sc_max > 0.05 or sub_vis):
                     ghost_n += 1
+                is_act = (in_clk and t0_b <= t) if is_fc else (t0_b <= t < t1_b)
+                if is_act:
+                    cp_r, _, _, _, _ = eval_act4_camera(t, fr_int=fr)
+                    _txt_n = -(ent["root"].matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+                    _to_c = (cp_r - ent["root"].matrix_world.translation).normalized()
+                    _vg = math.degrees(_txt_n.angle(_to_c))
+                    if _vg > max_vang:
+                        max_vang = _vg
+                    _mw_p = ent["root"].matrix_world
+                    _cur_anc = []
+                    for _ax in (-_hw_loc, 0.0, _hw_loc):
+                        _co_a = world_to_camera_view(scene, cam_obj, _mw_p @ Vector((_ax, 0.0, 0.0)))
+                        if _co_a.z > 0.1:
+                            _cur_anc.append((_co_a.x, _co_a.y))
+                    if prev_anc is not None and len(prev_anc) == len(_cur_anc):
+                        _sm = max(
+                            (math.hypot((cu[0] - pu[0]) * 1920.0, (cu[1] - pu[1]) * 1080.0) * sh_r for cu, pu in zip(_cur_anc, prev_anc)),
+                            default=0.0,
+                        )
+                        if t < t0_b + ent_d:
+                            ent_sm = max(ent_sm, _sm)
+                        elif is_fc or t <= t1_b - ext_d:
+                            core_sm = max(core_sm, _sm)
+                        else:
+                            exit_sm = max(exit_sm, _sm)
+                    prev_anc = _cur_anc
+                else:
+                    prev_anc = None
                 t_read_hi = (CUT_T - 0.02) if is_fc else (t1_b - ext_d)
                 if (t0_b + ent_d) <= t <= t_read_hi:
                     bb = _proj_bbox_2d(ent["root"])
@@ -1133,19 +1222,88 @@ if __name__ == "__main__":
                         v_lo = min(v_lo, bb[2]); v_hi = max(v_hi, bb[3])
             set_tree_vis(ent["root"], False)
             desync_ms = 0.0 if is_fc else (abs((sub_last_vis or 0.0) - (rom_last_vis or 0.0)) * 1000.0 if (rom_last_vis and sub_last_vis) else 0.0)
-            ok_b = (u_lo >= 0.06 and u_hi <= 0.94 and v_lo >= 0.14 and v_hi <= 0.88 and ghost_n == 0 and desync_ms <= 20.0)
-            print(f"[BEAT {nm:4s}] u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}] gh={ghost_n} desync={desync_ms:.1f}ms {'OK' if ok_b else 'FAIL'}", flush=True)
+            ok_b = (
+                u_lo >= 0.06 and u_hi <= 0.94 and v_lo >= 0.14 and v_hi <= 0.88
+                and ghost_n == 0 and desync_ms <= 20.0
+                and max_vang <= 22.0 and core_sm <= 4.5 and exit_sm <= 4.5 and ent_sm <= 4.5
+            )
+            print(f"[BEAT {nm:4s}] u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}] vang={max_vang:4.1f}d sm={core_sm:3.1f}/{exit_sm:3.1f}/{ent_sm:3.1f}px gh={ghost_n} d={desync_ms:.0f}ms {'OK' if ok_b else 'FAIL'}", flush=True)
             if not ok_b:
                 all_ok = False
 
-        # 5. Hero Objects, MV Screen Depth (z > 1.0m), End Title & Seam 67.50s + BVH Clearance
+        # 5. [CLOCK_RING_CLEARANCE_GATE] Strict 0% 2D overlap of L15a..L17b with ClockRing1..3Inner inlays, ClockHands, or ClockMVScreen!
+        ring_hit_log = []
+        ring_check_objs = [
+            o for o in bpy.data.objects
+            if o.type == 'MESH' and (
+                o.name.endswith("_Inlay") or o.name.startswith("ClockHand")
+                or o.name in ("ClockMVScreen_L_Screen", "ClockMVScreen_R_Screen", "ClockMVScreen_DL_Screen")
+            )
+        ]
+        for _b in ACT4_BEATS[:6]:
+            ent, t0_b, t1_b, ent_d, ext_d, is_fc = _b[0], _b[7], _b[8], _b[10], _b[11], _b[12]
+            nm = ent["root"].name.replace("Sculpt3D_", "")
+            t_hi = (CUT_T - 0.04) if is_fc else (t1_b - ext_d)
+            for ts_c in (t0_b + ent_d + 0.05, 0.5 * (t0_b + ent_d + t_hi), t_hi - 0.02):
+                fr_c = int(round((ts_c - ACT4_START) * FPS))
+                eval_dynamic_props(fr_c, skip_tex=True)
+                bpy.context.view_layer.update()
+                bb_t = _proj_bbox_2d(ent["root"])
+                if not bb_t:
+                    continue
+                for ro in ring_check_objs:
+                    if ro.hide_render:
+                        continue
+                    mw_r = ro.matrix_world
+                    hit_ro = False
+                    step_v = max(1, len(ro.data.vertices) // 96)
+                    for vi in range(0, len(ro.data.vertices), step_v):
+                        co = world_to_camera_view(scene, cam_obj, mw_r @ ro.data.vertices[vi].co)
+                        if co.z > 0.5 and (bb_t[0] - 0.005 <= co.x <= bb_t[1] + 0.005) and (bb_t[2] - 0.005 <= co.y <= bb_t[3] + 0.005):
+                            hit_ro = True
+                            break
+                    if hit_ro:
+                        ring_hit_log.append((nm, round(ts_c, 2), ro.name))
+        print(f"[CLOCK_RING_CLEARANCE_GATE] hits={len(ring_hit_log)} {ring_hit_log[:6]} {'OK' if not ring_hit_log else 'FAIL'}", flush=True)
+        if ring_hit_log:
+            all_ok = False
+
+        # 6. [JUMBO_BOTTOM_GATE] Verify L18b "waratta" + 3D sub stay strictly ABOVE Jumbotron bottom trim (+0.03 margin)!
+        min_jumbo_margin = 999.0
+        for fr_j in range(int(math.ceil((81.48 + 0.28 - ACT4_START) * FPS)), int(math.floor((82.95 - 0.22 - ACT4_START) * FPS)) + 1):
+            eval_dynamic_props(fr_j, skip_tex=True)
+            bpy.context.view_layer.update()
+            bb_l18b = _proj_bbox_2d(p_L18b["root"])
+            # Project center bottom of Jumbotron screen (0, AY + 14.8, 7.30 - 5.70 = 1.60m)
+            co_jb = world_to_camera_view(scene, cam_obj, Vector((0.0, AY + 14.8, 1.60)))
+            if bb_l18b and co_jb.z > 0.5:
+                min_jumbo_margin = min(min_jumbo_margin, bb_l18b[2] - co_jb.y)
+        ok_jb = (min_jumbo_margin >= 0.03)
+        print(f"[JUMBO_BOTTOM_GATE] L18b_sub_above_jumbo_bot={min_jumbo_margin:+.3f}(>=+0.03) {'OK' if ok_jb else 'FAIL'}", flush=True)
+        if not ok_jb:
+            all_ok = False
+
+        # 7. [ENDING_GATE] End Title solid through 87.35s, late black fade va >= 0.99 at 87.98s, ArenaSkyMotes active!
+        eval_dynamic_props(int(round((87.35 - ACT4_START) * FPS)), skip_tex=True)
+        bpy.context.view_layer.update()
+        end_vis_8735 = (not p_END_MAIN["root"].hide_render) and any((not ce["obj"].hide_render and ce["obj"].scale.x > 0.5) for ce in p_END_MAIN["chars"])
+        va_8735 = float(v_al.outputs[0].default_value)
+        sm_vis_8735 = bool(z_arena.get("sky_motes") and (not z_arena["sky_motes"].hide_render))
+        eval_dynamic_props(int(round((87.98 - ACT4_START) * FPS)), skip_tex=True)
+        va_8798 = float(v_al.outputs[0].default_value)
+        ok_end = (end_vis_8735 and va_8735 <= 0.01 and sm_vis_8735 and va_8798 >= 0.99)
+        print(f"[ENDING_GATE] vis@87.35={end_vis_8735} va@87.35={va_8735:.2f} sky_motes={sm_vis_8735} va@87.98={va_8798:.2f} {'OK' if ok_end else 'FAIL'}", flush=True)
+        if not ok_end:
+            all_ok = False
+
+        # 8. Hero Objects, MV Screen Depth (z > 1.0m), End Title & Seam 67.50s (EXACT va=1.00, vstr=0.72!) + BVH Clearance
         hero_checks = [
-            (67.90, "01 Mantel", z_clock["mantel_obj"] or z_clock["ped_root"], 0.25, 0.75, 0.12, 0.55, 2.0),
-            (70.85, "02 ScrR",   z_clock["scr_R"]["root"],                     0.45, 1.35, 0.15, 0.95, 2.0),
-            (75.85, "03 ScrDL",  z_clock["scr_DL"]["root"],                   -0.35, 0.55, 0.15, 0.95, 2.0),
-            (79.00, "04 Jumbo",  z_arena["jumbotron"]["root"],                 0.12, 0.88, 0.32, 0.92, 15.0),
-            (84.10, "05 Pullbk", z_arena["jumbotron"]["root"],                 0.20, 0.80, 0.45, 0.92, 25.0),
-            (86.10, "06 EndMn",  p_END_MAIN["root"],                           0.15, 0.85, 0.30, 0.70, 5.0),
+            (67.90, "01 Mantel", z_clock["mantel_obj"] or z_clock["ped_root"], 0.25, 0.78, 0.12, 0.58, 2.0),
+            (70.85, "02 ScrR",   z_clock["scr_R"]["root"],                     0.45, 1.45, 0.15, 0.95, 2.0),
+            (75.85, "03 ScrDL",  z_clock["scr_DL"]["root"],                   -0.45, 0.55, 0.15, 0.95, 2.0),
+            (79.00, "04 Jumbo",  z_arena["jumbotron"]["root"],                 0.12, 0.92, 0.28, 0.92, 15.0),
+            (84.15, "05 Pullbk", z_arena["jumbotron"]["root"],                 0.20, 0.85, 0.40, 0.92, 25.0),
+            (86.10, "06 EndMn",  p_END_MAIN["root"],                           0.15, 0.85, 0.30, 0.72, 5.0),
         ]
         for ts_s, lbl, obj_c, ul, uh, vl, vh, zmin in hero_checks:
             fr = int(round((ts_s - ACT4_START) * FPS))
@@ -1161,10 +1319,10 @@ if __name__ == "__main__":
         va0, vs0 = float(v_al.outputs[0].default_value), float(v_em.inputs["Strength"].default_value)
         bvh_hits = _check_camera_bvh_clearance(range(0, TOTAL_FRAMES + 1, max(1, FPS // 6)))
         print(f"[SEAM_BVH] seam67.5=({va0:.2f},{vs0:.2f}) bvh_hits={len(bvh_hits)} {bvh_hits[:5]}", flush=True)
-        if abs(va0 - 0.82) > 0.02 or abs(vs0 - 0.85) > 0.02 or bvh_hits:
+        if abs(va0 - 1.00) > 0.01 or abs(vs0 - 0.72) > 0.02 or bvh_hits:
             all_ok = False
 
-        print(f"=== ACT IV V2 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
+        print(f"=== ACT IV V3 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
         if not all_ok:
             sys.exit(1)
 
