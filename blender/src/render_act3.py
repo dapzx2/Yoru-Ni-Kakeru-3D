@@ -484,7 +484,7 @@ am_panel_L13 = build_am_sing_3d_panel(
 )
 
 # ---------------------------------------------------------------------------
-# CAMERA TRANSITION VEIL (CYCLES-CLEAN: invisible to shadow/diffuse/glossy!)
+# CAMERA TRANSITION VEIL (CYCLES-CLEAN: Mode 0 Solid Seam, Mode 1 Sunset Radial Pulse, Mode 2 Wind-Ribbon Wipe!)
 # ---------------------------------------------------------------------------
 bm_fl = bmesh.new(); bmesh.ops.create_grid(bm_fl, x_segments=1, y_segments=1, size=2.0)
 uv_fl = bm_fl.loops.layers.uv.new("UVMap")
@@ -509,11 +509,85 @@ v_em  = vnt.nodes.new("ShaderNodeEmission")
 v_em.inputs["Color"].default_value = (0.008, 0.012, 0.044, 1.0)
 v_em.inputs["Strength"].default_value = 0.90
 v_tr  = vnt.nodes.new("ShaderNodeBsdfTransparent")
-v_mx  = vnt.nodes.new("ShaderNodeMixShader")
 v_al  = vnt.nodes.new("ShaderNodeValue"); v_al.outputs[0].default_value = 0.0
-vnt.links.new(v_al.outputs[0], v_mx.inputs["Fac"])
+v_mode = vnt.nodes.new("ShaderNodeValue"); v_mode.outputs[0].default_value = 0.0   # 0=solid, 1=sunset radial, 2=wind wipe
+v_fill = vnt.nodes.new("ShaderNodeValue"); v_fill.outputs[0].default_value = 0.0
+
+v_tc  = vnt.nodes.new("ShaderNodeTexCoord")
+v_sep = vnt.nodes.new("ShaderNodeSeparateXYZ")
+vnt.links.new(v_tc.outputs["Window"], v_sep.inputs["Vector"])
+
+# Mode 1: Radial Warm Sunset Light Pulse centered on Play Pill (0.5, 0.5)
+v_dx = vnt.nodes.new("ShaderNodeMath"); v_dx.operation = 'SUBTRACT'; v_dx.inputs[1].default_value = 0.5
+v_dy = vnt.nodes.new("ShaderNodeMath"); v_dy.operation = 'SUBTRACT'; v_dy.inputs[1].default_value = 0.5
+v_dx2 = vnt.nodes.new("ShaderNodeMath"); v_dx2.operation = 'MULTIPLY'
+v_dy2 = vnt.nodes.new("ShaderNodeMath"); v_dy2.operation = 'MULTIPLY'
+v_r2  = vnt.nodes.new("ShaderNodeMath"); v_r2.operation = 'ADD'
+v_rad = vnt.nodes.new("ShaderNodeMath"); v_rad.operation = 'SQRT'
+vnt.links.new(v_sep.outputs["X"], v_dx.inputs[0]); vnt.links.new(v_sep.outputs["Y"], v_dy.inputs[0])
+vnt.links.new(v_dx.outputs["Value"], v_dx2.inputs[0]); vnt.links.new(v_dx.outputs["Value"], v_dx2.inputs[1])
+vnt.links.new(v_dy.outputs["Value"], v_dy2.inputs[0]); vnt.links.new(v_dy.outputs["Value"], v_dy2.inputs[1])
+vnt.links.new(v_dx2.outputs["Value"], v_r2.inputs[0]); vnt.links.new(v_dy2.outputs["Value"], v_r2.inputs[1])
+vnt.links.new(v_r2.outputs["Value"], v_rad.inputs[0])
+v_rad_mr = vnt.nodes.new("ShaderNodeMapRange"); v_rad_mr.clamp = True; v_rad_mr.interpolation_type = 'SMOOTHSTEP'
+v_rad_mr.inputs["From Min"].default_value = 0.00; v_rad_mr.inputs["From Max"].default_value = 0.72
+v_rad_mr.inputs["To Min"].default_value = 1.00;   v_rad_mr.inputs["To Max"].default_value = 0.08
+vnt.links.new(v_rad.outputs["Value"], v_rad_mr.inputs["Value"])
+v_rad_cov = vnt.nodes.new("ShaderNodeMath"); v_rad_cov.operation = 'MAXIMUM'; v_rad_cov.use_clamp = True
+vnt.links.new(v_rad_mr.outputs["Result"], v_rad_cov.inputs[0]); vnt.links.new(v_fill.outputs[0], v_rad_cov.inputs[1])
+v_sun_cr = vnt.nodes.new("ShaderNodeValToRGB"); v_sun_cr.color_ramp.interpolation = 'EASE'
+v_sun_cr.color_ramp.elements[0].position = 0.00; v_sun_cr.color_ramp.elements[0].color = (1.00, 0.74, 0.48, 1.0)
+vs1 = v_sun_cr.color_ramp.elements.new(0.45);    vs1.color = (1.00, 0.46, 0.36, 1.0)
+v_sun_cr.color_ramp.elements[-1].position = 1.00; v_sun_cr.color_ramp.elements[-1].color = (0.88, 0.20, 0.36, 1.0)
+vnt.links.new(v_rad.outputs["Value"], v_sun_cr.inputs["Fac"])
+v_sun_em = vnt.nodes.new("ShaderNodeEmission"); v_sun_em.inputs["Strength"].default_value = 1.45
+vnt.links.new(v_sun_cr.outputs["Color"], v_sun_em.inputs["Color"])
+
+# Mode 2: Directional Vertical Wind-Ribbon Wipe (Nina Ai Coral <-> Pastel Mint streaks!)
+v_wv = vnt.nodes.new("ShaderNodeTexWave")
+v_wv.wave_type = 'BANDS'; v_wv.bands_direction = 'X'; v_wv.wave_profile = 'SIN'
+v_wv.inputs["Scale"].default_value = 5.5; v_wv.inputs["Distortion"].default_value = 2.4; v_wv.inputs["Detail"].default_value = 2.0
+vnt.links.new(v_tc.outputs["Window"], v_wv.inputs["Vector"])
+v_wv_mr = vnt.nodes.new("ShaderNodeMapRange"); v_wv_mr.clamp = True; v_wv_mr.interpolation_type = 'SMOOTHSTEP'
+v_wv_mr.inputs["From Min"].default_value = 0.22; v_wv_mr.inputs["From Max"].default_value = 0.78
+v_wv_mr.inputs["To Min"].default_value = 0.38;   v_wv_mr.inputs["To Max"].default_value = 1.00
+vnt.links.new(v_wv.outputs["Fac"], v_wv_mr.inputs["Value"])
+v_wv_cov = vnt.nodes.new("ShaderNodeMath"); v_wv_cov.operation = 'MAXIMUM'; v_wv_cov.use_clamp = True
+vnt.links.new(v_wv_mr.outputs["Result"], v_wv_cov.inputs[0]); vnt.links.new(v_fill.outputs[0], v_wv_cov.inputs[1])
+v_wv_col = vnt.nodes.new("ShaderNodeMix"); v_wv_col.data_type = 'RGBA'
+v_wv_col.inputs[6].default_value = (0.96, 0.34, 0.48, 1.0)
+v_wv_col.inputs[7].default_value = (0.34, 0.92, 0.74, 1.0)
+vnt.links.new(v_wv.outputs["Fac"], v_wv_col.inputs[0])
+v_wv_em = vnt.nodes.new("ShaderNodeEmission"); v_wv_em.inputs["Strength"].default_value = 1.25
+vnt.links.new(v_wv_col.outputs[2], v_wv_em.inputs["Color"])
+
+# Select Mode 0 (solid), Mode 1 (sunset radial), or Mode 2 (wind wipe) cleanly!
+v_is_m1 = vnt.nodes.new("ShaderNodeMath"); v_is_m1.operation = 'GREATER_THAN'; v_is_m1.inputs[1].default_value = 0.5
+v_is_m2 = vnt.nodes.new("ShaderNodeMath"); v_is_m2.operation = 'GREATER_THAN'; v_is_m2.inputs[1].default_value = 1.5
+vnt.links.new(v_mode.outputs[0], v_is_m1.inputs[0]); vnt.links.new(v_mode.outputs[0], v_is_m2.inputs[0])
+
+v_em_01 = vnt.nodes.new("ShaderNodeMixShader")
+vnt.links.new(v_is_m1.outputs["Value"], v_em_01.inputs["Fac"])
+vnt.links.new(v_em.outputs["Emission"], v_em_01.inputs[1]); vnt.links.new(v_sun_em.outputs["Emission"], v_em_01.inputs[2])
+v_em_all = vnt.nodes.new("ShaderNodeMixShader")
+vnt.links.new(v_is_m2.outputs["Value"], v_em_all.inputs["Fac"])
+vnt.links.new(v_em_01.outputs["Shader"], v_em_all.inputs[1]); vnt.links.new(v_wv_em.outputs["Emission"], v_em_all.inputs[2])
+
+v_cov_01 = vnt.nodes.new("ShaderNodeMix"); v_cov_01.data_type = 'FLOAT'
+vnt.links.new(v_is_m1.outputs["Value"], v_cov_01.inputs[0])
+v_cov_01.inputs[2].default_value = 1.0
+vnt.links.new(v_rad_cov.outputs["Value"], v_cov_01.inputs[3])
+v_cov_all = vnt.nodes.new("ShaderNodeMix"); v_cov_all.data_type = 'FLOAT'
+vnt.links.new(v_is_m2.outputs["Value"], v_cov_all.inputs[0])
+vnt.links.new(v_cov_01.outputs[0], v_cov_all.inputs[2]); vnt.links.new(v_wv_cov.outputs["Value"], v_cov_all.inputs[3])
+
+v_fac_fin = vnt.nodes.new("ShaderNodeMath"); v_fac_fin.operation = 'MULTIPLY'; v_fac_fin.use_clamp = True
+vnt.links.new(v_al.outputs[0], v_fac_fin.inputs[0]); vnt.links.new(v_cov_all.outputs[0], v_fac_fin.inputs[1])
+
+v_mx = vnt.nodes.new("ShaderNodeMixShader")
+vnt.links.new(v_fac_fin.outputs["Value"], v_mx.inputs["Fac"])
 vnt.links.new(v_tr.outputs["BSDF"], v_mx.inputs[1])
-vnt.links.new(v_em.outputs["Emission"], v_mx.inputs[2])
+vnt.links.new(v_em_all.outputs["Shader"], v_mx.inputs[2])
 vnt.links.new(v_mx.outputs["Shader"], v_out.inputs["Surface"])
 veil_quad.data.materials.append(mat_veil)
 
@@ -605,6 +679,7 @@ p_L14b = build_sculpted_3d_phrase(
 AM_ZOOM_PRESETS = {
     "am_io":    (0.83, 0.00, 0.17, 1.00),
     "am_out":   (0.16, 1.00, 0.30, 1.00),
+    "am_in":    (0.70, 0.00, 0.84, 0.00),
     "am_drift": (0.37, 0.00, 0.63, 1.00),
 }
 
@@ -639,49 +714,56 @@ SHOT_DEFS = [
             (41.45, (-2.05, -4.25, 1.54), 'flow'),
             (42.85, (-0.70, -2.75, 1.36), 'am_settle'),
             (44.56, (_btn_p.x, -1.58, _btn_p.z + 0.04), 'am_settle'),
-            (44.80, (_btn_p.x, -1.28, _btn_p.z + 0.04), 'flow'),
+            (44.62, (_btn_p.x, -1.52, _btn_p.z + 0.04), 'flow'),
+            (44.80, (_btn_p.x, -0.58, _btn_p.z + 0.01), 'am_snap'),   # V6 Screen-punch zoom straight into Play pill!
         ],
         "look": [
             (40.20, ( 0.15, 0.00, 1.18), 'am_glide'),
             (41.45, ( 0.04, 0.00, 1.24), 'flow'),
             (42.85, (_btn_p.x + 0.10, 0.00, _btn_p.z + 0.05), 'am_settle'),
             (44.56, (_btn_p.x, 0.00, _btn_p.z), 'am_settle'),
-            (44.80, (_btn_p.x, 0.00, _btn_p.z), 'flow'),
+            (44.62, (_btn_p.x, 0.00, _btn_p.z), 'flow'),
+            (44.80, (_btn_p.x, 0.00, _btn_p.z), 'am_snap'),
         ],
         "roll": [(40.20, -5.8, 'am_glide'), (41.45, -2.8, 'flow'), (42.85, -0.8, 'am_settle'), (44.80, 0.0, 'flow')],
         "lens": [
             (40.20, 23.0, 'am_drift'), (41.45, 28.5, 'am_drift'),
-            (42.85, 38.0, 'am_out'),   (44.56, 52.0, 'am_drift'), (44.80, 54.0, 'am_drift'),
+            (42.85, 38.0, 'am_out'),   (44.56, 52.0, 'am_drift'),
+            (44.62, 53.0, 'am_in'),    (44.80, 78.0, 'am_in'),
         ],
         "tau": lambda t: 0.0 if t >= 44.20 else 0.040,
         "breath": lambda t: 0.0 if t >= 44.10 else 0.45,
         "bank": lambda t: 0.0,
     },
     {
-        # V4 Sunset Rooftop: Medium-wide rising crane over chainlink fence along Girl's true front normal (-0.276,-0.961,0) -> plate_ang <= 21 deg, dist >= 4.4m!
+        # V6 Sunset Rooftop: Calm medium-wide crane preserving lush Girl silhouette @ 46.80s (dist >= 5.2m, ang <= 13d)
+        # -> 47.12..47.40s Parapet Pitch-Over Dive (pitch_drop >= 24d, banking -8.5d into Freefall wind-ribbon wipe!)
         "name": "S1_Sunset_Roof", "zone": "sun_roof", "t0": 44.80, "t1": 47.40,
         "pos": [
-            (44.80, (-1.60, 93.80, 2.05), 'am_glide'),
-            (45.55, (-1.25, 95.60, 2.38), 'am_glide'),   # Still 02: diamond chainlink foreground + Girl & Boy!
-            (46.40, (-1.15, 97.10, 2.65), 'am_glide'),   # Glides cleanly +0.57m OVER 2.08m fence top rail!
-            (47.00, (-1.45, 97.80, 2.82), 'am_settle'),  # Rising crane arc revealing sunlit Tokyo skyline & golden mist!
-            (47.40, (-1.75, 98.05, 2.95), 'flow'),
+            (44.80, (-1.65, 93.40, 2.02), 'am_glide'),
+            (45.55, (-1.30, 95.20, 2.25), 'am_glide'),   # Still 02: diamond chainlink foreground + Girl & Boy!
+            (46.40, (-1.10, 96.35, 2.34), 'am_glide'),   # Glides cleanly +0.26m OVER 2.08m fence top rail!
+            (46.80, (-1.05, 96.62, 2.36), 'am_settle'),  # Heroic medium distance (dist=5.45m, ang=11.5d -> non-thin silhouette!)
+            (47.12, (-0.88, 97.20, 2.40), 'flow'),       # Launch smoothly toward right parapet edge (roof_dist >= 4.90m through 47.10s!)
+            (47.40, ( 1.45, 101.05, 2.05), 'am_snap'),   # Pitch-over dive +1.16m over coping & +1.48m clear right of Girl!
         ],
         "look": [
-            (44.80, ( 0.15, 100.40, 1.56), 'am_glide'),
-            (45.55, ( 0.18, 101.40, 1.62), 'am_glide'),
-            (46.40, ( 0.22, 101.85, 1.70), 'am_glide'),
-            (47.00, ( 0.24, 101.90, 1.72), 'am_settle'),
-            (47.40, ( 0.26, 102.00, 1.68), 'flow'),
+            (44.80, ( 0.12, 100.40,  1.58), 'am_glide'),
+            (45.55, ( 0.15, 101.40,  1.65), 'am_glide'),
+            (46.40, ( 0.16, 101.85,  1.72), 'am_glide'),
+            (46.80, ( 0.16, 101.90,  1.72), 'am_settle'),
+            (47.12, ( 0.35, 102.20,  1.50), 'flow'),
+            (47.40, ( 2.40, 106.80, -2.95), 'am_snap'),  # Steep -39 deg pitch-over into sunset sky!
         ],
-        "roll": [(44.80, -2.0, 'am_glide'), (46.40, 1.2, 'am_glide'), (47.40, 3.0, 'flow')],
+        "roll": [(44.80, -2.0, 'am_glide'), (46.40, 1.0, 'am_glide'), (47.12, 1.5, 'flow'), (47.40, -8.5, 'am_snap')],
         "lens": [
-            (44.80, 26.0, 'am_drift'), (45.55, 29.5, 'am_drift'),
-            (46.40, 32.5, 'am_drift'), (47.40, 27.0, 'am_drift'),
+            (44.80, 24.0, 'am_out'),   (45.55, 27.5, 'am_drift'),
+            (46.40, 28.5, 'am_drift'), (46.80, 28.0, 'am_drift'),
+            (47.12, 26.5, 'am_in'),    (47.40, 21.5, 'am_in'),
         ],
-        "tau": lambda t: 0.045,
-        "breath": lambda t: 0.50,
-        "bank": lambda t: 0.20,
+        "tau": lambda t: 0.012 if t >= 47.10 else 0.045,
+        "breath": lambda t: 0.0 if t >= 47.10 else 0.45,
+        "bank": lambda t: 0.0 if t >= 47.10 else 0.20,
     },
     {
         # V5 Freefall Together: 3D Corkscrew S-Dive & Sweeping Radial Dolly (fall_ang <= 25 deg <= 28 deg, 4.5-6.8 px/f flow!)
@@ -763,12 +845,12 @@ SHOT_DEFS = [
             (61.20, -8.5, 'flow'),
         ],
         "lens": [
-            (52.60, 22.5, 'am_drift'), (53.65, 25.5, 'am_drift'),
-            (54.85, 29.0, 'am_drift'), (55.55, 24.5, 'am_drift'),
-            (56.14, 24.5, 'am_drift'), (57.16, 26.8, 'am_drift'),
-            (58.15, 28.5, 'am_drift'), (58.305,21.0, 'am_drift'),
-            (58.46, 24.0, 'am_drift'), (59.05, 26.0, 'am_drift'),
-            (59.62, 27.5, 'am_drift'), (60.36, 29.0, 'am_drift'),
+            (52.60, 22.5, 'am_out'),   (53.65, 25.5, 'am_drift'),
+            (54.85, 29.0, 'am_drift'), (55.55, 24.5, 'am_out'),
+            (56.14, 24.5, 'am_out'),   (57.16, 26.8, 'am_drift'),
+            (58.15, 28.5, 'am_drift'), (58.305,21.0, 'am_out'),
+            (58.46, 24.0, 'am_out'),   (59.05, 26.0, 'am_drift'),
+            (59.62, 27.5, 'am_out'),   (60.36, 29.0, 'am_drift'),
             (61.07, 28.5, 'am_drift'), (61.20, 22.0, 'am_drift'),
         ],
         "tau": lambda t: 0.012 if (58.12 <= t <= 58.52) else (0.022 if (55.35 <= t <= 56.15) else 0.038),
@@ -814,10 +896,10 @@ SHOT_DEFS = [
             (67.50,  2.8, 'flow'),
         ],
         "lens": [
-            (61.20, 22.5, 'am_drift'), (61.85, 26.5, 'am_drift'),
+            (61.20, 22.5, 'am_out'),   (61.85, 26.5, 'am_drift'),
             (62.45, 29.5, 'am_drift'), (62.88, 26.5, 'am_drift'),
-            (63.20, 23.5, 'am_drift'), (63.48, 26.0, 'am_drift'),
-            (64.46, 29.5, 'am_drift'), (65.42, 30.0, 'am_drift'),
+            (63.20, 23.5, 'am_out'),   (63.48, 26.0, 'am_out'),
+            (64.46, 29.5, 'am_drift'), (65.42, 30.0, 'am_out'),
             (66.30, 31.5, 'am_drift'), (67.18, 33.0, 'am_drift'),
             (67.50, 33.5, 'am_drift'),
         ],
@@ -885,19 +967,19 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT III V5: 5 ON-BEAT EDITORIAL-CALM PHRASES CENTERED FOR ACTIVE 28-36 DEG ORBITS (0.26s Bedroom Reverse-Arc gap 58.18..58.44s!)
+# ACT III V6: 5 ON-BEAT EDITORIAL-CALM PHRASES WITH ACT I-II KINETIC ENERGY ARC (eyaw +-2.5d, vang <= 22d!)
 ACT3_BEATS = [
     # (phrase, t_hold, dist, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_d, ext_d, calm_cfg)
-    (p_L12a, 57.16, 5.25,  0.00,  0.22,  0.0, -1.5, 56.14, 58.15, 'calm_rise',    0.24, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.45}),
-    (p_L12b, 59.05, 5.25,  0.06,  0.18,  0.0, -1.5, 58.46, 59.62, 'calm_depth',   0.22, 0.16,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.58}),
-    (p_L12c, 60.36, 5.25,  0.04,  0.18,  0.0, -1.5, 59.64, 61.07, 'calm_drift_r', 0.24, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "drift_left",  "energy_tier": 0.78}),
-    (p_L14a, 64.46, 8.60, -0.55,  0.26,  0.0, -1.5, 63.50, 65.42, 'calm_drift_l', 0.26, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.35}),
-    (p_L14b, 66.30, 8.60, -0.50,  0.22,  0.0, -1.5, 65.44, 67.18, 'calm_bloom',   0.28, 0.24,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.25}),
+    (p_L12a, 57.16, 5.25,  0.00,  0.22, +1.0, -1.5, 56.14, 58.15, 'calm_rise',    0.24, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.48}),
+    (p_L12b, 59.05, 5.25,  0.06,  0.18, +2.5, -1.5, 58.46, 59.62, 'calm_depth',   0.22, 0.16,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.64}),
+    (p_L12c, 60.36, 5.25,  0.04,  0.18, -2.5, -1.5, 59.64, 61.07, 'calm_drift_r', 0.20, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "drift_left",  "energy_tier": 0.88}),
+    (p_L14a, 64.46, 8.60, -0.55,  0.26, +2.5, -1.5, 63.50, 65.42, 'calm_drift_l', 0.26, 0.20,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.38}),
+    (p_L14b, 66.30, 8.60, -0.50,  0.22, -2.0, -1.5, 65.44, 67.18, 'calm_bloom',   0.28, 0.24,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.28}),
 ]
 
 _BEAT_WORLD_CENTERS = []
@@ -1017,17 +1099,18 @@ def eval_dynamic_props(fr, skip_tex=None):
             cur.location = (cx, bp.y - 0.018, cz)
         u_hov = smootherstep((t - 43.95) / 0.30)
         u_prs = math.sin(math.pi * clamp01((t - 44.52) / 0.14)) if (44.52 <= t <= 44.66) else 0.0
+        u_punch_gl = smootherstep((t - 44.60) / 0.18) if t >= 44.60 else 0.0
         z6_am["btn_root"].location = (bp.x, bp.y + 0.008 * u_prs, bp.z)
         sc_btn = 1.0 - 0.055 * u_prs
         z6_am["btn_root"].scale = (sc_btn, 1.0, sc_btn)
-        z6_am["btn_emit"].outputs[0].default_value = 1.08 + 0.16 * u_hov + 0.30 * u_prs
+        z6_am["btn_emit"].outputs[0].default_value = 1.08 + 0.16 * u_hov + 0.30 * u_prs + 3.40 * u_punch_gl
         rip = z6_am["ripple_obj"]
         if 44.58 <= t < 44.80:
             ur = clamp01((t - 44.58) / 0.22)
             rip.hide_render = False; rip.hide_viewport = False
-            sc_r = lerp(0.28, 1.35, ease_out_expo(ur))
+            sc_r = lerp(0.28, 2.05, ease_out_expo(ur))
             rip.scale = (sc_r, 1.0, sc_r)
-            z6_am["ripple_al"].outputs[0].default_value = lerp(0.28, 0.0, ur)
+            z6_am["ripple_al"].outputs[0].default_value = lerp(0.36, 0.0, ur)
         else:
             rip.hide_render = True; rip.hide_viewport = True
 
@@ -1113,10 +1196,12 @@ def eval_dynamic_props(fr, skip_tex=None):
         L_TYPO_KEY.data.color  = (0.88, 1.00, 0.96)
         L_TYPO_RIM.data.energy = 90.0
 
-    # 2. Smooth Translucent Cinematic Transition Veils (1:1 opaque seam match @ 40.20s & 67.50s + smooth 52.60s dusk-teal bridge!)
+    # 2. Smooth Translucent Cinematic Transition Veils (1:1 opaque seams @ 40.20s & 67.50s + V6 Sunset Pulse @ 44.80s + Wind-Ribbon Wipe @ 47.40s!)
     va = 0.0
     vstr = 0.72
     vcol = (0.006, 0.009, 0.036, 1.0)
+    vmode = 0.0
+    vfill = 0.0
     if t <= 40.24:
         # Exact 1:1 full-opacity Seam 2 match with Act II V12.2 (va=1.00 held 40.17..40.24s -> MAE ~ 0.0!)
         va = 1.00
@@ -1126,14 +1211,34 @@ def eval_dynamic_props(fr, skip_tex=None):
         va = 1.0 - smootherstep((t - 40.24) / 0.26)
         vcol = (0.006, 0.009, 0.036, 1.0)
         vstr = 0.72
-    elif 44.66 <= t <= 44.96:
-        va = smootherstep((t - 44.66) / 0.14) * (1.0 - smootherstep((t - 44.80) / 0.16)) * 0.36
-        vcol = (0.72, 0.24, 0.38, 1.0)
-        vstr = 0.85
-    elif 47.24 <= t <= 47.56:
-        va = smootherstep((t - 47.24) / 0.16) * (1.0 - smootherstep((t - 47.40) / 0.16)) * 0.34
-        vcol = (0.68, 0.22, 0.36, 1.0)
-        vstr = 0.85
+    elif 44.62 <= t <= 45.06:
+        # V6 Screen-Punch Radial Warm Sunset Light Pulse from Play Pill (peaks va=0.96, fill=1.0 across 44.78..44.83s!)
+        vmode = 1.0
+        if t < 44.78:
+            va = smootherstep((t - 44.62) / 0.16) * 0.96
+            vfill = smootherstep((t - 44.68) / 0.10)
+        elif t <= 44.83:
+            va = 0.96
+            vfill = 1.00
+        else:
+            va = (1.0 - smootherstep((t - 44.83) / 0.23)) * 0.96
+            vfill = 1.0 - smootherstep((t - 44.83) / 0.12)
+        vcol = (1.00, 0.56, 0.38, 1.0)
+        vstr = 1.45
+    elif 47.22 <= t <= 47.60:
+        # V6 Directional Coral-Mint Wind-Ribbon Wipe across Parapet Pitch-Over Dive (peaks va=0.94, fill=1.0 @ 47.36..47.44s!)
+        vmode = 2.0
+        if t < 47.36:
+            va = smootherstep((t - 47.22) / 0.14) * 0.94
+            vfill = smootherstep((t - 47.28) / 0.08)
+        elif t <= 47.44:
+            va = 0.94
+            vfill = 1.00
+        else:
+            va = (1.0 - smootherstep((t - 47.44) / 0.16)) * 0.94
+            vfill = 1.0 - smootherstep((t - 47.44) / 0.10)
+        vcol = (0.96, 0.36, 0.48, 1.0)
+        vstr = 1.25
     elif 52.44 <= t <= 52.78:
         # Full dusk-teal cross-veil bridging bright Sunset Fall (Luma 137) -> Dark-Teal Bedroom (Luma 72), finishes 0.84s before L11!
         if t < 52.56:
@@ -1162,6 +1267,8 @@ def eval_dynamic_props(fr, skip_tex=None):
 
     v_em.inputs["Color"].default_value = vcol
     v_em.inputs["Strength"].default_value = vstr
+    v_mode.outputs[0].default_value = vmode
+    v_fill.outputs[0].default_value = vfill
     v_al.outputs[0].default_value = va
     veil_quad.hide_render = (va < 0.005)
     veil_quad.hide_viewport = (va < 0.005)
@@ -1213,11 +1320,25 @@ def _proj_bbox_2d(obj_root):
     return (min(us), max(us), min(vs), max(vs), min(zs))
 
 def _check_camera_bvh_clearance(fr_samples):
-    """Fast direct 3D BVH clearance of camera path against solid room walls, monolith stanchions, and rooftop fence."""
+    """Fast direct 3D BVH clearance of camera path against ALL solid room walls, new V6 bedroom furniture/curtains/arch, monolith stanchions, and rooftop fence/coping."""
     solid_zones = {
         "AM_StudioChassis": "am_studio",
         "SunRoofFenceM":    "sun_roof",
+        "SunRoofCopingM":   "sun_roof",
         "BedTealWalls":     "bed",
+        "BedPinkArch":      "bed",
+        "BedArchVault":     "bed",
+        "BedDarkTrim":      "bed",
+        "BedV2Frame":       "bed",
+        "BedV2CredenzaBox": "bed",
+        "BedWinWalnutSill": "bed",
+        "BedCurtainL":      "bed",
+        "BedCurtainR":      "bed",
+        "BedRightCabinet":  "bed",
+        "BedReadingChair":  "bed",
+        "BedNorthShelf":    "bed",
+        "BedNorthTree":     "bed",
+        "BedCeilingPendant":"bed",
         "IndStanchM":       "sanc",
         "IndSancColsM":     "sanc",
         "IndFgGrazePierL":  "sanc",
@@ -1226,12 +1347,22 @@ def _check_camera_bvh_clearance(fr_samples):
     bvh_list = []
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
-    for o in bpy.data.objects:
-        if o.type == 'MESH' and o.name in solid_zones:
+    def _collect_meshes(root_o):
+        if root_o.type == 'MESH':
+            return [root_o]
+        return [ch for ch in root_o.children_recursive if ch.type == 'MESH']
+    for nm_root, zn in solid_zones.items():
+        ro = bpy.data.objects.get(nm_root)
+        if not ro:
+            continue
+        for o in _collect_meshes(ro):
+            if not o.data or len(o.data.vertices) == 0:
+                continue
             ev = o.evaluated_get(dg)
             me = ev.to_mesh()
             bm = bmesh.new(); bm.from_mesh(me); bm.transform(o.matrix_world)
-            bvh_list.append((o.name, solid_zones[o.name], BVHTree.FromBMesh(bm)))
+            if len(bm.faces) > 0:
+                bvh_list.append((nm_root, zn, BVHTree.FromBMesh(bm)))
             bm.free(); ev.to_mesh_clear()
     hits = []
     for fr in fr_samples:
@@ -1530,9 +1661,9 @@ if __name__ == "__main__":
         if mono_occ_hits > 0 or fg_pier_hits > 0:
             all_ok = False
 
-        # 7. [PLATE_ANGLE_GATE] 2.5D Plate Viewing Angles & Safe Distance (Roof <= 26 deg & dist >= 3.8m; Fall <= 28 deg!)
+        # 7. [PLATE_ANGLE_GATE] 2.5D Plate Viewing Angles & Safe Distance (Roof 44.80..47.10s <= 18 deg & dist >= 4.8m; Fall <= 28 deg!)
         max_roof_ang, min_roof_dist = 0.0, 999.0
-        for fr_p in range(int(math.ceil((44.80 - ACT3_START) * FPS)), int(math.floor((47.38 - ACT3_START) * FPS)) + 1):
+        for fr_p in range(int(math.ceil((44.80 - ACT3_START) * FPS)), int(math.floor((47.10 - ACT3_START) * FPS)) + 1):
             t_p = ACT3_START + fr_p / float(FPS)
             eval_dynamic_props(fr_p, skip_tex=True)
             bpy.context.view_layer.update()
@@ -1552,9 +1683,78 @@ if __name__ == "__main__":
             fn = -(fc.matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
             v2c = (cp_p - fc.matrix_world.translation).normalized()
             max_fall_ang = max(max_fall_ang, math.degrees(fn.angle(v2c)))
-        ok_pl = (max_roof_ang <= 26.0 and min_roof_dist >= 3.80 and max_fall_ang <= 28.0)
-        print(f"[PLATE_ANGLE_GATE] roof_ang={max_roof_ang:.1f}d(<=26) roof_dist={min_roof_dist:.2f}m(>=3.8) fall_ang={max_fall_ang:.1f}d(<=28) {'OK' if ok_pl else 'FAIL'}", flush=True)
+        ok_pl = (max_roof_ang <= 18.0 and min_roof_dist >= 4.80 and max_fall_ang <= 28.0)
+        print(f"[PLATE_ANGLE_GATE] roof_ang={max_roof_ang:.1f}d(<=18) roof_dist={min_roof_dist:.2f}m(>=4.8) fall_ang={max_fall_ang:.1f}d(<=28) {'OK' if ok_pl else 'FAIL'}", flush=True)
         if not ok_pl:
+            all_ok = False
+
+        # 7B. [TRANSITION_BRIDGE_GATE] Verify 44.80s Sunset Pulse (va>=0.92) & 47.40s Parapet Pitch-Over Dive (va>=0.90, pitch_drop>=20d)!
+        fr_448 = int(round((44.80 - ACT3_START) * FPS))
+        eval_dynamic_props(fr_448, skip_tex=True)
+        va_448, vm_448, vf_448 = float(v_al.outputs[0].default_value), float(v_mode.outputs[0].default_value), float(v_fill.outputs[0].default_value)
+        fr_474 = int(round((47.40 - ACT3_START) * FPS))
+        eval_dynamic_props(fr_474, skip_tex=True)
+        va_474, vm_474, vf_474 = float(v_al.outputs[0].default_value), float(v_mode.outputs[0].default_value), float(v_fill.outputs[0].default_value)
+        cp_r0, cl_r0, _, _, _ = eval_act3_camera(46.80)
+        cp_r1, cl_r1, _, _, _ = eval_act3_camera(47.38, fr_int=fr_474 - 1)
+        f_r0 = (cl_r0 - cp_r0).normalized(); f_r1 = (cl_r1 - cp_r1).normalized()
+        pitch_r0 = math.degrees(math.asin(max(-1.0, min(1.0, float(f_r0.z)))))
+        pitch_r1 = math.degrees(math.asin(max(-1.0, min(1.0, float(f_r1.z)))))
+        pitch_drop = pitch_r0 - pitch_r1
+        ok_tr = (va_448 >= 0.92 and vm_448 == 1.0 and vf_448 >= 0.95 and va_474 >= 0.90 and vm_474 == 2.0 and vf_474 >= 0.95 and pitch_drop >= 20.0)
+        print(f"[TRANSITION_BRIDGE_GATE] 44.80s=(va={va_448:.2f},m={vm_448:.0f},f={vf_448:.2f}) 47.40s=(va={va_474:.2f},m={vm_474:.0f},f={vf_474:.2f}) pitch={pitch_r0:+.1f}->{pitch_r1:+.1f}d(drop={pitch_drop:.1f}d>=20) {'OK' if ok_tr else 'FAIL'}", flush=True)
+        if not ok_tr:
+            all_ok = False
+
+        # 7C. [BED_ARCH_OCCLUSION_GATE] Verify V6 Bedroom Geometry Rules + 0% Occlusion on L11, L12a, L12b, L12c!
+        eval_dynamic_props(int(round((59.50 - ACT3_START) * FPS)), skip_tex=True)
+        bpy.context.view_layer.update()
+        bed_occ_hits = 0
+        # Geometry checks: Curtain X <= -6.32 & outside Y in [-2.35..+2.55], Sill props Z <= 1.72m!
+        curt_bad = []
+        for c_nm in ("BedCurtainL", "BedCurtainR"):
+            co_c = bpy.data.objects.get(c_nm)
+            if co_c and co_c.data:
+                xs_c = [v.co.x for v in co_c.data.vertices]
+                ys_c = [v.co.y for v in co_c.data.vertices]
+                if max(xs_c) > -6.32:
+                    curt_bad.append((c_nm, "max_x", round(max(xs_c), 3)))
+                if c_nm == "BedCurtainL" and max(ys_c) > -2.35:
+                    curt_bad.append((c_nm, "max_y", round(max(ys_c), 3)))
+                if c_nm == "BedCurtainR" and min(ys_c) < 2.55:
+                    curt_bad.append((c_nm, "min_y", round(min(ys_c), 3)))
+        sill_max_z = 0.0
+        for s_nm in ("BedV2BudVase_0", "BedV2BudVase_1", "BedV2CosmosStem", "BedV2CosmosPet", "BedSillBooksL", "BedSillVaseL", "BedSillFrameR", "BedSillPlantR"):
+            so_s = bpy.data.objects.get(s_nm)
+            if so_s:
+                pts_s = _world_bbox_corners(so_s)
+                if pts_s:
+                    sill_max_z = max(sill_max_z, max(p.z for p in pts_s))
+        # Direct 3D raycast occlusion check across L11 (53.62..56.10), L12a (56.14..58.15), L12b/L12c (58.46..61.07)!
+        bed_block_names = {"BedCurtainL", "BedCurtainR", "BedV2Frame", "BedV2HArch", "BedDarkTrim", "BedTealWalls", "BedCeilingPendant"}
+        for fr_b in range(int(math.ceil((53.62 - ACT3_START) * FPS)), int(math.floor((61.07 - ACT3_START) * FPS)) + 1, max(1, FPS // 10)):
+            t_b = ACT3_START + fr_b / float(FPS)
+            eval_dynamic_props(fr_b, skip_tex=True)
+            bpy.context.view_layer.update()
+            cp_b, _, _, _, _ = eval_act3_camera(t_b, fr_int=fr_b)
+            dg_b = bpy.context.evaluated_depsgraph_get()
+            targets_b = []
+            if 53.62 <= t_b <= 56.10:
+                targets_b = [w["obj"].matrix_world.translation for w in am_panel_L11["words"]]
+            else:
+                for _bt in ACT3_BEATS[:3]:
+                    if _bt[7] + _bt[10] <= t_b <= _bt[8] - _bt[11]:
+                        targets_b = [ce["obj"].matrix_world.translation for ce in _bt[0]["chars"][::2] if not ce["obj"].hide_render]
+                        break
+            for tp_b in targets_b:
+                rv_b = tp_b - cp_b
+                if rv_b.length > 0.4:
+                    hr_b, _, _, _, ho_b, _ = scene.ray_cast(dg_b, cp_b, rv_b / rv_b.length, distance=rv_b.length - 0.08)
+                    if hr_b and ho_b and (ho_b.name in bed_block_names or (ho_b.parent and ho_b.parent.name in bed_block_names)):
+                        bed_occ_hits += 1
+        ok_bed_arch = (not curt_bad) and (sill_max_z <= 1.72) and (bed_occ_hits == 0)
+        print(f"[BED_ARCH_OCCLUSION_GATE] curt_bad={curt_bad} sill_z={sill_max_z:.2f}m(<=1.72) occ_hits={bed_occ_hits} {'OK' if ok_bed_arch else 'FAIL'}", flush=True)
+        if not ok_bed_arch:
             all_ok = False
 
         # 8. Hero Plate, Screen & Seam Continuity Audit

@@ -488,17 +488,60 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     o_hv.visible_shadow = False
     link_obj(o_hv, col); o_hv.parent = root
 
-    # Two subtle Camera-ray-only mid-tunnel atmospheric haze planes (Y=62m & Y=94m) dimming distant rings behind white text!
+    # V5 True Camera-Ray Alpha-Blended Dark Sapphire Depth Haze Planes (MixShader -> physically attenuates far Rings 3-6 & ColStrips behind L15a!)
+    def _make_dark_depth_haze_mat(h_name, col_rgb=(0.012, 0.022, 0.068), emit_str=0.14, max_alpha=0.56):
+        mat_h = bpy.data.materials.new(h_name)
+        mat_h.use_nodes = True
+        if hasattr(mat_h, "surface_render_method"):
+            mat_h.surface_render_method = 'BLENDED'
+        hnt = mat_h.node_tree; hnt.nodes.clear()
+        h_out = hnt.nodes.new("ShaderNodeOutputMaterial")
+        h_lp  = hnt.nodes.new("ShaderNodeLightPath")
+        h_tr  = hnt.nodes.new("ShaderNodeBsdfTransparent")
+        h_em  = hnt.nodes.new("ShaderNodeEmission")
+        h_em.inputs["Strength"].default_value = emit_str
+        h_col = hnt.nodes.new("ShaderNodeRGB")
+        h_col.outputs[0].default_value = (*col_rgb, 1.0)
+        hnt.links.new(h_col.outputs[0], h_em.inputs["Color"])
+        h_tc  = hnt.nodes.new("ShaderNodeTexCoord")
+        h_sep = hnt.nodes.new("ShaderNodeSeparateXYZ")
+        hnt.links.new(h_tc.outputs["UV"], h_sep.inputs["Vector"])
+        # Soft vertical feather at top & bottom edges so zero horizontal edge seam ever shows!
+        h_rmp = hnt.nodes.new("ShaderNodeValToRGB"); h_rmp.color_ramp.interpolation = 'EASE'
+        h_rmp.color_ramp.elements[0].position = 0.00; h_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        he1 = h_rmp.color_ramp.elements.new(0.14);    he1.color = (1.0, 1.0, 1.0, 1.0)
+        he2 = h_rmp.color_ramp.elements.new(0.84);    he2.color = (1.0, 1.0, 1.0, 1.0)
+        h_rmp.color_ramp.elements[-1].position = 1.00; h_rmp.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
+        hnt.links.new(h_sep.outputs["Y"], h_rmp.inputs["Fac"])
+        h_al = hnt.nodes.new("ShaderNodeValue"); h_al.outputs[0].default_value = max_alpha
+        h_mul = hnt.nodes.new("ShaderNodeMath"); h_mul.operation = 'MULTIPLY'; h_mul.use_clamp = True
+        hnt.links.new(h_rmp.outputs["Color"], h_mul.inputs[0])
+        hnt.links.new(h_al.outputs[0], h_mul.inputs[1])
+        h_mix = hnt.nodes.new("ShaderNodeMixShader")
+        hnt.links.new(h_mul.outputs["Value"], h_mix.inputs["Fac"])
+        hnt.links.new(h_tr.outputs["BSDF"], h_mix.inputs[1])
+        hnt.links.new(h_em.outputs["Emission"], h_mix.inputs[2])
+        h_cam = hnt.nodes.new("ShaderNodeMixShader")
+        hnt.links.new(h_lp.outputs["Is Camera Ray"], h_cam.inputs["Fac"])
+        hnt.links.new(h_tr.outputs["BSDF"], h_cam.inputs[1])
+        hnt.links.new(h_mix.outputs["Shader"], h_cam.inputs[2])
+        hnt.links.new(h_cam.outputs["Shader"], h_out.inputs["Surface"])
+        return {"mat": mat_h, "em": h_em, "col_node": h_col, "al_val": h_al}
+
     mid_mists = []
-    for mi, my_m in enumerate((62.0, 94.0)):
-        mm_mat = make_light_beam_mat(f"ClockMidMistMat_{mi}", (0.03, 0.07, 0.19), emit_str=0.42, max_alpha=0.22, edge_pow=0.45)
+    for mi, (my_m, base_al, fade_start_y, fade_span_y) in enumerate((
+        (35.0, 0.56, 15.0, 7.5),   # Dedicated L15a deep-portal separator (dims Rings 3-6 & ColStrips behind 68.50s, fades before Ring 1!)
+        (62.0, 0.46, 40.0, 11.0),  # Mid-tunnel atmospheric depth plane
+        (94.0, 0.42, 72.0, 11.0),  # Deep-tunnel horizon separator
+    )):
+        mm_mat = _make_dark_depth_haze_mat(f"ClockMidMistMat_{mi}", (0.012, 0.022, 0.068), emit_str=0.14, max_alpha=base_al)
         bm_mm = bmesh.new(); uv_mm = bm_mm.loops.layers.uv.new("UVMap")
         for lp, uv in zip(bm_mm.faces.new([
             bm_mm.verts.new((-48.0, my_m, -1.0)),
             bm_mm.verts.new(( 48.0, my_m, -1.0)),
             bm_mm.verts.new(( 48.0, my_m, 26.0)),
             bm_mm.verts.new((-48.0, my_m, 26.0)),
-        ]).loops, ((0, 0.12), (1, 0.12), (1, 0.88), (0, 0.88))):
+        ]).loops, ((0, 0.0), (1, 0.0), (1, 1.0), (0, 1.0))):
             lp[uv_mm].uv = uv
         m_mm = bpy.data.meshes.new(f"ClockMidMistM_{mi}"); bm_mm.to_mesh(m_mm); bm_mm.free()
         o_mm = bpy.data.objects.new(f"ClockMidMist_{mi}", m_mm)
@@ -507,7 +550,7 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         o_mm.visible_diffuse = False
         o_mm.visible_glossy = False
         link_obj(o_mm, col); o_mm.parent = root
-        mid_mists.append({"obj": o_mm, "mat": mm_mat, "y": my_m})
+        mid_mists.append({"obj": o_mm, "mat": mm_mat, "y": my_m, "base_al": base_al, "fade_y": fade_start_y, "fade_span": fade_span_y})
 
     # 2. SHARED TITANIUM, GOLD & DYNAMIC ACCENT MATERIALS (ZERO DITHERED!)
     mat_titanium = make_pbr_mat(
@@ -533,10 +576,25 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         metallic=0.0, roughness=0.18, coat=0.0,
         emission=(1.00, 0.16, 0.56, 1.0), emission_str=1.95
     )
+    mat_hand_min = make_pbr_mat(
+        "ClockMinuteHandMat", (0.20, 0.70, 0.94, 1.0),
+        metallic=0.62, roughness=0.22, coat=0.38,
+        emission=(0.18, 0.80, 1.00, 1.0), emission_str=1.65
+    )
     mat_hand_sec = make_pbr_mat(
         "ClockSecondHandMat", (1.00, 0.24, 0.44, 1.0),
-        metallic=0.35, roughness=0.18, coat=0.35,
-        emission=(1.00, 0.26, 0.48, 1.0), emission_str=2.25
+        metallic=0.45, roughness=0.20, coat=0.38,
+        emission=(1.00, 0.26, 0.48, 1.0), emission_str=1.85
+    )
+    mat_col_strip_near = make_pbr_mat(
+        "ClockColStripNearMat", (1.00, 0.16, 0.56, 1.0),
+        metallic=0.0, roughness=0.18, coat=0.0,
+        emission=(1.00, 0.16, 0.56, 1.0), emission_str=1.95
+    )
+    mat_col_strip_far = make_pbr_mat(
+        "ClockColStripFarMat", (1.00, 0.16, 0.56, 1.0),
+        metallic=0.0, roughness=0.18, coat=0.0,
+        emission=(1.00, 0.16, 0.56, 1.0), emission_str=1.95
     )
     mat_arc_glass = make_shadow_bypass_glass_mat(
         "ClockArcSmokedGlass", base_rgb=(0.014, 0.024, 0.072),
@@ -734,9 +792,9 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(oh, col); oh.parent = hands_root
         return oh
 
-    hand_hr  = _make_hand("ClockHandHour",   3.20, 0.20, 0.55, 0.10, mat_gold_trim,    0.04)
-    hand_min = _make_hand("ClockHandMinute", 4.60, 0.14, 0.70, 0.09, mat_inlay_primary, -0.06)
-    hand_sec = _make_hand("ClockHandSecond", 5.40, 0.085,0.95, 0.075, mat_hand_sec,     -0.16)
+    hand_hr  = _make_hand("ClockHandHour",   3.20, 0.20, 0.55, 0.10, mat_gold_trim, 0.04)
+    hand_min = _make_hand("ClockHandMinute", 4.60, 0.14, 0.70, 0.09, mat_hand_min, -0.06)
+    hand_sec = _make_hand("ClockHandSecond", 5.40, 0.085,0.95, 0.075, mat_hand_sec, -0.16)
 
     # 5C. FLOATING TRANSLUCENT DARK SMOKED-GLASS PARALLAX FLANK ARCS (strictly side arcs along Y=31..76m -> 0% text hit!)
     parallax_arcs = []
@@ -754,23 +812,29 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(o_pa, col); o_pa.parent = root
         parallax_arcs.append(o_pa)
 
-    # 6. OBSIDIAN CATHEDRAL COLONNADE RIBS (8 bays @ |X|=10.6m + vaulted cross-beams -> crisp outer-perimeter depth!)
+    # 6. OBSIDIAN CATHEDRAL COLONNADE RIBS (8 bays @ |X|=10.85m; Near & Far strips split for clean distance emission falloff!)
     bm_col_b = bmesh.new()
-    bm_col_e = bmesh.new()
+    bm_col_e_near = bmesh.new()
+    bm_col_e_far  = bmesh.new()
     for bi_c, py_c in enumerate((16.0, 28.0, 40.0, 52.0, 64.0, 76.0, 88.0, 100.0)):
+        bm_et = bm_col_e_near if py_c <= 52.0 else bm_col_e_far
         for side in (-1.0, 1.0):
             _add_box(bm_col_b, side * 10.85, py_c, 7.8, 0.88, 1.55, 16.0)
-            _add_box(bm_col_e, side * 10.36, py_c - 0.74, 7.5, 0.085, 0.085, 14.8)
+            _add_box(bm_et,    side * 10.36, py_c - 0.74, 7.5, 0.085, 0.085, 14.8)
         if bi_c % 2 == 1:
             _add_box(bm_col_b, 0.0, py_c, 15.65, 22.0, 0.75, 0.65)
     bmesh.ops.recalc_face_normals(bm_col_b, faces=bm_col_b.faces)
-    bmesh.ops.recalc_face_normals(bm_col_e, faces=bm_col_e.faces)
+    bmesh.ops.recalc_face_normals(bm_col_e_near, faces=bm_col_e_near.faces)
+    bmesh.ops.recalc_face_normals(bm_col_e_far,  faces=bm_col_e_far.faces)
     m_cb = bpy.data.meshes.new("ClockColRibsM"); bm_col_b.to_mesh(m_cb); bm_col_b.free()
     o_cb = bpy.data.objects.new("ClockColRibs", m_cb); o_cb.data.materials.append(mat_titanium); o_cb.visible_shadow = False
     link_obj(o_cb, col); o_cb.parent = root
-    m_ce = bpy.data.meshes.new("ClockColStripsM"); bm_col_e.to_mesh(m_ce); bm_col_e.free()
-    o_ce = bpy.data.objects.new("ClockColStrips", m_ce); o_ce.data.materials.append(mat_inlay_accent); o_ce.visible_shadow = False
+    m_ce = bpy.data.meshes.new("ClockColStripsM"); bm_col_e_near.to_mesh(m_ce); bm_col_e_near.free()
+    o_ce = bpy.data.objects.new("ClockColStrips", m_ce); o_ce.data.materials.append(mat_col_strip_near); o_ce.visible_shadow = False
     link_obj(o_ce, col); o_ce.parent = root
+    m_cef = bpy.data.meshes.new("ClockColStripsFarM"); bm_col_e_far.to_mesh(m_cef); bm_col_e_far.free()
+    o_cef = bpy.data.objects.new("ClockColStripsFar", m_cef); o_cef.data.materials.append(mat_col_strip_far); o_cef.visible_shadow = False
+    link_obj(o_cef, col); o_cef.parent = root
 
     # 6B. 12 WALL-MOUNTED COUNTER-ROTATING 3D CLOCKWORK SPUR GEARS (Y-Z plane @ |X|=10.25m -> huge parallax, 0% text hit!)
     def _build_spur_gear_mesh(g_name, r_in, r_out, thick, n_teeth=16, n_spokes=6):
@@ -872,8 +936,9 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     scr_DR["root"].location = (11.40, 76.5, 4.85)
     scr_DR["root"].rotation_euler = (0.0, 0.0, math.radians(-28.0))
 
-    # 8. EIGHT PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (BLENDED Cones + Is Shadow Ray bypass, spanning full 6-ring tunnel!)
+    # 8. EIGHT PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (Near & Far materials split so far shafts dim cleanly behind L15a @ 68.50s!)
     shaft_mat = make_light_beam_mat("ClockShaftBeamMat", (0.20, 0.72, 1.00), emit_str=1.35, max_alpha=0.22, edge_pow=3.0)
+    shaft_mat_far = make_light_beam_mat("ClockShaftBeamFarMat", (0.20, 0.72, 1.00), emit_str=1.35, max_alpha=0.22, edge_pow=3.0)
     shaft_objs = []
     for si, (sx, sy, sz, rx, ry, r0, r1, ln) in enumerate((
         (-5.8, 13.5, 13.5,  8.0,  22.0, 0.40, 2.8, 14.5),
@@ -887,7 +952,7 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     )):
         m_sh = _build_beam_cone_mesh(f"ClockShaftM_{si}", r0, r1, ln, segs=28)
         o_sh = bpy.data.objects.new(f"ClockShaft_{si}", m_sh)
-        o_sh.data.materials.append(shaft_mat["mat"])
+        o_sh.data.materials.append(shaft_mat["mat"] if sy < 50.0 else shaft_mat_far["mat"])
         o_sh.location = (sx, sy, sz)
         o_sh.rotation_euler = (math.radians(rx), math.radians(ry), 0.0)
         o_sh.visible_shadow = False
@@ -939,9 +1004,14 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         "scr_DL": scr_DL,
         "scr_DR": scr_DR,
         "shaft_mat": shaft_mat,
+        "shaft_mat_far": shaft_mat_far,
         "hveil_mat": mat_hveil,
         "mat_inlay_primary": mat_inlay_primary,
         "mat_inlay_accent": mat_inlay_accent,
+        "mat_hand_min": mat_hand_min,
+        "mat_hand_sec": mat_hand_sec,
+        "mat_col_strip_near": mat_col_strip_near,
+        "mat_col_strip_far": mat_col_strip_far,
         "mote_groups": mote_groups,
     }
 
@@ -991,10 +1061,10 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0, cam_y=None):
         if 0.0 <= dt_k < 0.18:
             tick_kick = max(tick_kick, math.exp(-dt_k * 20.0) * math.sin(dt_k * 42.0))
 
-    # Clock hands framed strictly ABOVE L15a @ 68.26..69.54s (hub Z=7.60m -> 0% text overlap!)
-    clock_info["hand_sec"].rotation_euler = (0.0, -(math.radians(24.0) + sec_ang), 0.0)
-    clock_info["hand_min"].rotation_euler = (0.0,  (math.radians(36.0) + t_eff * math.radians(3.5)), 0.0)
-    clock_info["hand_hr"].rotation_euler  = (0.0, -(math.radians(28.0) + t_eff * math.radians(0.45)), 0.0)
+    # V5 Regal Wide-V Clock Hands strictly above L15a @ 68.26..69.54s (hub Z=7.60m -> v_min >= 0.76, zero glare clash!)
+    clock_info["hand_sec"].rotation_euler = (0.0, -(math.radians(48.0) + sec_ang), 0.0)
+    clock_info["hand_min"].rotation_euler = (0.0,  (math.radians(52.0) + t_eff * math.radians(3.5)), 0.0)
+    clock_info["hand_hr"].rotation_euler  = (0.0, -(math.radians(64.0) + t_eff * math.radians(0.45)), 0.0)
 
     # Counter-rotating 6-ring telescoping cathedral tunnel + escapement recoil on Ring 1 & 2!
     for r_ent in clock_info["rings"]:
@@ -1054,7 +1124,28 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0, cam_y=None):
             bs.inputs["Emission Color"].default_value = (*rgb, 1.0)
             bs.inputs["Emission Strength"].default_value = base_s * bass_mul
 
-    # Per-ring distance emission falloff (dist <= 30m -> 1.00x, dist >= 44m -> 0.22x -> crisp white text contrast!)
+    # Smoothly dim ClockHandMinute & ClockHandSecond during L15a read window (68.18..69.62s) -> crisp sculptural silhouette, ZERO white-hot glare!
+    u_l15_dim = smootherstep((t - 68.08) / 0.18) * (1.0 - smootherstep((t - 69.54) / 0.24))
+    bs_hm = clock_info["mat_hand_min"].node_tree.nodes.get("Principled BSDF")
+    if bs_hm:
+        bs_hm.inputs["Emission Color"].default_value = (p_r, p_g, p_b, 1.0)
+        bs_hm.inputs["Emission Strength"].default_value = lerp(1.55, 0.65, u_l15_dim) * bass_mul
+    bs_hs = clock_info["mat_hand_sec"].node_tree.nodes.get("Principled BSDF")
+    if bs_hs:
+        bs_hs.inputs["Emission Strength"].default_value = lerp(1.75, 0.80, u_l15_dim) * bass_mul
+
+    # Distance-attenuated Colonnade Neon Strips (Near Y<=52 vs Far Y>=64 -> Far strips dim to 0.14x at 68.50s behind L15a!)
+    cy_v = 0.0 if cam_y is None else float(cam_y)
+    near_col_mul = lerp(0.68, 1.00, smootherstep((cy_v - 12.0) / 8.0))
+    far_col_dist = max(0.0, 70.0 - cy_v)
+    far_col_mul  = lerp(1.00, 0.14, smootherstep((far_col_dist - 24.0) / 16.0))
+    for mat_cs, cmul in ((clock_info["mat_col_strip_near"], near_col_mul), (clock_info["mat_col_strip_far"], far_col_mul)):
+        bs_cs = mat_cs.node_tree.nodes.get("Principled BSDF")
+        if bs_cs:
+            bs_cs.inputs["Emission Color"].default_value = (a_r, a_g, a_b, 1.0)
+            bs_cs.inputs["Emission Strength"].default_value = 1.95 * bass_mul * cmul
+
+    # Per-ring distance emission falloff (dist <= 28m -> 1.00x, dist >= 42m -> 0.10x -> crisp dark portal behind L15a!)
     for r_in in clock_info.get("ring_inlays", []):
         bs = r_in["mat"].node_tree.nodes.get("Principled BSDF")
         if not bs:
@@ -1067,17 +1158,17 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0, cam_y=None):
         dist_mul = 1.0
         if cam_y is not None:
             d_ring = max(0.0, r_in["y"] - float(cam_y))
-            dist_mul = lerp(1.00, 0.22, smootherstep((d_ring - 30.0) / 14.0))
+            dist_mul = lerp(1.00, 0.10, smootherstep((d_ring - 28.0) / 14.0))
         bs.inputs["Emission Color"].default_value = (*rgb, 1.0)
         bs.inputs["Emission Strength"].default_value = r_in["base_s"] * bass_mul * dist_mul * portal_boost
 
-    # Smoothly fade mid-tunnel atmospheric mist sheets before camera reaches them (ZERO sheet pop!)
+    # Smoothly fade true alpha-blended mid-tunnel dark depth haze planes before camera reaches them (ZERO sheet pop!)
     for mm in clock_info.get("mid_mists", []):
         mm["mat"]["col_node"].outputs[0].default_value = (
-            lerp(0.03, 0.16, u_crm), lerp(0.07, 0.03, u_crm), lerp(0.19, 0.11, u_crm), 1.0
+            lerp(0.012, 0.045, u_crm), lerp(0.022, 0.010, u_crm), lerp(0.068, 0.036, u_crm), 1.0
         )
-        fade_near = 1.0 if cam_y is None else (1.0 - smootherstep((float(cam_y) - (mm["y"] - 22.0)) / 11.0))
-        mm["mat"]["al_val"].outputs[0].default_value = 0.22 * fade_near
+        fade_near = 1.0 if cam_y is None else (1.0 - smootherstep((float(cam_y) - mm["fade_y"]) / mm["fade_span"]))
+        mm["mat"]["al_val"].outputs[0].default_value = mm["base_al"] * fade_near
         hide_mm = (fade_near < 0.02)
         mm["obj"].hide_render = hide_mm
         mm["obj"].hide_viewport = hide_mm
@@ -1086,6 +1177,11 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0, cam_y=None):
         lerp(0.20, 0.96, u_crm), lerp(0.70, 0.16, u_crm), lerp(1.00, 0.48, u_crm), 1.0
     )
     clock_info["shaft_mat"]["em"].inputs["Strength"].default_value = lerp(1.30, 1.55, u_crm) * bass_mul
+    far_sh_mul = lerp(0.20, 1.00, smootherstep((cy_v - 18.0) / 12.0))
+    clock_info["shaft_mat_far"]["col_node"].outputs[0].default_value = (
+        lerp(0.20, 0.96, u_crm), lerp(0.70, 0.16, u_crm), lerp(1.00, 0.48, u_crm), 1.0
+    )
+    clock_info["shaft_mat_far"]["em"].inputs["Strength"].default_value = lerp(1.30, 1.55, u_crm) * bass_mul * far_sh_mul
     clock_info["hveil_mat"]["col_node"].outputs[0].default_value = (
         lerp(0.06, 0.42, u_crm), lerp(0.22, 0.05, u_crm), lerp(0.58, 0.22, u_crm), 1.0
     )

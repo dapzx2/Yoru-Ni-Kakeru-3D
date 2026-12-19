@@ -627,7 +627,8 @@ S06_POS = [
     (73.76, ( 2.15, 40.40, 6.00), 'am_snap'),    # Banked fly-through Ring 2 (Y=39.0) into deep tunnel!
     (74.15, ( 1.15, 42.30, 5.35), 'am_settle'),  # L16b t_hold: Ring 4 + Colonnade + Spur Gears framing flanks!
     (74.68, (-0.25, 44.60, 4.55), 'am_glide'),   # L16b end!
-    (75.02, ( 1.45, 50.80, 5.75), 'am_snap'),    # Banked high-right dive approaching Ring 3 (Y=54.0)!
+    (74.84, ( 1.05, 48.20, 5.45), 'am_snap'),    # V5 Early peak bank before L17a full settle (clears left colonnade!)
+    (75.05, ( 0.55, 50.90, 5.45), 'am_settle'),  # Clean moderate entry right of center (0% left neon cramp / ClockFlankGear_10 hit!)
     (75.85, ( 0.00, 53.60, 4.95), 'am_settle'),  # Still 03 (75.85s): L17a flying THROUGH Ring 3 + ScrDL + Pendulums!
     (77.08, (-1.65, 56.80, 3.95), 'am_glide'),   # L17a end (continuous active forward-crane orbit!)
     (77.44, (-1.30, 64.20, 4.10), 'am_snap'),    # Banked surge toward Ring 4 (Y=69.0) + ScrDR!
@@ -652,7 +653,8 @@ S06_LOOK = [
     (73.76, ( 0.20, 58.00, 5.65), 'am_snap'),
     (74.15, ( 0.15, 59.50, 5.65), 'am_settle'),
     (74.68, ( 0.00, 61.50, 5.60), 'am_glide'),
-    (75.02, (-0.30, 69.00, 5.55), 'am_snap'),
+    (74.84, (-0.12, 66.50, 5.55), 'am_snap'),
+    (75.05, (-0.14, 69.20, 5.55), 'am_settle'),
     (75.85, (-0.25, 71.50, 5.55), 'am_settle'),
     (77.08, (-0.20, 74.50, 5.60), 'am_glide'),
     (77.44, ( 0.00, 82.00, 5.75), 'am_snap'),
@@ -667,18 +669,18 @@ S06_ROLL = [
     (69.85,  7.4, 'am_snap'),  (70.55,  2.0, 'am_settle'), (71.34, -1.6, 'am_glide'),
     (71.68, -7.8, 'am_snap'),  (72.45, -1.8, 'am_settle'), (73.44,  1.8, 'am_glide'),
     (73.76,  7.2, 'am_snap'),  (74.15,  1.4, 'am_settle'), (74.68, -1.6, 'am_glide'),
-    (75.02,  7.5, 'am_snap'),  (75.85,  1.0, 'am_settle'), (77.08, -2.4, 'am_glide'),
+    (74.82,  6.5, 'am_snap'),  (75.05,  3.2, 'am_settle'), (75.85,  0.8, 'am_settle'), (77.08, -2.4, 'am_glide'),
     (77.44, -6.2, 'am_snap'),  (77.82, -1.4, 'am_settle'), (78.20, -0.2, 'am_settle'),
     (78.38,  0.0, 'am_glide'), (78.68,  8.2, 'am_snap'),
 ]
 S06_LENS = [
     (67.50, 32.0, 'am_drift'), (67.90, 34.0, 'am_drift'),
-    (68.26, 33.0, 'am_drift'), (68.90, 35.0, 'am_drift'), (69.54, 35.0, 'am_drift'),
-    (69.85, 28.0, 'am_drift'), (70.55, 34.0, 'am_drift'), (71.34, 35.0, 'am_drift'),
-    (71.68, 28.5, 'am_drift'), (72.45, 34.5, 'am_drift'), (73.44, 35.5, 'am_drift'),
-    (73.76, 33.0, 'am_drift'), (74.15, 37.5, 'am_drift'), (74.68, 38.0, 'am_drift'),
-    (75.02, 28.5, 'am_drift'), (75.85, 34.0, 'am_drift'), (77.08, 35.0, 'am_drift'),
-    (77.44, 30.0, 'am_drift'), (77.82, 34.5, 'am_drift'), (78.20, 35.0, 'am_drift'),
+    (68.26, 33.0, 'am_out'),   (68.90, 35.0, 'am_drift'), (69.54, 35.0, 'am_drift'),
+    (69.85, 28.0, 'am_out'),   (70.55, 34.0, 'am_drift'), (71.34, 35.0, 'am_drift'),
+    (71.68, 28.5, 'am_out'),   (72.45, 34.5, 'am_drift'), (73.44, 35.5, 'am_drift'),
+    (73.76, 33.0, 'am_out'),   (74.15, 37.5, 'am_drift'), (74.68, 38.0, 'am_drift'),
+    (74.84, 27.5, 'am_out'),   (75.05, 31.5, 'am_out'),   (75.85, 34.0, 'am_drift'), (77.08, 35.0, 'am_drift'),
+    (77.44, 30.0, 'am_out'),   (77.82, 34.5, 'am_drift'), (78.20, 35.0, 'am_drift'),
     (78.38, 34.0, 'am_drift'), (78.68, 22.0, 'am_drift'),
 ]
 
@@ -731,8 +733,8 @@ S07_LENS = [
 def _s06_tau(t):
     if t <= 67.80 or t >= 78.36:
         return 0.0
-    if (69.54 <= t <= 69.92) or (71.34 <= t <= 71.75) or (73.44 <= t <= 73.82) or (74.68 <= t <= 75.08) or (77.08 <= t <= 77.50):
-        return 0.020
+    if (69.54 <= t <= 69.92) or (71.34 <= t <= 71.75) or (73.44 <= t <= 73.82) or (74.68 <= t <= 74.98) or (77.08 <= t <= 77.50):
+        return 0.018
     return 0.042
 
 def _s07_tau(t):
@@ -748,7 +750,7 @@ _S06_EVAL = build_am_buttery_track(
     t_start=ACT4_START, t_end=CUT_T,
     tau_fn=_s06_tau,
     breath_fn=lambda t: 0.0 if (t <= 67.80 or t >= 78.30) else 0.40,
-    banking_fn=lambda t: 0.42 if ((69.54 <= t <= 69.90) or (71.34 <= t <= 71.72) or (73.44 <= t <= 73.80) or (74.68 <= t <= 75.06) or (77.08 <= t <= 77.48) or (t >= 78.38)) else 0.0,
+    banking_fn=lambda t: 0.42 if ((69.54 <= t <= 69.90) or (71.34 <= t <= 71.72) or (73.44 <= t <= 73.80) or (74.68 <= t <= 74.88) or (77.08 <= t <= 77.48) or (t >= 78.38)) else 0.0,
     sim_hz=240, max_roll_deg=11.5, max_bank_deg=2.4, bank_gain=0.040,
 )
 _S07_EVAL = build_am_buttery_track(
@@ -784,25 +786,25 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_r=0.0, off_u=0.14, eyaw=0.0, e
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT IV V4: 8 EDITORIAL-CALM 3D OPSI 3A LYRIC BEATS CALIBRATED FOR CONTINUOUS 6-RING FLY-THROUGH + CLEAN L17b EXIT BEFORE PORTAL RUSH!
+# ACT IV V5: 8 EDITORIAL-CALM 3D OPSI 3A LYRIC BEATS WITH ACT I-II CLIMAX ENERGY ARC + CLEAN L17a ENTRY MARGIN!
 # (ent, t_hold, dist, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_d, ext_d, freeze_cut, cfg)
 ACT4_BEATS = [
-    (p_L15a, 68.90,  8.20,  0.22,  0.04, 0.0, -1.5, 68.26, 69.54, 'calm_rise',    0.22, 0.18, False,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.45}),
-    (p_L15b, 70.55,  9.20,  0.00,  0.22, 0.0, -1.5, 69.58, 71.34, 'calm_depth',   0.26, 0.18, False,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.55}),
-    (p_L16a, 72.45,  9.60,  0.32,  0.24, 0.0, -1.5, 71.38, 73.44, 'calm_drift_l', 0.28, 0.20, False,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.35}),
-    (p_L16b, 74.15, 10.60,  0.00,  0.22, 0.0, -1.5, 73.54, 74.68, 'calm_rise',    0.22, 0.16, False,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "drift_left",  "energy_tier": 0.42}),
-    (p_L17a, 75.85,  9.80,  0.00,  0.22, 0.0, -1.5, 74.74, 77.08, 'calm_bloom',   0.28, 0.20, False,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.72}),
-    (p_L17b, 77.82,  9.40,  0.00,  0.22, 0.0, -1.5, 77.22, 78.37, 'calm_unison',  0.24, 0.18, False,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.65}),
-    (p_L18a, 80.42,  9.60,  0.00,  0.54, 0.0, -1.5, 79.40, 81.44, 'calm_rise',    0.30, 0.20, False,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.28}),
-    (p_L18b, 82.05,  8.80,  0.00,  0.86, 0.0, -1.5, 81.48, 82.95, 'calm_bloom',   0.28, 0.22, False,
-     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "still_poise", "energy_tier": 0.20}),
+    (p_L15a, 68.90,  8.20,  0.22,  0.04, -2.5, -1.5, 68.26, 69.54, 'calm_rise',    0.22, 0.18, False,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.48}),
+    (p_L15b, 70.55,  9.20,  0.00,  0.22, +2.5, -1.5, 69.58, 71.34, 'calm_depth',   0.24, 0.18, False,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.58}),
+    (p_L16a, 72.45,  9.60,  0.32,  0.24, -2.5, -1.5, 71.38, 73.44, 'calm_drift_l', 0.26, 0.20, False,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.40}),
+    (p_L16b, 74.15, 10.60,  0.00,  0.22, +2.5, -1.5, 73.54, 74.68, 'calm_rise',    0.22, 0.16, False,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "drift_left",  "energy_tier": 0.52}),
+    (p_L17a, 75.85,  9.80,  0.00,  0.22, -2.0, -1.5, 74.74, 77.08, 'calm_bloom',   0.22, 0.20, False,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.88}),
+    (p_L17b, 77.82,  9.40,  0.00,  0.22, +2.5, -1.5, 77.22, 78.37, 'calm_unison',  0.20, 0.18, False,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.92}),
+    (p_L18a, 80.42,  9.60,  0.00,  0.54, -2.0, -1.5, 79.40, 81.44, 'calm_rise',    0.28, 0.20, False,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.32}),
+    (p_L18b, 82.05,  8.80,  0.00,  0.86,  0.0, -1.5, 81.48, 82.95, 'calm_bloom',   0.26, 0.22, False,
+     {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "still_poise", "energy_tier": 0.26}),
 ]
 
 _BEAT_WORLD_CENTERS = []
@@ -1279,13 +1281,15 @@ if __name__ == "__main__":
             if not ok_b:
                 all_ok = False
 
-        # 5. [CLOCK_RING_CLEARANCE_GATE] Strict 0% 2D overlap of L15a..L17b with ALL active/midground (dist <= 32m) rings, hands, gears, pendulums & MV screens + distant ring dim check!
+        # 5. [CLOCK_RING_CLEARANCE_GATE] Strict 0% 2D overlap of L15a..L17b with ALL active/midground (dist <= 32m) rings, hands, gears, pendulums, ClockColStrips & MV screens
+        #    PLUS L17a entry (74.90..75.20s) left colonnade margin >= 0.08, 0% ClockFlankGear_10 hit & early bank peak!
         ring_hit_log = []
         ring_check_objs = [
             o for o in bpy.data.objects
             if o.type == 'MESH' and (
                 o.name.endswith("_Inlay") or o.name.startswith("ClockHand")
                 or o.name.startswith("ClockFlankGear_") or o.name.startswith("ClockPendulum_")
+                or o.name in ("ClockColStrips", "ClockColStripsFar")
                 or o.name in ("ClockMVScreen_L_Screen", "ClockMVScreen_R_Screen", "ClockMVScreen_DL_Screen", "ClockMVScreen_DR_Screen")
             )
         ]
@@ -1304,20 +1308,62 @@ if __name__ == "__main__":
                 for ro in ring_check_objs:
                     if ro.hide_render:
                         continue
-                    # Enforce strict 0% overlap on all active/midground elements within 32.0m ahead of camera!
-                    ro_dy = ro.matrix_world.translation.y - cam_p_c.y
-                    if ro_dy < 0.5 or ro_dy > 32.0:
-                        continue
+                    # For multi-bay strips (origin at 0), filter vertex-by-vertex by world Y - cam_y in [0.5, 32.0]!
+                    is_multi = ro.name in ("ClockColStrips", "ClockColStripsFar")
+                    if not is_multi:
+                        ro_dy = ro.matrix_world.translation.y - cam_p_c.y
+                        if ro_dy < 0.5 or ro_dy > 32.0:
+                            continue
                     mw_r = ro.matrix_world
                     hit_ro = False
-                    step_v = max(1, len(ro.data.vertices) // 96)
+                    step_v = 1 if is_multi else max(1, len(ro.data.vertices) // 96)
                     for vi in range(0, len(ro.data.vertices), step_v):
-                        co = world_to_camera_view(scene, cam_obj, mw_r @ ro.data.vertices[vi].co)
+                        wp_r = mw_r @ ro.data.vertices[vi].co
+                        if is_multi and not (0.5 <= (wp_r.y - cam_p_c.y) <= 32.0):
+                            continue
+                        co = world_to_camera_view(scene, cam_obj, wp_r)
                         if co.z > 0.5 and (bb_t[0] - 0.005 <= co.x <= bb_t[1] + 0.005) and (bb_t[2] - 0.005 <= co.y <= bb_t[3] + 0.005):
                             hit_ro = True
                             break
                     if hit_ro:
-                        ring_hit_log.append((nm, round(ts_c, 2), ro.name, round(ro_dy, 1)))
+                        ring_hit_log.append((nm, round(ts_c, 2), ro.name))
+
+        # Dedicated L17a Entry Margin Audit (74.90..75.20s): left_margin >= 0.08 from nearest active left neon pillar, 0% ClockFlankGear_10 hit, bank peak <= 74.92s!
+        l17_left_margin = 999.0
+        l17_g10_hits = 0
+        g10_obj = bpy.data.objects.get("ClockFlankGear_10")
+        for ts_e in (74.90, 74.95, 75.00, 75.05, 75.12, 75.20):
+            fr_e = int(round((ts_e - ACT4_START) * FPS))
+            eval_dynamic_props(fr_e, skip_tex=True)
+            bpy.context.view_layer.update()
+            bb_17 = _proj_bbox_2d(p_L17a["root"])
+            if not bb_17:
+                continue
+            # Check active left colonnade neon pillars Y=64 & Y=76 (X=-10.36)
+            max_pil_u = -9.0
+            for py_p in (64.0, 76.0):
+                for pz_p in (2.5, 5.5, 8.5):
+                    co_p = world_to_camera_view(scene, cam_obj, Vector((-10.36, py_p, pz_p)))
+                    if co_p.z > 2.0 and (bb_17[2] - 0.10 <= co_p.y <= bb_17[3] + 0.10):
+                        max_pil_u = max(max_pil_u, co_p.x)
+            if max_pil_u > -5.0:
+                l17_left_margin = min(l17_left_margin, bb_17[0] - max_pil_u)
+            if g10_obj and not g10_obj.hide_render:
+                mw_g = g10_obj.matrix_world
+                step_g = max(1, len(g10_obj.data.vertices) // 120)
+                for vi in range(0, len(g10_obj.data.vertices), step_g):
+                    co_g = world_to_camera_view(scene, cam_obj, mw_g @ g10_obj.data.vertices[vi].co)
+                    if co_g.z > 0.5 and (bb_17[0] - 0.005 <= co_g.x <= bb_17[1] + 0.005) and (bb_17[2] - 0.005 <= co_g.y <= bb_17[3] + 0.005):
+                        l17_g10_hits += 1
+                        break
+        # Check L17a bank peak occurs early (<= 74.92s)
+        peak_r_17, peak_t_17 = -999.0, 74.68
+        for k_r in range(0, 26):
+            ts_r = 74.68 + k_r * 0.02
+            _, _, r_v, _, _ = eval_act4_camera(ts_r)
+            if r_v > peak_r_17:
+                peak_r_17, peak_t_17 = r_v, ts_r
+
         # Verify distant rings (> 36m ahead) actually dim emission via distance falloff!
         far_dim_ok = True
         far_dim_samples = []
@@ -1332,8 +1378,34 @@ if __name__ == "__main__":
                     far_dim_samples.append((round(ts_d, 2), round(r_in["y"] - cy_d, 1), round(ratio, 2)))
                     if ratio > 0.65:
                         far_dim_ok = False
-        print(f"[CLOCK_RING_CLEARANCE_GATE] hits={len(ring_hit_log)} {ring_hit_log[:6]} far_dim={far_dim_samples} {'OK' if (not ring_hit_log and far_dim_ok) else 'FAIL'}", flush=True)
-        if ring_hit_log or not far_dim_ok:
+        ok_ring_clr = (not ring_hit_log) and far_dim_ok and (l17_left_margin >= 0.08) and (l17_g10_hits == 0) and (peak_t_17 <= 74.92)
+        print(f"[CLOCK_RING_CLEARANCE_GATE] hits={len(ring_hit_log)} {ring_hit_log[:6]} L17a_entry=(lmargin={l17_left_margin:+.3f}>=0.08, g10={l17_g10_hits}, bank_pk={peak_r_17:+.1f}d@{peak_t_17:.2f}s<=74.92) far_dim={far_dim_samples} {'OK' if ok_ring_clr else 'FAIL'}", flush=True)
+        if not ok_ring_clr:
+            all_ok = False
+
+        # 5A. [L15A_PORTAL_CONTRAST_GATE] Verify clean 68.50s L15a visual separation (MixShader haze, dimmed hands v_min>=0.76, far emission <=0.30x)!
+        eval_dynamic_props(int(round((68.50 - ACT4_START) * FPS)), skip_tex=True)
+        bpy.context.view_layer.update()
+        mm0 = z_clock["mid_mists"][0]
+        mm0_uses_add = any(n.type == 'ADD_SHADER' for n in mm0["mat"]["mat"].node_tree.nodes)
+        mm0_al = float(mm0["mat"]["al_val"].outputs[0].default_value)
+        hm_es = float(z_clock["mat_hand_min"].node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value)
+        hs_es = float(z_clock["mat_hand_sec"].node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value)
+        hand_vmin = 999.0
+        for h_o in (z_clock["hand_hr"], z_clock["hand_min"], z_clock["hand_sec"]):
+            bb_h = _proj_bbox_2d(h_o)
+            if bb_h:
+                hand_vmin = min(hand_vmin, bb_h[2])
+        cy_685 = float(cam_obj.location.y)
+        far_r_max = max(
+            (float(r_in["mat"].node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value) / max(0.1, r_in["base_s"])
+             for r_in in z_clock["ring_inlays"] if (r_in["y"] - cy_685) >= 40.0),
+            default=0.0,
+        )
+        far_cs_ratio = float(z_clock["mat_col_strip_far"].node_tree.nodes.get("Principled BSDF").inputs["Emission Strength"].default_value) / 1.95
+        ok_l15a = (not mm0_uses_add) and (not mm0["obj"].hide_render) and (mm0_al >= 0.45) and (hm_es <= 0.95) and (hs_es <= 0.95) and (hand_vmin >= 0.76) and (far_r_max <= 0.30) and (far_cs_ratio <= 0.30)
+        print(f"[L15A_PORTAL_CONTRAST_GATE] mist_mix={not mm0_uses_add}(al={mm0_al:.2f}) hands_em=({hm_es:.2f},{hs_es:.2f}<=0.95) hand_vmin={hand_vmin:.2f}(>=0.76) far_em=(ring={far_r_max:.2f},strip={far_cs_ratio:.2f}<=0.30) {'OK' if ok_l15a else 'FAIL'}", flush=True)
+        if not ok_l15a:
             all_ok = False
 
         # 5B. [CLOCK_DEPTH_PRESENCE_GATE] Verify >= 2 monumental tunnel elements visibly frame outer perimeter at 74.15s, 75.85s & 78.20s!

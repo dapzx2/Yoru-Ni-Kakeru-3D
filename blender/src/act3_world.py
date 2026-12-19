@@ -588,16 +588,51 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = ledge_grp
 
-    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (V4: backlit coral-gold Fresnel rim + subtle hair/hem breeze flutter!):
-    # Girl (aspect=0.730): standing on outer parapet ledge BEHIND coping (Y=+1.76m, bottom Z=0.56m occluded cleanly by coping front wall at Z=0.89m!)
+    # TRUE 2.5D PARALLAX OFFICIAL MV ANIME PLATES (V6: raised +0.10m above coping + backlit coral-gold Fresnel rim + breeze flutter!):
+    # Girl (aspect=0.730): standing cleanly on outer parapet ledge BEHIND coping (Y=+1.76m, bottom Z=0.66m -> softer silhouette above Z=0.89m!)
     g_h = 2.18; g_w = g_h * 0.730
     roof_girl = _make_anime_cel_plate(
         "MV_RoofGirlPlate", os.path.join(plates_d, "mv_roof_girl_hd.png"),
         w=g_w, h=g_h, col=col, parent=ledge_grp, curve_deg=10.0, emit_str=0.78,
-        rim_tint=(1.00, 0.56, 0.42), rim_str=0.52, subdiv_xy=(16, 16)
+        rim_tint=(1.00, 0.56, 0.42), rim_str=0.56, subdiv_xy=(16, 16)
     )
-    roof_girl.location = (-0.60, 1.76, 0.56 + g_h * 0.5)
+    roof_girl.location = (-0.60, 1.76, 0.66 + g_h * 0.5)
     roof_girl.rotation_euler = (0.0, 0.0, math.radians(10.0))
+
+    # Soft Camera-ray coral-gold atmospheric light-wrap hugging the parapet coping lip (softens rigid 2.5D cutout edge!)
+    mat_cop_gl = bpy.data.materials.new("SunParapetRimGlowMat")
+    mat_cop_gl.use_nodes = True
+    if hasattr(mat_cop_gl, "surface_render_method"):
+        mat_cop_gl.surface_render_method = 'BLENDED'
+    cgnt = mat_cop_gl.node_tree; cgnt.nodes.clear()
+    cg_out = cgnt.nodes.new("ShaderNodeOutputMaterial")
+    cg_lp  = cgnt.nodes.new("ShaderNodeLightPath")
+    cg_tr  = cgnt.nodes.new("ShaderNodeBsdfTransparent")
+    cg_em  = cgnt.nodes.new("ShaderNodeEmission")
+    cg_em.inputs["Color"].default_value = (1.00, 0.52, 0.40, 1.0)
+    cg_tc  = cgnt.nodes.new("ShaderNodeTexCoord")
+    cg_sep = cgnt.nodes.new("ShaderNodeSeparateXYZ")
+    cgnt.links.new(cg_tc.outputs["UV"], cg_sep.inputs["Vector"])
+    cg_rmp = cgnt.nodes.new("ShaderNodeValToRGB"); cg_rmp.color_ramp.interpolation = 'EASE'
+    cg_rmp.color_ramp.elements[0].position = 0.00; cg_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    cge1 = cg_rmp.color_ramp.elements.new(0.32);   cge1.color = (0.28, 0.28, 0.28, 1.0)
+    cg_rmp.color_ramp.elements[-1].position = 1.00; cg_rmp.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
+    cgnt.links.new(cg_sep.outputs["Y"], cg_rmp.inputs["Fac"])
+    cgnt.links.new(cg_rmp.outputs["Color"], cg_em.inputs["Strength"])
+    cg_add = cgnt.nodes.new("ShaderNodeAddShader")
+    cgnt.links.new(cg_tr.outputs["BSDF"], cg_add.inputs[0])
+    cgnt.links.new(cg_em.outputs["Emission"], cg_add.inputs[1])
+    cg_mx = cgnt.nodes.new("ShaderNodeMixShader")
+    cgnt.links.new(cg_lp.outputs["Is Camera Ray"], cg_mx.inputs["Fac"])
+    cgnt.links.new(cg_tr.outputs["BSDF"], cg_mx.inputs[1])
+    cgnt.links.new(cg_add.outputs["Shader"], cg_mx.inputs[2])
+    cgnt.links.new(cg_mx.outputs["Shader"], cg_out.inputs["Surface"])
+    bm_cg = bmesh.new(); uv_cg = bm_cg.loops.layers.uv.new("UVMap")
+    _add_uv_quad(bm_cg, uv_cg, [(-12.0, 1.56, 0.84), (12.0, 1.56, 0.84), (12.0, 1.56, 1.18), (-12.0, 1.56, 1.18)])
+    m_cg = bpy.data.meshes.new("SunParapetRimGlowM"); bm_cg.to_mesh(m_cg); bm_cg.free()
+    o_cg = bpy.data.objects.new("SunParapetRimGlow", m_cg); o_cg.data.materials.append(mat_cop_gl)
+    o_cg.visible_shadow = False; o_cg.visible_diffuse = False; o_cg.visible_glossy = False
+    link_obj(o_cg, col); o_cg.parent = ledge_grp
     roof_girl_flutter_meta = []
     for vi, v in enumerate(roof_girl.data.vertices):
         ux = (v.co.x / max(1e-4, g_w)) + 0.5
@@ -1017,10 +1052,88 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     )
     mat_rug_tr = make_pbr_mat("BedWovenRugTrim", (0.075, 0.135, 0.175, 1.0), metallic=0.0, roughness=0.94, coat=0.0, spec=0.05)
     mat_trim_dk = make_pbr_mat("BedDarkSteelTrimV2", (0.065, 0.088, 0.118, 1.0), metallic=0.76, roughness=0.30, coat=0.12)
-    # Calibrated deeper velvet magenta arch (0.58 -> white 3D letters pop razor-sharp over arch!)
-    mat_pink_gl = make_pbr_mat("BedHotPinkArchV2",   (0.72, 0.05, 0.26, 1.0), 0.0, 0.50, 0.0, emission=(0.76, 0.07, 0.30, 1.0), emission_str=0.58)
-    # Deep moody nocturnal ocean-cyan window (0.34 -> luminous crimson-coral L12c pops like a laser!)
-    mat_cyan_gl = make_pbr_mat("BedCyanWindowV2",    (0.03, 0.22, 0.34, 1.0), 0.0, 0.20, 0.0, emission=(0.04, 0.25, 0.38, 1.0), emission_str=0.34)
+    # V6 Velvet Rose-Magenta Recessed Arch Plaster (matte architectural surface lit by real recessed cove lights -> ZERO flat sticker!)
+    mat_pink_gl = make_cc0_pbr_mat(
+        "BedHotPinkArchV6", os.path.join(tex_dir, "painted_plaster_wall"),
+        scale=(0.65, 0.65, 0.65), tint=(0.56, 0.055, 0.22, 1.0), tint_fac=0.90,
+        rough_mult=0.82, rough_add=0.14, normal_str=0.48, coat=0.04, val_boost=1.45
+    )
+    _bs_pk = mat_pink_gl.node_tree.nodes.get("Principled BSDF")
+    if _bs_pk:
+        _bs_pk.inputs["Emission Color"].default_value = (0.72, 0.06, 0.28, 1.0)
+        _bs_pk.inputs["Emission Strength"].default_value = 0.16
+    mat_arch_rev = make_pbr_mat("BedArchIntradosV6", (0.28, 0.065, 0.175, 1.0), metallic=0.04, roughness=0.66, coat=0.04,
+                                emission=(0.48, 0.07, 0.22, 1.0), emission_str=0.08)
+
+    # V6 Luminous Nocturnal Tokyo Sky Gradient behind recessed window (replaces flat dark 0.34 TV-box backdrop!)
+    mat_cyan_gl = bpy.data.materials.new("BedCyanWindowGradV6")
+    mat_cyan_gl.use_nodes = True
+    cynt = mat_cyan_gl.node_tree; cynt.nodes.clear()
+    cy_out = cynt.nodes.new("ShaderNodeOutputMaterial")
+    cy_em  = cynt.nodes.new("ShaderNodeEmission")
+    cy_em.inputs["Strength"].default_value = 0.68
+    cy_tc  = cynt.nodes.new("ShaderNodeTexCoord")
+    cy_sep = cynt.nodes.new("ShaderNodeSeparateXYZ")
+    cynt.links.new(cy_tc.outputs["Object"], cy_sep.inputs["Vector"])
+    cy_mr = cynt.nodes.new("ShaderNodeMapRange"); cy_mr.clamp = True
+    cy_mr.inputs["From Min"].default_value = -2.0; cy_mr.inputs["From Max"].default_value = 11.5
+    cynt.links.new(cy_sep.outputs["Z"], cy_mr.inputs["Value"])
+    cy_rmp = cynt.nodes.new("ShaderNodeValToRGB"); cy_rmp.color_ramp.interpolation = 'EASE'
+    cy_rmp.color_ramp.elements[0].position = 0.00; cy_rmp.color_ramp.elements[0].color = (0.025, 0.16, 0.28, 1.0)
+    cye1 = cy_rmp.color_ramp.elements.new(0.32);   cye1.color = (0.055, 0.34, 0.50, 1.0)
+    cye2 = cy_rmp.color_ramp.elements.new(0.68);   cye2.color = (0.022, 0.16, 0.32, 1.0)
+    cy_rmp.color_ramp.elements[-1].position = 1.00; cy_rmp.color_ramp.elements[-1].color = (0.012, 0.05, 0.15, 1.0)
+    cynt.links.new(cy_mr.outputs["Result"], cy_rmp.inputs["Fac"])
+    cynt.links.new(cy_rmp.outputs["Color"], cy_em.inputs["Color"])
+    cynt.links.new(cy_em.outputs["Emission"], cy_out.inputs["Surface"])
+
+    # Subtle Fresnel Architectural Window Glass (shadow/diffuse ray bypass -> crisp specular catchlight, ZERO Cycles noise!)
+    mat_win_glass = bpy.data.materials.new("BedWinGlassV6")
+    mat_win_glass.use_nodes = True
+    if hasattr(mat_win_glass, "surface_render_method"):
+        mat_win_glass.surface_render_method = 'BLENDED'
+    wgnt = mat_win_glass.node_tree; wgnt.nodes.clear()
+    wg_out = wgnt.nodes.new("ShaderNodeOutputMaterial")
+    wg_lp  = wgnt.nodes.new("ShaderNodeLightPath")
+    wg_tr  = wgnt.nodes.new("ShaderNodeBsdfTransparent")
+    wg_bs  = wgnt.nodes.new("ShaderNodeBsdfPrincipled")
+    wg_bs.inputs["Base Color"].default_value = (0.06, 0.18, 0.26, 1.0)
+    wg_bs.inputs["Roughness"].default_value = 0.06
+    wg_bs.inputs["Specular IOR Level"].default_value = 0.72
+    wg_bs.inputs["Coat Weight"].default_value = 0.85
+    wg_bs.inputs["Coat Roughness"].default_value = 0.04
+    wg_lw  = wgnt.nodes.new("ShaderNodeLayerWeight"); wg_lw.inputs["Blend"].default_value = 0.22
+    wg_mr  = wgnt.nodes.new("ShaderNodeMapRange"); wg_mr.clamp = True
+    wg_mr.inputs["To Min"].default_value = 0.05; wg_mr.inputs["To Max"].default_value = 0.16
+    wgnt.links.new(wg_lw.outputs["Fresnel"], wg_mr.inputs["Value"])
+    wg_mx1 = wgnt.nodes.new("ShaderNodeMixShader")
+    wgnt.links.new(wg_mr.outputs["Result"], wg_mx1.inputs["Fac"])
+    wgnt.links.new(wg_tr.outputs["BSDF"], wg_mx1.inputs[1])
+    wgnt.links.new(wg_bs.outputs["BSDF"], wg_mx1.inputs[2])
+    wg_mx2 = wgnt.nodes.new("ShaderNodeMixShader")
+    wgnt.links.new(wg_lp.outputs["Is Camera Ray"], wg_mx2.inputs["Fac"])
+    wgnt.links.new(wg_tr.outputs["BSDF"], wg_mx2.inputs[1])
+    wgnt.links.new(wg_mx1.outputs["Shader"], wg_mx2.inputs[2])
+    wgnt.links.new(wg_mx2.outputs["Shader"], wg_out.inputs["Surface"])
+
+    # Deep Midnight-Teal Japanese Draped Linen Curtain Material (matches Zone 8A mood, soft translucent sheen!)
+    mat_curtain = bpy.data.materials.new("BedLinenCurtainV6")
+    mat_curtain.use_nodes = True
+    ctnt = mat_curtain.node_tree; ctnt.nodes.clear()
+    ct_out = ctnt.nodes.new("ShaderNodeOutputMaterial")
+    ct_bs  = ctnt.nodes.new("ShaderNodeBsdfPrincipled")
+    ct_bs.inputs["Base Color"].default_value = (0.045, 0.145, 0.215, 1.0)
+    ct_bs.inputs["Roughness"].default_value = 0.90
+    ct_bs.inputs["Sheen Weight"].default_value = 0.65
+    ct_bs.inputs["Specular IOR Level"].default_value = 0.14
+    ct_tr  = ctnt.nodes.new("ShaderNodeBsdfTranslucent")
+    ct_tr.inputs["Color"].default_value = (0.10, 0.34, 0.48, 1.0)
+    ct_mx  = ctnt.nodes.new("ShaderNodeMixShader")
+    ct_mx.inputs["Fac"].default_value = 0.18
+    ctnt.links.new(ct_bs.outputs["BSDF"], ct_mx.inputs[1])
+    ctnt.links.new(ct_tr.outputs["BSDF"], ct_mx.inputs[2])
+    ctnt.links.new(ct_mx.outputs["Shader"], ct_out.inputs["Surface"])
+
     mat_cove_cy = make_pbr_mat("BedCoveCyanV2",      (0.16, 0.72, 0.94, 1.0), 0.0, 0.20, 0.0, emission=(0.18, 0.74, 0.96, 1.0), emission_str=1.65)
     mat_cove_pk = make_pbr_mat("BedCovePinkV2",      (0.96, 0.16, 0.48, 1.0), 0.0, 0.20, 0.0, emission=(0.98, 0.18, 0.50, 1.0), emission_str=1.65)
     mat_sky_bld = make_pbr_mat("BedExtTokyoTower",   (0.024, 0.068, 0.115, 1.0), metallic=0.12, roughness=0.72, coat=0.04, emission=(0.015, 0.055, 0.095, 1.0), emission_str=0.22)
@@ -1035,35 +1148,38 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     mat_pil_teal = make_pbr_mat("BedV2PilTeal",   (0.16, 0.42, 0.52, 1.0), metallic=0.0, roughness=0.88, coat=0.0,  spec=0.08)
     mat_nightstd = make_pbr_mat("BedV2Nightstd",  (0.14, 0.22, 0.28, 1.0), metallic=0.0, roughness=0.68, coat=0.04, spec=0.18)
     mat_brass    = make_pbr_mat("BedV2Brass",     (0.84, 0.68, 0.42, 1.0), metallic=0.85, roughness=0.34, coat=0.0)
+    mat_wain_ml  = make_pbr_mat("BedWainMoldV6",  (0.095, 0.305, 0.405, 1.0), metallic=0.04, roughness=0.62, coat=0.04, spec=0.18)
     mat_lamp_shd = make_pbr_mat("BedV2LampShade", (0.98, 0.82, 0.80, 1.0), metallic=0.0, roughness=0.85, coat=0.0, emission=(1.0, 0.68, 0.64, 1.0), emission_str=1.95)
     mat_vase_gl  = make_pbr_mat("BedV2BudVase",   (0.55, 0.78, 0.86, 1.0), metallic=0.0, roughness=0.26, coat=0.22, spec=0.45)
     mat_stem     = make_pbr_mat("BedV2Stem",      (0.16, 0.38, 0.30, 1.0), metallic=0.0, roughness=0.68)
     mat_petal    = make_pbr_mat("BedV2Petal",     (0.96, 0.92, 0.96, 1.0), metallic=0.0, roughness=0.72, emission=(0.96, 0.88, 0.94, 1.0), emission_str=0.26)
     mat_pollen   = make_pbr_mat("BedV2Pollen",    (0.96, 0.74, 0.28, 1.0), metallic=0.0, roughness=0.65, emission=(0.98, 0.74, 0.26, 1.0), emission_str=0.35)
 
-    bm_w, bm_sl, bm_f, bm_tr, bm_pk, bm_cy, bm_ccy, bm_cpk, bm_sb, bm_sw, bm_swp, bm_rg, bm_rgt = (
+    bm_w, bm_sl, bm_f, bm_tr, bm_pk, bm_ar, bm_br, bm_wn, bm_cy, bm_ccy, bm_cpk, bm_sb, bm_sw, bm_swp, bm_rg, bm_rgt = (
         bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(),
-        bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+        bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new(),
+        bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     )
 
-    # Room shell (X in [-6.8, +6.8], Y in [-7.5, +6.2], Z in [0.0, 5.6])
-    _add_box(bm_f, 0.0, -0.65, -0.08, 14.4, 14.4, 0.16)
-    _add_box(bm_w, 0.0, -0.65,  5.68, 14.4, 14.4, 0.16)
-    # Subtle dark charcoal-teal woven rug tucked gracefully beside bed (no harsh white rectangle!)
-    _add_box(bm_rgt, 2.25, 1.25, 0.008, 3.60, 2.80, 0.014)
-    _add_box(bm_rg,  2.25, 1.25, 0.012, 3.44, 2.64, 0.014)
+    # V6 Proportionate Architectural Room Shell (X in [-6.725, +5.95], Y in [-7.5, +6.2], lowered ceiling Z = 4.68m!)
+    ceil_z = 4.68
+    _add_box(bm_f, -0.35, -0.65, -0.08, 14.8, 14.8, 0.16)
+    _add_box(bm_w, -0.35, -0.65,  ceil_z + 0.08, 14.8, 14.8, 0.16)
+    # 3 Recessed Architectural Walnut Ceiling Beams (bottom Z = 4.52m -> +1.47m headroom above max cam Z=3.05m!)
+    for by_c in (-3.80, -0.40, 3.00):
+        _add_box(bm_tr, -0.39, by_c, ceil_z - 0.08, 12.68, 0.18, 0.16)
+    # Dark charcoal-teal woven rug tucked gracefully beside loft bed
+    _add_box(bm_rgt, 2.45, 1.20, 0.008, 3.80, 3.20, 0.014)
+    _add_box(bm_rg,  2.45, 1.20, 0.012, 3.64, 3.04, 0.014)
 
-    # Back feature wall (Y = +5.88m): STRICTLY NON-OVERLAPPING PANELS (ZERO coplanar Z-fighting black bars in Cycles!)
-    # Side panels: X in [-7.00..-2.58] (w=4.42, cx=-4.79) & [+2.58..+7.00] (w=4.42, cx=+4.79)
-    # Center header/footer strictly between side panels: X in [-2.58..+2.58] (w=5.16, cx=0.00) -> ZERO overlap!
-    _add_box(bm_w, -4.79, 5.88, 2.80, 4.42, 0.36, 5.60)
-    _add_box(bm_w,  4.79, 5.88, 2.80, 4.42, 0.36, 5.60)
+    # Back feature wall (Y = +5.88m, Z in [0..4.68m]): STRICTLY NON-OVERLAPPING PANELS (ZERO coplanar Z-fighting!)
+    _add_box(bm_w, -4.79, 5.88, ceil_z * 0.5, 4.42, 0.36, ceil_z)
+    _add_box(bm_w,  4.365, 5.88, ceil_z * 0.5, 3.57, 0.36, ceil_z)
     _add_box(bm_w,  0.00, 5.88, 0.565, 5.16, 0.36, 1.13)
-    _add_box(bm_w,  0.00, 5.88, 4.835, 5.16, 0.36, 1.53)
+    _add_box(bm_w,  0.00, 5.88, 0.5 * (4.07 + ceil_z), 5.16, 0.36, ceil_z - 4.07)
     _add_box(bm_w,  0.00, 6.22, 2.60, 5.55, 0.16, 3.25)
-    # Architectural Ocean-Teal painted wood wall fluting flanking the recessed wall niche seamlessly (ZERO black poles!)
     for sx_rib in (-4.6, -4.22, -3.84, -3.46, -3.08, 3.08, 3.46, 3.84, 4.22, 4.60):
-        _add_box(bm_sl, sx_rib, 5.68, 2.80, 0.09, 0.06, 5.44)
+        _add_box(bm_sl, sx_rib, 5.68, ceil_z * 0.5, 0.09, 0.06, ceil_z - 0.12)
     # Ultra-slim recessed titanium bezel flush inside the architectural plaster opening (5.12 x 2.88m at Y=5.94m)
     _add_box(bm_tr,  0.00, 5.92, 4.07, 5.20, 0.12, 0.04)
     _add_box(bm_tr,  0.00, 5.92, 1.13, 5.20, 0.12, 0.04)
@@ -1077,15 +1193,20 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     for cs_i in range(-18, 19):
         _add_box(bm_sl, cs_i * 0.125, 5.245, 0.34, 0.036, 0.026, 0.34)
 
-    # Left Wall (X = -6.95m): STRICTLY NON-OVERLAPPING PANELS around panoramic window (ZERO #000000 coplanar Z-fighting voids!)
-    # Window opening spans Y in [-2.95..+3.15] (len=6.10, cy=+0.10), Z in [1.14..4.38] (h=3.24)
-    # Full-height piers: Y in [-7.65..-2.95] (len=4.70, cy=-5.30) & Y in [+3.15..+6.25] (len=3.10, cy=+4.70)
-    # Sill & header strictly between piers: Y in [-2.95..+3.15] (len=6.10, cy=+0.10) -> ZERO coplanar overlap anywhere!
-    _add_box(bm_w, -6.95, -5.30, 2.80, 0.45, 4.70, 5.60)
-    _add_box(bm_w, -6.95,  4.70, 2.80, 0.45, 3.10, 5.60)
-    _add_box(bm_w, -6.95,  0.10, 0.57, 0.45, 6.10, 1.14)
-    _add_box(bm_w, -6.95,  0.10, 4.99, 0.45, 6.10, 1.22)
-    # Recessed twilight cyan glass glow backdrop far behind exterior skyline (X = -26m!)
+    # Left Wall (X_inner = -6.725m -> X_outer = -7.550m, 0.825m DEEP RECESSED BAY WINDOW!):
+    # Strictly non-overlapping panels around window Y in [-2.95..+3.15], Z in [1.14..4.38] (ZERO Z-fighting!)
+    _add_box(bm_w, -7.1375, -5.30, ceil_z * 0.5, 0.825, 4.70, ceil_z)
+    _add_box(bm_w, -7.1375,  4.70, ceil_z * 0.5, 0.825, 3.10, ceil_z)
+    _add_box(bm_w, -7.1375,  0.10, 0.57,         0.825, 6.10, 1.14)
+    _add_box(bm_w, -7.1375,  0.10, 0.5 * (4.38 + ceil_z), 0.825, 6.10, ceil_z - 4.38)
+    # Architectural Baseboard (14cm) + Wainscot Chair-Rail (Z=1.08m) + Fluted Wall Panels flanking Left Window!
+    _add_box(bm_tr, -6.705, -0.70, 0.07, 0.04, 13.8, 0.14)
+    _add_box(bm_wn, -6.705, -5.30, 1.08, 0.035, 4.55, 0.055)
+    _add_box(bm_wn, -6.705,  4.70, 1.08, 0.035, 2.95, 0.055)
+    for sy_l in (-5.8, -5.45, -5.10, -4.75, -4.40, 3.85, 4.20, 4.55, 4.90, 5.25):
+        _add_box(bm_sl, -6.70, sy_l, 2.86, 0.04, 0.08, 3.32)
+
+    # Recessed twilight cyan-indigo sky gradient backdrop far behind exterior skyline (X = -26m!)
     _add_box(bm_cy, -26.0, 0.10, 4.50, 0.20, 36.0, 18.0)
     # Multi-tiered distant Tokyo midnight skyscraper silhouettes + rooftop spires + curated subtle window lights!
     ext_towers = [
@@ -1099,49 +1220,156 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     ]
     for tx, ty, tw, td, th, has_spire in ext_towers:
         _add_box(bm_sb, tx, ty, th * 0.5 - 1.2, td, tw, th)
-        _add_box(bm_sb, tx, ty, th - 1.2 + 0.42, td * 0.65, tw * 0.65, 0.84)  # architectural upper setback!
+        _add_box(bm_sb, tx, ty, th - 1.2 + 0.42, td * 0.65, tw * 0.65, 0.84)
         if has_spire:
             _add_bar(bm_sb, (tx, ty, th - 1.2 + 0.84), (tx, ty, th - 1.2 + 2.35), 0.04, segs=6)
-        # Curated soft Tokyo night windows STRICTLY outside white cosmos flower zone & subtitle zone (10/11)!
         for wy_i in range(-2, 3):
             wy_pos = ty + wy_i * (tw * 0.19)
             for wz_i in range(2, int(th) + 1):
                 wz_pos = wz_i * 0.68 - 0.5
-                # Keep clean dark silhouette behind cosmos flower (wy in [-3.2..-0.4], wz < 2.2) & subtitle band (wy in [-2.6..+2.8], wz <= 3.15)!
-                if (-3.4 <= wy_pos <= 2.8) and (wz_pos <= 3.15):
+                # Keep clean dark silhouette behind cosmos flower & central L12b/L12c subtitle band!
+                if (-2.6 <= wy_pos <= 2.4) and (1.55 <= wz_pos <= 3.15):
                     continue
-                if ((wy_i * 7 + wz_i * 13 + int(abs(tx) * 3)) % 5) == 0:
+                if ((wy_i * 7 + wz_i * 13 + int(abs(tx) * 3)) % 4) == 0:
                     bm_wt = bm_swp if ((wy_i + wz_i) % 3 == 0) else bm_sw
-                    _add_box(bm_wt, tx + td * 0.51, wy_pos, wz_pos, 0.03, 0.22, 0.12)
-    # Perimeter mullions ONLY at outer left/right edges (Y = -2.95, +3.15 -> 6.1m clean center glass pane!)
+                    _add_box(bm_wt, tx + td * 0.51, wy_pos, wz_pos, 0.03, 0.24, 0.13)
+
+    # Thick 3D Stepped Window Casing, Outer Sash Frame, 2 Structural Mullions (Y=-1.25,+1.45), Upper Transom (Z=3.74m) & Deep Walnut Sill!
     for my in (-2.95, 3.15):
-        _add_box(bm_tr, -6.78, my, 2.75, 0.14, 0.09, 3.35)
-    _add_box(bm_tr, -6.66, 0.10, 1.14, 0.44, 6.50, 0.08)   # Lowered sleek window sill (Z = 1.14m!)
-    _add_box(bm_ccy, -6.72, 0.10, 4.38, 0.04, 6.20, 0.035) # Subtle upper window soffit cyan glow accent!
+        _add_box(bm_tr, -6.74, my, 2.76, 0.14, 0.11, 3.30)   # Inner casing jamb
+        _add_box(bm_tr, -7.42, my, 2.76, 0.16, 0.11, 3.26)   # Outer sash jamb
+    _add_box(bm_tr, -6.74, 0.10, 4.38, 0.14, 6.32, 0.11)     # Inner top lintel casing
+    _add_box(bm_tr, -7.42, 0.10, 4.35, 0.16, 6.20, 0.10)     # Outer top sash rail
+    _add_box(bm_tr, -7.42, 0.10, 1.18, 0.16, 6.20, 0.08)     # Outer bottom sash track
+    # Two slim structural vertical mullions (central 2.70m vista unobstructed behind L12b/L12c!) + upper transom (Z=3.74m > text!)
+    for my_m in (-1.25, 1.45):
+        _add_box(bm_tr, -7.36, my_m, 2.76, 0.09, 0.075, 3.20)
+    _add_box(bm_tr, -7.36, 0.10, 3.74, 0.09, 6.12, 0.068)
+    _add_box(bm_ccy, -6.78, 0.10, 4.32, 0.04, 6.08, 0.032)   # Subtle upper window soffit cyan glow accent!
+    # Deep 0.82m Beveled Walnut Window Bench Sill (protruding gracefully into room, top Z=1.16m!)
+    _make_beveled_box("BedWinWalnutSill", (-7.06, 0.10, 1.125), (0.82, 6.40, 0.07), mat_bed_wood, col, bed_root, bev_w=0.012)
+    # Subtle Fresnel Reflective Glass Pane at outer sash (X=-7.40m, visible_shadow=False -> zero Cycles noise!)
+    bm_wg = bmesh.new(); uv_wg = bm_wg.loops.layers.uv.new("UVMap")
+    _add_uv_quad(bm_wg, uv_wg, [(-7.40, -2.92, 1.18), (-7.40, 3.12, 1.18), (-7.40, 3.12, 4.34), (-7.40, -2.92, 4.34)])
+    m_wg = bpy.data.meshes.new("BedWinGlassPaneM"); bm_wg.to_mesh(m_wg); bm_wg.free()
+    o_wg = bpy.data.objects.new("BedWinGlassPane", m_wg); o_wg.data.materials.append(mat_win_glass)
+    o_wg.visible_shadow = False; o_wg.visible_diffuse = False
+    link_obj(o_wg, col); o_wg.parent = bed_root
 
-    # Right Wall (X = +6.8m): ICONIC VELVET HOT-PINK ARCHED ALCOVE (MV 02:38!)
-    _add_box(bm_w, 6.95, -0.65, 2.80, 0.45, 14.0, 5.60)
+    # True 3D Pleated Draped Japanese Linen Curtains flanking Left Window (STRICTLY outside Y in [-2.35..+2.55], X <= -6.34m!)
+    # Curtain rod + pelmet valance at Z = 4.46m (completely above window & text!)
+    _add_bar(bm_tr, (-6.48, -3.72, 4.46), (-6.48, 3.92, 4.46), 0.022, segs=12)
+    for br_y in (-3.62, -2.55, 2.75, 3.82):
+        _add_box(bm_br, -6.60, br_y, 4.46, 0.24, 0.035, 0.035)
+    _add_box(bm_tr, -6.52, 0.10, 4.56, 0.42, 7.72, 0.14)  # Architectural ceiling curtain pelmet box
+    for c_nm, y_c0, y_c1, s_sgn in (("BedCurtainL", -3.48, -2.38, -1.0), ("BedCurtainR", 2.58, 3.68, 1.0)):
+        bm_ct = bmesh.new()
+        ny_ct, nz_ct = 32, 20
+        ct_rows = []
+        y_mid_ct = 0.5 * (y_c0 + y_c1)
+        w_ct = abs(y_c1 - y_c0)
+        z_bot_ct, z_top_ct = 0.05, 4.44
+        for iz in range(nz_ct + 1):
+            vz = iz / float(nz_ct)
+            pz = lerp(z_bot_ct, z_top_ct, vz)
+            pinch = 0.14 * math.sin(vz * math.pi)
+            gather = lerp(1.06, 0.92, vz)
+            row = []
+            for iy in range(ny_ct + 1):
+                uy = iy / float(ny_ct)
+                pleat = (
+                    0.095 * math.sin(uy * math.pi * 11.0 + s_sgn * 0.7)
+                    + 0.028 * math.sin(uy * math.pi * 21.0 + vz * 1.4)
+                ) * lerp(1.10, 0.45, vz)
+                py = y_mid_ct + (uy - 0.5) * w_ct * gather + s_sgn * pinch * (1.0 - uy if s_sgn > 0 else uy)
+                # Clamp strictly outside Y in [-2.35..+2.55] and X <= -6.34m!
+                py = min(-2.36, py) if s_sgn < 0 else max(2.56, py)
+                px = min(-6.34, -6.48 + pleat)
+                row.append(bm_ct.verts.new((px, py, pz)))
+            ct_rows.append(row)
+        for iz in range(nz_ct):
+            for iy in range(ny_ct):
+                bm_ct.faces.new((ct_rows[iz][iy], ct_rows[iz][iy + 1], ct_rows[iz + 1][iy + 1], ct_rows[iz + 1][iy]))
+        bmesh.ops.recalc_face_normals(bm_ct, faces=bm_ct.faces)
+        m_ct = bpy.data.meshes.new(c_nm + "M"); bm_ct.to_mesh(m_ct); bm_ct.free(); set_smooth(m_ct)
+        o_ct = bpy.data.objects.new(c_nm, m_ct); o_ct.data.materials.append(mat_curtain)
+        o_ct.visible_shadow = False
+        link_obj(o_ct, col); o_ct.parent = bed_root
+
+    # Right Wall (V6 MODERATE TIGHTENING X_inner = +5.95m): TRUE 0.85m DEEP RECESSED 3D PINK ARCH ALCOVE + MOLDING + COVE!
+    x_rw_in = 5.95
+    x_rw_bk = 6.80  # 0.85m true architectural niche depth!
     arch_cy = 1.20
-    arch_w = 3.80
-    arch_r = arch_w * 0.5
-    _add_box(bm_pk, 6.66, arch_cy, 1.48, 0.06, arch_w, 2.35)
-    v_ac = bm_pk.verts.new((6.63, arch_cy, 2.65))
-    a_vs = [bm_pk.verts.new((6.63, arch_cy + arch_r * math.cos(math.pi * i / 28.0), 2.65 + arch_r * math.sin(math.pi * i / 28.0))) for i in range(29)]
-    for i in range(28):
-        bm_pk.faces.new((v_ac, a_vs[i + 1], a_vs[i]))
-    for i in range(28):
-        a0, a1 = math.pi * i / 28.0, math.pi * (i + 1) / 28.0
-        _add_bar(bm_tr, (6.58, arch_cy + (arch_r + 0.06) * math.cos(a0), 2.65 + (arch_r + 0.06) * math.sin(a0)),
-                        (6.58, arch_cy + (arch_r + 0.06) * math.cos(a1), 2.65 + (arch_r + 0.06) * math.sin(a1)), 0.045, segs=8)
-    _add_bar(bm_tr, (6.58, arch_cy - arch_r - 0.06, 0.0), (6.58, arch_cy - arch_r - 0.06, 2.65), 0.045, segs=8)
-    _add_bar(bm_tr, (6.58, arch_cy + arch_r + 0.06, 0.0), (6.58, arch_cy + arch_r + 0.06, 2.65), 0.045, segs=8)
+    arch_r  = 1.92
+    arch_w  = arch_r * 2.0
+    z_spr   = 2.52  # Apex Z = 2.52 + 1.92 = 4.44m (< ceil_z 4.68m!)
 
-    # Architectural ceiling soffit + subtle perimeter cove light washes
-    _add_box(bm_tr,  0.0,  5.85, 5.48, 13.8, 0.16, 0.16)
-    _add_box(bm_tr, -6.65, -0.65, 5.48, 0.16, 13.8, 0.16)
-    _add_box(bm_tr,  6.65, -0.65, 5.48, 0.16, 13.8, 0.16)
-    _add_box(bm_ccy, -6.54, -0.65, 5.42, 0.04, 13.2, 0.04)
-    _add_box(bm_cpk,  6.54, -0.65, 5.42, 0.04, 13.2, 0.04)
+    # Full-height solid Right Wall piers strictly flanking the arched cutout (ZERO coplanar overlap!)
+    _add_box(bm_w, 0.5 * (x_rw_in + 6.45), 0.5 * (-7.65 + (arch_cy - arch_r)), ceil_z * 0.5, 0.50, (arch_cy - arch_r) - (-7.65), ceil_z)
+    _add_box(bm_w, 0.5 * (x_rw_in + 6.45), 0.5 * ((arch_cy + arch_r) + 5.70),  ceil_z * 0.5, 0.50, 5.70 - (arch_cy + arch_r),     ceil_z)
+    # Curved architectural spandrel above the semicircular arch opening (X = x_rw_in..x_rw_bk, Z = arc..ceil_z)
+    n_arc = 28
+    arc_pts = [
+        (arch_cy - arch_r * math.cos(math.pi * i / n_arc), z_spr + arch_r * math.sin(math.pi * i / n_arc))
+        for i in range(n_arc + 1)
+    ]
+    sp_in_arc  = [bm_w.verts.new((x_rw_in, ay, az)) for ay, az in arc_pts]
+    sp_in_top  = [bm_w.verts.new((x_rw_in, ay, ceil_z)) for ay, _ in arc_pts]
+    sp_bk_arc  = [bm_w.verts.new((x_rw_bk, ay, az)) for ay, az in arc_pts]
+    sp_bk_top  = [bm_w.verts.new((x_rw_bk, ay, ceil_z)) for ay, _ in arc_pts]
+    for i in range(n_arc):
+        bm_w.faces.new((sp_in_arc[i], sp_in_top[i], sp_in_top[i + 1], sp_in_arc[i + 1]))
+        bm_w.faces.new((sp_bk_arc[i + 1], sp_bk_top[i + 1], sp_bk_top[i], sp_bk_arc[i]))
+    # True 0.85m deep 3D Barrel-Vault Intrados (arch ceiling) + vertical side cheeks inside alcove!
+    ir_in = [bm_ar.verts.new((x_rw_in, ay, az)) for ay, az in arc_pts]
+    ir_bk = [bm_ar.verts.new((x_rw_bk, ay, az)) for ay, az in arc_pts]
+    for i in range(n_arc):
+        bm_ar.faces.new((ir_in[i], ir_in[i + 1], ir_bk[i + 1], ir_bk[i]))
+    _add_box(bm_ar, 0.5 * (x_rw_in + x_rw_bk), arch_cy - arch_r - 0.02, z_spr * 0.5, x_rw_bk - x_rw_in, 0.04, z_spr)
+    _add_box(bm_ar, 0.5 * (x_rw_in + x_rw_bk), arch_cy + arch_r + 0.02, z_spr * 0.5, x_rw_bk - x_rw_in, 0.04, z_spr)
+    # Recessed Velvet Rose-Magenta Fluted Back Wall at X = +6.80m (real architectural flutes catching cove shadow!)
+    _add_box(bm_pk, x_rw_bk + 0.06, arch_cy, ceil_z * 0.5, 0.12, arch_w + 0.20, ceil_z)
+    for fl_i in range(-9, 10):
+        fy = arch_cy + fl_i * 0.195
+        dy_f = abs(fy - arch_cy)
+        if dy_f < arch_r - 0.06:
+            z_fl_top = z_spr + math.sqrt(max(0.0, arch_r * arch_r - dy_f * dy_f)) - 0.02
+            _add_box(bm_pk, x_rw_bk - 0.025, fy, z_fl_top * 0.5, 0.05, 0.095, z_fl_top)
+    # Stepped 3D Titanium + Warm Brass Architrave Molding framing the front opening (X = x_rw_in - 0.04m!)
+    for i in range(n_arc):
+        a0, a1 = math.pi * i / n_arc, math.pi * (i + 1) / n_arc
+        p0_o = (x_rw_in - 0.035, arch_cy - (arch_r + 0.075) * math.cos(a0), z_spr + (arch_r + 0.075) * math.sin(a0))
+        p1_o = (x_rw_in - 0.035, arch_cy - (arch_r + 0.075) * math.cos(a1), z_spr + (arch_r + 0.075) * math.sin(a1))
+        _add_bar(bm_tr, p0_o, p1_o, 0.055, segs=10)
+        p0_b = (x_rw_in - 0.048, arch_cy - (arch_r + 0.015) * math.cos(a0), z_spr + (arch_r + 0.015) * math.sin(a0))
+        p1_b = (x_rw_in - 0.048, arch_cy - (arch_r + 0.015) * math.cos(a1), z_spr + (arch_r + 0.015) * math.sin(a1))
+        _add_bar(bm_br, p0_b, p1_b, 0.022, segs=8)
+        # Hidden recessed rose-magenta cove neon tucked BEHIND arch lip (X = x_rw_in + 0.09m -> washes vault, ZERO flat glare!)
+        p0_c = (x_rw_in + 0.09, arch_cy - (arch_r - 0.02) * math.cos(a0), z_spr + (arch_r - 0.02) * math.sin(a0))
+        p1_c = (x_rw_in + 0.09, arch_cy - (arch_r - 0.02) * math.cos(a1), z_spr + (arch_r - 0.02) * math.sin(a1))
+        _add_bar(bm_cpk, p0_c, p1_c, 0.018, segs=6)
+    for sgn_a in (-1.0, 1.0):
+        ay_o = arch_cy + sgn_a * (arch_r + 0.075)
+        ay_b = arch_cy + sgn_a * (arch_r + 0.015)
+        _add_bar(bm_tr, (x_rw_in - 0.035, ay_o, 0.0), (x_rw_in - 0.035, ay_o, z_spr), 0.055, segs=10)
+        _add_bar(bm_br, (x_rw_in - 0.048, ay_b, 0.0), (x_rw_in - 0.048, ay_b, z_spr), 0.022, segs=8)
+        _add_bar(bm_cpk, (x_rw_in + 0.09, arch_cy + sgn_a * (arch_r - 0.02), 0.25),
+                         (x_rw_in + 0.09, arch_cy + sgn_a * (arch_r - 0.02), z_spr), 0.018, segs=6)
+
+    # Right Wall Architectural Baseboard, Wainscot Chair-Rail & Fluted Side Paneling flanking the Arch!
+    _add_box(bm_tr, x_rw_in - 0.02, -4.20, 0.07, 0.04, 6.90, 0.14)
+    _add_box(bm_tr, x_rw_in - 0.02,  4.40, 0.07, 0.04, 2.55, 0.14)
+    _add_box(bm_wn, x_rw_in - 0.02, -4.20, 1.08, 0.035, 6.80, 0.055)
+    _add_box(bm_wn, x_rw_in - 0.02,  4.40, 1.08, 0.035, 2.45, 0.055)
+    for sy_r in (-6.2, -5.85, -5.50, -5.15, -4.80, -2.15, -1.80, -1.45, -1.10, 3.65, 4.00, 4.35, 4.70, 5.05):
+        _add_box(bm_sl, x_rw_in - 0.02, sy_r, 2.86, 0.04, 0.08, 3.32)
+
+    # Architectural ceiling soffit + perimeter cove light washes (calibrated to lowered Z = 4.68m & X_right = 5.95m!)
+    _add_box(bm_tr,  -0.39,  5.66, ceil_z - 0.08, 12.68, 0.14, 0.14)
+    _add_box(bm_tr,  -6.65, -0.65, ceil_z - 0.08, 0.14, 13.4, 0.14)
+    _add_box(bm_tr,  x_rw_in - 0.07, -0.65, ceil_z - 0.08, 0.14, 13.4, 0.14)
+    _add_box(bm_ccy, -6.56, -0.65, ceil_z - 0.12, 0.035, 12.8, 0.035)
+    _add_box(bm_cpk, x_rw_in - 0.14, -0.65, ceil_z - 0.12, 0.035, 12.8, 0.035)
 
     for nm, bmx, mt in [
         ("BedTealWalls",  bm_w,   mat_teal_w),
@@ -1151,6 +1379,9 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
         ("BedRugTrim",    bm_rgt, mat_rug_tr),
         ("BedDarkTrim",   bm_tr,  mat_trim_dk),
         ("BedPinkArch",   bm_pk,  mat_pink_gl),
+        ("BedArchVault",  bm_ar,  mat_arch_rev),
+        ("BedArchBrass",  bm_br,  mat_brass),
+        ("BedWainMold",   bm_wn,  mat_wain_ml),
         ("BedCyanWin",    bm_cy,  mat_cyan_gl),
         ("BedCoveCy",     bm_ccy, mat_cove_cy),
         ("BedCovePk",     bm_cpk, mat_cove_pk),
@@ -1160,31 +1391,35 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     ]:
         bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
         m = bpy.data.meshes.new(nm); bmx.to_mesh(m); bmx.free()
+        if nm == "BedArchVault":
+            set_smooth(m)
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
+        if nm in ("BedCoveCy", "BedCovePk", "BedCyanWin"):
+            o.visible_shadow = False
         link_obj(o, col); o.parent = bed_root
 
-    # HIGH-CRAFT SCULPTED ACT I MV BED (ARCHED VERTICAL-SLAT HEADBOARD + RUMPLED DUVET + FLUFFY PILLOWS + FLARED LAMP!)
-    bed_x, bed_y, z_fl = 5.20, arch_cy, 0.0
-    bed_w, bed_l = 2.12, 2.25
-    _make_beveled_box("BedV2Frame", (bed_x, bed_y, z_fl + 0.25), (bed_l, bed_w, 0.16), mat_bed_wood, col, bed_root, bev_w=0.014)
+    # V6 PROPORTIONATE LOFT-SCALED SCULPTED MV BED (tucked into 0.85m Pink Arch alcove, front X=3.39m -> +1.33m clear of camera!)
+    bed_x, bed_y, z_fl = 4.60, arch_cy, 0.0
+    bed_w, bed_l = 2.46, 2.40
+    _make_beveled_box("BedV2Frame", (bed_x, bed_y, z_fl + 0.27), (bed_l, bed_w, 0.18), mat_bed_wood, col, bed_root, bev_w=0.015)
     for lx in (-bed_l * 0.44, bed_l * 0.44):
         for ly in (-bed_w * 0.44, bed_w * 0.44):
-            _make_lathe(f"BedV2Leg_{lx:.1f}_{ly:.1f}", [(0.024, 0.0), (0.036, 0.18)], (bed_x + lx, bed_y + ly, z_fl), mat_bed_wood, col, bed_root, segs=16)
+            _make_lathe(f"BedV2Leg_{lx:.1f}_{ly:.1f}", [(0.026, 0.0), (0.040, 0.19)], (bed_x + lx, bed_y + ly, z_fl), mat_bed_wood, col, bed_root, segs=16)
     hb_x = bed_x + bed_l * 0.5 - 0.05
-    _make_beveled_box("BedV2HPostL", (hb_x, bed_y - bed_w * 0.48, z_fl + 0.66), (0.075, 0.075, 1.02), mat_bed_wood, col, bed_root, bev_w=0.010)
-    _make_beveled_box("BedV2HPostR", (hb_x, bed_y + bed_w * 0.48, z_fl + 0.66), (0.075, 0.075, 1.02), mat_bed_wood, col, bed_root, bev_w=0.010)
-    _make_beveled_box("BedV2HBotR",  (hb_x, bed_y, z_fl + 0.34), (0.055, bed_w * 0.94, 0.065), mat_bed_wood, col, bed_root, bev_w=0.008)
-    # Smooth arched top headboard beam + 13 vertical spindles
+    _make_beveled_box("BedV2HPostL", (hb_x, bed_y - bed_w * 0.48, z_fl + 0.76), (0.085, 0.085, 1.18), mat_bed_wood, col, bed_root, bev_w=0.010)
+    _make_beveled_box("BedV2HPostR", (hb_x, bed_y + bed_w * 0.48, z_fl + 0.76), (0.085, 0.085, 1.18), mat_bed_wood, col, bed_root, bev_w=0.010)
+    _make_beveled_box("BedV2HBotR",  (hb_x, bed_y, z_fl + 0.36), (0.060, bed_w * 0.94, 0.072), mat_bed_wood, col, bed_root, bev_w=0.008)
+    # Smooth arched top headboard beam + 15 vertical spindles (apex Z = 1.56m!)
     bm_ha = bmesh.new(); ha_rings = []
     for ai in range(25):
         ua = ai / 24.0
         ay = lerp(-bed_w * 0.49, bed_w * 0.49, ua)
-        az = z_fl + 1.14 + 0.22 * math.sin(math.pi * ua)
+        az = z_fl + 1.30 + 0.26 * math.sin(math.pi * ua)
         ha_rings.append([
-            bm_ha.verts.new((hb_x - 0.034, bed_y + ay, az - 0.038)),
-            bm_ha.verts.new((hb_x + 0.034, bed_y + ay, az - 0.038)),
-            bm_ha.verts.new((hb_x + 0.034, bed_y + ay, az + 0.038)),
-            bm_ha.verts.new((hb_x - 0.034, bed_y + ay, az + 0.038)),
+            bm_ha.verts.new((hb_x - 0.038, bed_y + ay, az - 0.042)),
+            bm_ha.verts.new((hb_x + 0.038, bed_y + ay, az - 0.042)),
+            bm_ha.verts.new((hb_x + 0.038, bed_y + ay, az + 0.042)),
+            bm_ha.verts.new((hb_x - 0.038, bed_y + ay, az + 0.042)),
         ])
     for ai in range(24):
         for k in range(4):
@@ -1194,24 +1429,24 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     m_ha = bpy.data.meshes.new("BedV2HArchM"); bm_ha.to_mesh(m_ha); bm_ha.free(); set_smooth(m_ha)
     o_ha = bpy.data.objects.new("BedV2HArch", m_ha); o_ha.data.materials.append(mat_bed_wood)
     link_obj(o_ha, col); o_ha.parent = bed_root
-    for si in range(13):
-        us = (si + 1) / 14.0
+    for si in range(15):
+        us = (si + 1) / 16.0
         sy = lerp(-bed_w * 0.44, bed_w * 0.44, us)
-        h_s = (z_fl + 1.14 + 0.21 * math.sin(math.pi * us)) - (z_fl + 0.34)
-        _make_beveled_box(f"BedV2Slat_{si}", (hb_x, bed_y + sy, z_fl + 0.34 + h_s * 0.5), (0.028, 0.042, h_s), mat_bed_wood, col, bed_root, bev_w=0.005)
+        h_s = (z_fl + 1.30 + 0.25 * math.sin(math.pi * us)) - (z_fl + 0.36)
+        _make_beveled_box(f"BedV2Slat_{si}", (hb_x, bed_y + sy, z_fl + 0.36 + h_s * 0.5), (0.032, 0.046, h_s), mat_bed_wood, col, bed_root, bev_w=0.005)
     # Subsurf Rounded Mattress + 32x32 Organically Rumpled Sculpted Duvet!
-    o_mat = _make_beveled_box("BedV2Mattress", (bed_x - 0.02, bed_y, z_fl + 0.44), (bed_l - 0.14, bed_w - 0.12, 0.24), mat_sheet, col, bed_root, bev_w=0.045)
+    o_mat = _make_beveled_box("BedV2Mattress", (bed_x - 0.02, bed_y, z_fl + 0.48), (bed_l - 0.14, bed_w - 0.12, 0.26), mat_sheet, col, bed_root, bev_w=0.048)
     ss_m = o_mat.modifiers.new("SoftMat", 'SUBSURF'); ss_m.levels = 1; ss_m.render_levels = 2
     bm_dv = bmesh.new(); dv_verts = []
-    dv_x0, dv_x1 = bed_x - bed_l * 0.50 - 0.08, bed_x + bed_l * 0.22
-    dv_y0, dv_y1 = bed_y - bed_w * 0.50 - 0.10, bed_y + bed_w * 0.50 + 0.10
+    dv_x0, dv_x1 = bed_x - bed_l * 0.50 - 0.09, bed_x + bed_l * 0.22
+    dv_y0, dv_y1 = bed_y - bed_w * 0.50 - 0.11, bed_y + bed_w * 0.50 + 0.11
     for ix in range(33):
         ux = ix / 32.0; px = lerp(dv_x0, dv_x1, ux); row = []
         for iy in range(33):
             uy = iy / 32.0; py = lerp(dv_y0, dv_y1, uy)
             drop = min(1.0, math.hypot(max(0.0, abs(uy - 0.5) - 0.40) / 0.10, max(0.0, 0.09 - ux) / 0.09))
-            fold = (0.028 * math.sin(ux * 9.5 + uy * 4.2) + 0.014 * math.cos(ux * 16.0 - uy * 11.5)) * (1.0 - 0.55 * drop)
-            row.append(bm_dv.verts.new((px, py, (z_fl + 0.595) - 0.30 * (drop ** 1.65) + fold)))
+            fold = (0.030 * math.sin(ux * 9.5 + uy * 4.2) + 0.015 * math.cos(ux * 16.0 - uy * 11.5)) * (1.0 - 0.55 * drop)
+            row.append(bm_dv.verts.new((px, py, (z_fl + 0.645) - 0.32 * (drop ** 1.65) + fold)))
         dv_verts.append(row)
     for ix in range(32):
         for iy in range(32):
@@ -1219,25 +1454,25 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     bmesh.ops.recalc_face_normals(bm_dv, faces=bm_dv.faces)
     m_dv = bpy.data.meshes.new("BedV2DuvetM"); bm_dv.to_mesh(m_dv); bm_dv.free(); set_smooth(m_dv)
     o_dv = bpy.data.objects.new("BedV2Duvet", m_dv); o_dv.data.materials.append(mat_duvet)
-    sol_d = o_dv.modifiers.new("DuvetThick", 'SOLIDIFY'); sol_d.thickness = 0.045; sol_d.offset = 0.0
+    sol_d = o_dv.modifiers.new("DuvetThick", 'SOLIDIFY'); sol_d.thickness = 0.048; sol_d.offset = 0.0
     ss_d  = o_dv.modifiers.new("DuvetSmooth", 'SUBSURF'); ss_d.levels = 2; ss_d.render_levels = 2
     link_obj(o_dv, col); o_dv.parent = bed_root
     # Subsurf Puffed Sleeping Pillows + CC0 Throw Pillows!
-    for pi_idx, (py_off, yaw_p) in enumerate(((-0.46, 5.0), (0.46, -6.0))):
+    for pi_idx, (py_off, yaw_p) in enumerate(((-0.54, 5.0), (0.54, -6.0))):
         bm_p = bmesh.new(); bmesh.ops.create_cube(bm_p, size=1.0)
         bmesh.ops.subdivide_edges(bm_p, edges=bm_p.edges, cuts=4, use_grid_fill=True)
         for v in bm_p.verts:
             r2 = min(1.0, (v.co.x * 2.0) ** 2 + (v.co.y * 2.0) ** 2)
-            v.co.x *= 0.46; v.co.y *= 0.74; v.co.z *= 0.18 * (0.65 + 0.55 * max(0.0, 1.0 - r2 * 0.72))
+            v.co.x *= 0.52; v.co.y *= 0.84; v.co.z *= 0.21 * (0.65 + 0.55 * max(0.0, 1.0 - r2 * 0.72))
         m_p = bpy.data.meshes.new(f"BedV2PilM_{pi_idx}"); bm_p.to_mesh(m_p); bm_p.free(); set_smooth(m_p)
         o_p = bpy.data.objects.new(f"BedV2Pil_{pi_idx}", m_p)
-        o_p.location = (hb_x - 0.34, bed_y + py_off, z_fl + 0.64)
+        o_p.location = (hb_x - 0.36, bed_y + py_off, z_fl + 0.70)
         o_p.rotation_euler = (0.0, math.radians(-16.0), math.radians(yaw_p))
         o_p.data.materials.append(mat_sheet)
         ss_p = o_p.modifiers.new("Smooth", 'SUBSURF'); ss_p.levels = 2; ss_p.render_levels = 2
         link_obj(o_p, col); o_p.parent = bed_root
     pil_hold = import_cc0_model("BedV2RealPillows", os.path.join(mod_dir, "throw_pillows_01"), col, parent=bed_root,
-                                location=(hb_x - 0.58, bed_y, z_fl + 0.60), rotation=(0.0, 0.0, math.radians(-90.0)), scale=0.78)
+                                location=(hb_x - 0.64, bed_y, z_fl + 0.66), rotation=(0.0, 0.0, math.radians(-90.0)), scale=0.88)
     if pil_hold:
         pc = 0
         for ch in pil_hold.children_recursive:
@@ -1245,44 +1480,123 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
                 for im_i in range(len(ch.data.materials)):
                     ch.data.materials[im_i] = mat_pil_rose if (pc % 2 == 0) else mat_pil_teal; pc += 1
 
-    # Twin 3-Drawer Nightstands + Flared-Shade Glowing Bedside Lamp (ZERO lollipop sphere!)
-    ns_x = 6.18; ns_top = 0.62
-    for ns_i, ns_y in enumerate((bed_y - 1.52, bed_y + 1.52)):
-        _make_beveled_box(f"BedV2NS_{ns_i}", (ns_x, ns_y, 0.35), (0.50, 0.58, 0.54), mat_nightstd, col, bed_root, bev_w=0.012)
-        for lx in (-0.20, 0.20):
-            for ly in (-0.24, 0.24):
-                _make_lathe(f"BedV2NSL_{ns_i}_{lx:.1f}_{ly:.1f}", [(0.016, 0.0), (0.022, 0.09)], (ns_x + lx, ns_y + ly, 0.0), mat_bed_wood, col, bed_root, segs=12)
+    # Twin Proportionate 3-Drawer Nightstands + Flared-Shade Glowing Bedside Lamp + Lived-In CC0 Nightstand Props!
+    ns_x = 5.56; ns_top = 0.67
+    for ns_i, ns_y in enumerate((bed_y - 1.66, bed_y + 1.66)):
+        _make_beveled_box(f"BedV2NS_{ns_i}", (ns_x, ns_y, 0.38), (0.56, 0.70, 0.58), mat_nightstd, col, bed_root, bev_w=0.012)
+        for lx in (-0.23, 0.23):
+            for ly in (-0.29, 0.29):
+                _make_lathe(f"BedV2NSL_{ns_i}_{lx:.1f}_{ly:.1f}", [(0.018, 0.0), (0.024, 0.10)], (ns_x + lx, ns_y + ly, 0.0), mat_bed_wood, col, bed_root, segs=12)
         for dr_i in range(3):
-            dz = 0.18 + dr_i * 0.165
-            _make_beveled_box(f"BedV2NSD_{ns_i}_{dr_i}", (ns_x - 0.255, ns_y, dz), (0.022, 0.50, 0.135), mat_nightstd, col, bed_root, bev_w=0.006)
-            bm_kn = bmesh.new(); bmesh.ops.create_uvsphere(bm_kn, u_segments=12, v_segments=8, radius=0.016)
+            dz = 0.19 + dr_i * 0.18
+            _make_beveled_box(f"BedV2NSD_{ns_i}_{dr_i}", (ns_x - 0.285, ns_y, dz), (0.024, 0.60, 0.145), mat_nightstd, col, bed_root, bev_w=0.006)
+            bm_kn = bmesh.new(); bmesh.ops.create_uvsphere(bm_kn, u_segments=12, v_segments=8, radius=0.018)
             m_kn = bpy.data.meshes.new(f"BedV2NSK_{ns_i}_{dr_i}"); bm_kn.to_mesh(m_kn); bm_kn.free(); set_smooth(m_kn)
-            o_kn = bpy.data.objects.new(f"BedV2NSK_{ns_i}_{dr_i}", m_kn); o_kn.location = (ns_x - 0.282, ns_y, dz); o_kn.data.materials.append(mat_brass)
+            o_kn = bpy.data.objects.new(f"BedV2NSK_{ns_i}_{dr_i}", m_kn); o_kn.location = (ns_x - 0.314, ns_y, dz); o_kn.data.materials.append(mat_brass)
             link_obj(o_kn, col); o_kn.parent = bed_root
-    lamp_nx, lamp_ny = ns_x - 0.02, bed_y - 1.54
-    _make_lathe("BedV2LampBase",  [(0.095, 0.0), (0.105, 0.02), (0.068, 0.08), (0.082, 0.17), (0.042, 0.26), (0.024, 0.30)], (lamp_nx, lamp_ny, ns_top), mat_sheet, col, bed_root, segs=32)
-    o_lshd = _make_lathe("BedV2LampShade", [(0.185, 0.24), (0.125, 0.48), (0.120, 0.48), (0.178, 0.24)], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, col, bed_root, segs=32)
+    lamp_nx, lamp_ny = ns_x - 0.02, bed_y - 1.72
+    _make_lathe("BedV2LampBase",  [(0.105, 0.0), (0.115, 0.02), (0.075, 0.09), (0.090, 0.19), (0.046, 0.29), (0.026, 0.34)], (lamp_nx, lamp_ny, ns_top), mat_sheet, col, bed_root, segs=32)
+    o_lshd = _make_lathe("BedV2LampShade", [(0.215, 0.27), (0.142, 0.56), (0.136, 0.56), (0.208, 0.27)], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, col, bed_root, segs=32)
     o_lshd.visible_shadow = False
+    ld_nl = bpy.data.lights.new("BedNightstandLampGlow", type='POINT')
+    ld_nl.energy = 68.0; ld_nl.shadow_soft_size = 0.34; ld_nl.color = (1.00, 0.72, 0.64)
+    lo_nl = bpy.data.objects.new("BedNightstandLampGlow", ld_nl)
+    lo_nl.location = (lamp_nx - 0.06, lamp_ny, ns_top + 0.42); lo_nl.visible_glossy = False
+    link_obj(lo_nl, col); lo_nl.parent = bed_root
+    import_cc0_model("BedNSAlarmClock", os.path.join(mod_dir, "alarm_clock_01"), col, parent=bed_root,
+                     location=(ns_x - 0.08, bed_y - 1.44, ns_top), rotation=(0.0, 0.0, math.radians(-105.0)), scale=0.92)
+    import_cc0_model("BedNSBooks", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=bed_root,
+                     location=(ns_x - 0.02, bed_y + 1.54, ns_top), rotation=(0.0, 0.0, math.radians(-90.0)), scale=0.95)
+    import_cc0_model("BedNSPlant", os.path.join(mod_dir, "potted_plant_04"), col, parent=bed_root,
+                     location=(ns_x - 0.04, bed_y + 1.82, ns_top), rotation=(0.0, 0.0, math.radians(-40.0)), scale=0.88)
 
-    # Delicate Slender Frosted MV Bud Vases + White Cosmos Flower tucked low on left window sill (ZERO bowling pins stabbing text!)
-    sill_z = 1.18
-    for vi, (vy, vsc) in enumerate(((-1.45, 0.92), (-1.08, 0.72))):
+    # V6 Lived-In Side-Wall & Corner Furnishing (100% existing CC0 assets in assets_colab.zip, STRICTLY outside camera path!)
+    # 1. Right Wall South Console + Desk Lamp + Vintage Camera + Framed MV Art Print (X = +5.46, Y = -3.45)
+    cab_y = -3.45
+    import_cc0_model("BedRightCabinet", os.path.join(mod_dir, "modern_wooden_cabinet"), col, parent=bed_root,
+                     location=(5.46, cab_y, 0.0), rotation=(0.0, 0.0, math.radians(-90.0)), scale=1.08)
+    cab_top_z = 0.680 * 1.08
+    import_cc0_model("BedRightDeskLamp", os.path.join(mod_dir, "desk_lamp_arm_01"), col, parent=bed_root,
+                     location=(5.42, cab_y - 0.62, cab_top_z), rotation=(0.0, 0.0, math.radians(-68.0)), scale=0.92)
+    import_cc0_model("BedRightCamera", os.path.join(mod_dir, "Camera_01"), col, parent=bed_root,
+                     location=(5.44, cab_y + 0.18, cab_top_z), rotation=(0.0, 0.0, math.radians(-115.0)), scale=1.05)
+    import_cc0_model("BedRightBooks", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=bed_root,
+                     location=(5.46, cab_y + 0.62, cab_top_z), rotation=(0.0, 0.0, math.radians(-90.0)), scale=1.00)
+    fp_art_r = os.path.join(mv_clips_dir, "poster_1_fence.jpg")
+    if os.path.exists(fp_art_r):
+        _make_beveled_box("BedArtFrameR", (x_rw_in - 0.025, cab_y, 2.22), (0.04, 1.50, 0.87), mat_trim_dk, col, bed_root, bev_w=0.008)
+        mat_art_r, _, _, _ = make_oled_glass_mat("BedArtMatR", image_path=fp_art_r, emission_strength=0.34, glass_rough=0.24, coat_wt=0.08, spec_lvl=0.10, vignette=0.0)
+        bm_ar2 = bmesh.new(); uv_ar2 = bm_ar2.loops.layers.uv.new("UVMap")
+        _add_uv_quad(bm_ar2, uv_ar2, [
+            (x_rw_in - 0.048, cab_y + 0.71, 2.22 - 0.40),
+            (x_rw_in - 0.048, cab_y - 0.71, 2.22 - 0.40),
+            (x_rw_in - 0.048, cab_y - 0.71, 2.22 + 0.40),
+            (x_rw_in - 0.048, cab_y + 0.71, 2.22 + 0.40),
+        ])
+        m_ar2 = bpy.data.meshes.new("BedArtPrintRM"); bm_ar2.to_mesh(m_ar2); bm_ar2.free()
+        o_ar2 = bpy.data.objects.new("BedArtPrintR", m_ar2); o_ar2.data.materials.append(mat_art_r); o_ar2.visible_shadow = False
+        link_obj(o_ar2, col); o_ar2.parent = bed_root
+    # 2. Right Wall North Tall Botanical Money-Tree in Ceramic Planter (frames AM Wall -> Pink Arch sweep!)
+    _make_lathe("BedNorthPlanter", [(0.21, 0.0), (0.26, 0.42), (0.24, 0.42), (0.19, 0.02)], (5.22, 4.42, 0.0), mat_nightstd, col, bed_root, segs=24)
+    import_cc0_model("BedNorthTree", os.path.join(mod_dir, "pachira_aquatica_01"), col, parent=bed_root,
+                     location=(5.22, 4.42, 0.30), rotation=(0.0, 0.0, math.radians(-145.0)), scale=0.90, pick_mesh_indices=[3, 7])
+    # 3. Left Wall South Mid-Century Reading Chair + Sculpted Brass Floor Lamp (X = -5.65, Y = -4.65)
+    chair_b = import_cc0_model("BedReadingChair", os.path.join(mod_dir, "mid_century_lounge_chair"), col, parent=bed_root,
+                               location=(-5.62, -4.55, 0.0), rotation=(0.0, 0.0, math.radians(42.0)), scale=0.86)
+    if chair_b:
+        for ch in chair_b.children_recursive:
+            if ch.type == 'MESH' and ch.data:
+                for si_c, ms_c in enumerate(ch.data.materials):
+                    mn_c = (ms_c.name if ms_c else "").lower()
+                    if any(k in mn_c for k in ("fabric", "cushion", "leather", "cloth", "seat")):
+                        ch.data.materials[si_c] = mat_pil_rose
+    _make_lathe("BedFloorLampBase", [(0.18, 0.0), (0.16, 0.03), (0.022, 0.05), (0.018, 1.56)], (-6.12, -5.58, 0.0), mat_brass, col, bed_root, segs=24)
+    o_flsh = _make_lathe("BedFloorLampShade", [(0.24, 1.46), (0.16, 1.82), (0.155, 1.82), (0.232, 1.46)], (-6.12, -5.58, 0.0), mat_lamp_shd, col, bed_root, segs=28)
+    o_flsh.visible_shadow = False
+    ld_fl = bpy.data.lights.new("BedFloorLampGlow", type='POINT')
+    ld_fl.energy = 52.0; ld_fl.shadow_soft_size = 0.36; ld_fl.color = (1.00, 0.74, 0.66)
+    lo_fl = bpy.data.objects.new("BedFloorLampGlow", ld_fl)
+    lo_fl.location = (-5.95, -5.48, 1.62); lo_fl.visible_glossy = False
+    link_obj(lo_fl, col); lo_fl.parent = bed_root
+    # 4. Left Wall North Steel Frame Shelves (X = -6.08, Y = +4.65)
+    import_cc0_model("BedNorthShelf", os.path.join(mod_dir, "steel_frame_shelves_01"), col, parent=bed_root,
+                     location=(-6.10, 4.65, 0.0), rotation=(0.0, 0.0, math.radians(90.0)), scale=0.92)
+    # 5. Overhead Modern Ceiling Pendant Lamp (safely Z >= 3.92m -> +0.87m above max cam Z=3.05m, visible_shadow=False!)
+    pend_b = import_cc0_model("BedCeilingPendant", os.path.join(mod_dir, "modern_ceiling_lamp_01"), col, parent=bed_root,
+                              location=(0.45, 1.20, ceil_z - 0.76), rotation=(0.0, 0.0, 0.0), scale=0.90)
+    if pend_b:
+        for ch in pend_b.children_recursive:
+            if ch.type == 'MESH':
+                ch.visible_shadow = False
+
+    # Proportional Window Sill Props tucked on deep 0.82m Walnut Bench Sill (ALL strictly Z <= 1.72m -> 0% text occlusion!)
+    sill_z = 1.16
+    for vi, (vy, vsc) in enumerate(((-1.72, 0.96), (-1.36, 0.76))):
         _make_lathe(f"BedV2BudVase_{vi}", [
             (0.046 * vsc, 0.0), (0.064 * vsc, 0.06 * vsc), (0.056 * vsc, 0.12 * vsc),
             (0.022 * vsc, 0.19 * vsc), (0.028 * vsc, 0.25 * vsc), (0.024 * vsc, 0.25 * vsc)
-        ], (-6.58, vy, sill_z), mat_vase_gl, col, bed_root, segs=28)
-    # Graceful single cosmos flower rising delicately from first bud vase (still strictly below Z=1.68m -> clear of text!)
+        ], (-6.92, vy, sill_z), mat_vase_gl, col, bed_root, segs=28)
+    # Graceful single cosmos flower rising delicately from first bud vase (top Z = 1.63m <= 1.72m!)
     bm_cs = bmesh.new()
-    _add_bar(bm_cs, (-6.58, -1.45, sill_z + 0.14), (-6.52, -1.42, sill_z + 0.42), 0.005, segs=8)
+    _add_bar(bm_cs, (-6.92, -1.72, sill_z + 0.14), (-6.86, -1.69, sill_z + 0.42), 0.005, segs=8)
     m_cs = bpy.data.meshes.new("BedV2CosmosStemM"); bm_cs.to_mesh(m_cs); bm_cs.free(); set_smooth(m_cs)
     o_cs = bpy.data.objects.new("BedV2CosmosStem", m_cs); o_cs.data.materials.append(mat_stem); link_obj(o_cs, col); o_cs.parent = bed_root
-    bm_cp = bmesh.new(); fl_c = Vector((-6.52, -1.42, sill_z + 0.43))
+    bm_cp = bmesh.new(); fl_c = Vector((-6.86, -1.69, sill_z + 0.43))
     for pk in range(8):
         ang = 2.0 * math.pi * pk / 8.0
         bmesh.ops.create_icosphere(bm_cp, subdivisions=2, radius=1.0,
                                    matrix=Matrix.Translation(fl_c + Vector((0.0, 0.042 * math.cos(ang), 0.042 * math.sin(ang)))) @ Matrix.Diagonal((0.008, 0.032, 0.016, 1.0)))
     m_cp = bpy.data.meshes.new("BedV2CosmosPetM"); bm_cp.to_mesh(m_cp); bm_cp.free(); set_smooth(m_cp)
     o_cp = bpy.data.objects.new("BedV2CosmosPet", m_cp); o_cp.data.materials.append(mat_petal); link_obj(o_cp, col); o_cp.parent = bed_root
+    # Left & Right Sill Lived-In Clusters (books, ceramic vase, potted plant, standing frame -> ALL <= Z=1.68m!)
+    import_cc0_model("BedSillBooksL", os.path.join(mod_dir, "book_encyclopedia_set_01"), col, parent=bed_root,
+                     location=(-6.96, -2.30, sill_z), rotation=(0.0, 0.0, math.radians(90.0)), scale=0.88)
+    import_cc0_model("BedSillVaseL", os.path.join(mod_dir, "ceramic_vase_01"), col, parent=bed_root,
+                     location=(-6.96, -2.02, sill_z), rotation=(0.0, 0.0, math.radians(24.0)), scale=0.66)
+    import_cc0_model("BedSillFrameR", os.path.join(mod_dir, "standing_picture_frame_01"), col, parent=bed_root,
+                     location=(-6.92, 1.84, sill_z), rotation=(0.0, 0.0, math.radians(74.0)), scale=0.90)
+    import_cc0_model("BedSillPlantR", os.path.join(mod_dir, "potted_plant_04"), col, parent=bed_root,
+                     location=(-6.94, 2.26, sill_z), rotation=(0.0, 0.0, math.radians(48.0)), scale=0.86)
 
     # ARCHITECTURALLY EMBEDDED 4K APPLE MUSIC SING GLASS SCREEN (flush inside recessed wall niche, clean right backdrop for native 3D karaoke!)
     mat_am_bed, tex_am_bed, _, _ = make_oled_glass_mat(
@@ -1309,14 +1623,16 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     bb_bed_mv["root"].location = (0.0, -7.15, 2.65)
     bb_bed_mv["root"].rotation_euler = (0.0, 0.0, math.radians(180.0))
 
-    # PROPERLY INWARD-AIMED + WALL-BOUNCE ARCHITECTURAL BEDROOM LIGHTING (ZERO #010203 dark corners on 07/09/10/11!)
+    # V6 ARCHITECTURAL BEDROOM + REAL RECESSED ARCH COVE LIGHTING (calibrated for Z=4.68m ceiling & X_right=5.95m!)
     bed_lights = [
-        ((-5.80,  0.10, 2.80), ( 2.50,  1.20, 1.80), (0.20, 0.78, 0.98), 460.0, 5.4, 2.8),  # Left Cyan Window across room
-        (( 5.40,  1.20, 2.60), (-2.50,  1.60, 1.80), (0.98, 0.24, 0.56), 320.0, 3.4, 3.0),  # Right Hot-Pink Arch across bed
-        (( 0.00,  3.80, 4.95), ( 0.00,  5.60, 2.20), (0.62, 0.84, 0.98), 340.0, 5.8, 2.6),  # Ceiling back-wall wash around AM Sing
-        (( 0.00, -1.80, 4.90), ( 0.00,  2.20, 1.20), (0.48, 0.78, 0.92), 300.0, 6.2, 4.8),  # Soft ambient room fill
-        ((-1.80,  0.10, 2.75), (-6.80,  0.10, 2.35), (0.26, 0.70, 0.88), 320.0, 6.0, 3.6),  # Left-wall teal plaster bounce (kills #010203 void in 07/10/11!)
-        (( 1.80,  1.20, 2.75), ( 6.80,  1.20, 2.35), (0.32, 0.64, 0.82), 260.0, 5.6, 3.6),  # Right-wall teal plaster bounce (lifts bare wall in 09!)
+        ((-5.85,  0.10, 2.75), ( 2.20,  1.20, 1.80), (0.20, 0.78, 0.98), 440.0, 5.2, 2.6),  # Left Cyan Window across room
+        (( 6.08,  1.20, 2.45), ( 6.80,  1.20, 2.45), (1.00, 0.16, 0.46), 310.0, 3.2, 2.8),  # Hidden Cove Wash BACK into fluted Pink Arch!
+        (( 6.38,  1.20, 4.22), ( 6.38,  1.20, 1.10), (1.00, 0.44, 0.64), 165.0, 2.4, 0.55), # Arch Vault Downlight grazing headboard & flutes!
+        (( 5.10,  1.20, 2.65), (-2.20,  1.40, 1.80), (0.98, 0.24, 0.56), 240.0, 3.0, 2.6),  # Soft Rose Alcove Spill into room
+        (( 0.00,  3.80, 4.38), ( 0.00,  5.60, 2.20), (0.62, 0.84, 0.98), 300.0, 5.6, 2.2),  # Ceiling back-wall wash around AM Sing
+        (( 0.00, -1.80, 4.36), ( 0.00,  2.00, 1.20), (0.48, 0.78, 0.92), 255.0, 5.8, 4.4),  # Soft ambient room fill
+        ((-1.80,  0.10, 2.65), (-6.70,  0.10, 2.35), (0.26, 0.70, 0.88), 280.0, 5.6, 3.2),  # Left-wall teal plaster bounce
+        (( 1.80,  1.20, 2.65), ( 5.95,  1.20, 2.35), (0.32, 0.64, 0.82), 235.0, 5.2, 3.2),  # Right-wall teal plaster bounce
     ]
     for bi, (lp, lt, lcol, en, sx, sy) in enumerate(bed_lights):
         ld = bpy.data.lights.new(f"BedArchLV2_{bi}", type='AREA')
