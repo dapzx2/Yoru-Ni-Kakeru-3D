@@ -380,6 +380,12 @@ def run_preflight(acts, fps, blender_override=None, final_dir=DEFAULT_FINAL_DIR,
         for tok in ("--start-frame", "--end-frame", "--frame-start", "--frame-end", "--out-dir", "--skip-existing", "--quality"):
             if tok not in txt:
                 raise RuntimeError(f"Script {sp} missing required CLI flag {tok}")
+        # Guard against off-by-one TOTAL_FRAMES-1 clamp on Acts whose timeline includes fr == TOTAL_FRAMES (Act2, Act3)!
+        if ac["act"] in ("Act2", "Act3") and "min(TOTAL_FRAMES - 1, FRAME_END)" in txt:
+            raise RuntimeError(
+                f"Off-by-one frame clamp detected in {sp}: {ac['act']} requires fr={ac['frame_end']} (TOTAL_FRAMES) "
+                f"at {fps}fps, but script clamps at TOTAL_FRAMES - 1!"
+            )
         Path(ac["out_dir"]).mkdir(parents=True, exist_ok=True)
     Path(final_dir).mkdir(parents=True, exist_ok=True)
 

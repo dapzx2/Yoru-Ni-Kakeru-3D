@@ -659,10 +659,10 @@ ACT1_SEAM_END_POS  = ( 4.80, 102.60, ROOF_Z_OFFSET + 2.85)
 ACT1_SEAM_END_LOOK = ( 1.60, 112.00, ROOF_Z_OFFSET + 3.55)
 ACT1_SEAM_END_LENS = 40.0
 
-# ACT I V26: FPV CINEWHOOP / K-POP BOLT-CAM CHOREOGRAPHY + UNIFIED TOKYO TOWER EXTERIOR FACADE CLIMB!
-#   - Active Orbital Parallax (24..30 deg) locked onto world-anchored 3D lyrics (0% stop-and-stare rail!)
-#   - Dynamic Log-Space Lens contrast (22-24mm wide fast-shutter swoops -> 35-40mm orbital lock on lyrics!)
-#   - Natural FPV banking (+-8.5..12.5 deg on inter-beat swoops, leveling cleanly <= 4.0 deg during reading!)
+# ACT I V26.1: FPV CINEWHOOP / K-POP BOLT-CAM + SYMMETRIC TEXT-NORMAL ORBITS + EXIT-SAFE SWOOPS + AIRY PARAPET CREST-OVER!
+#   - Symmetric Orbital Parallax (view_ang <= 22.0 deg) locked onto world-anchored 3D lyrics (0% perspective letter pinch!)
+#   - Exit-safe swoop & focal-length hold through t_max + crisp shutter (rigid 3-point smear <= 4.5px through FULL exit!)
+#   - Pulled-back exterior Tokyo Tower facade climb (+1.8m clearance at 18.00s over south parapet -> airy sunrise crest-over!)
 ACT1_POS_KEYS = [
     # 1. MacBook Pro Opening -> Dynamic Arc Approach -> Monotonic Forward Creep (vy >= 0) -> Portal Fly-Through
     ( 0.00, ( 2.85, YT_Y_SHIFT - 11.20,  3.15), 'silk'),
@@ -681,32 +681,32 @@ ACT1_POS_KEYS = [
     ( 9.15, ( 0.78, 21.35, -0.24), 'am_glide'),   # Foreground bokeh wipe grazing White Cosmos vase
     (10.08, ( 0.30, 23.10,  0.35), 'am_glide'),   # Aligning cleanly for balcony slingshot
     (10.75, (-0.18, 26.80,  0.85), 'am_glide'),   # Smooth slingshot launch between sheer curtains & butterflies!
-    # 3. Night Tokyo Canyon Bolt-Cam: L01 Low-Angle 24d CW Orbit -> Swoop 1 -> L02a High-Angle 25d CW -> Swoop 2 -> L02b Worm's-Eye 26d CCW!
-    (11.20, (-2.05, 31.80,  1.25), 'am_settle'),  # Arrives cleanly BEFORE L01 t_min=11.24s (0% entrance smear!)
-    (11.60, (-2.00, 32.40,  1.30), 'am_settle'),  # L01 low-left street graze (0% ribbons, BBL, Kanji & BBR!)
-    (12.60, ( 0.05, 32.70,  1.42), 'am_glide'),   # L01 orbital apex
-    (13.62, ( 2.05, 33.40,  1.58), 'flow'),       # L01 exits -> smooth FPV Vertical Crane Whip-Climb (+5.4m)!
-    (13.88, ( 3.40, 40.40,  4.80), 'flow'),       # Mid-swoop 1 bank (+12.0 deg, 23mm wide, <=45 m/s!)
-    (14.12, ( 3.20, 47.00,  7.10), 'am_settle'),  # L02a arrives right at t_min=14.12s (0% entrance smear!)
-    (14.92, ( 1.10, 47.10,  6.85), 'am_glide'),   # L02a high-angle crane-down orbit apex
-    (15.50, (-1.05, 47.80,  6.50), 'flow'),       # L02a exits cleanly BEFORE Swoop 2 starts (60fps ang <= 36 d/s!)
-    (15.71, (-2.15, 56.20,  3.75), 'flow'),       # Mid-swoop 2 bank (-12.0 deg, 23.5mm wide, <=48 m/s!)
-    (15.92, (-2.55, 64.60,  1.55), 'am_settle'),  # L02b arrives cleanly right at entrance (0% smear!)
-    (16.52, (-0.15, 64.80,  1.82), 'am_glide'),   # L02b worm's-eye upward orbit apex
-    (17.10, ( 1.65, 66.20,  2.35), 'flow'),       # L02b exits -> FPV Exterior Facade Vertical Launch (<=48 m/s)!
-    # 4. Bridge 1: FPV Exterior Facade Vertical Climb (Y <= 91.5m until Z >= 30.2m -> >=2.1m off balconies!) + Parapet Crest-Over!
-    (17.45, (-0.35, 77.90, 11.40), 'flow'),       # Banking into Tower South Facade (<=49 m/s, 22mm wide!)
-    (17.79, (-2.15, 88.60, 22.00), 'flow'),       # Vertical rocket 5.0m off illuminated Tokyo balconies & railings!
-    (18.10, (-3.45, 91.20, 30.90), 'am_settle'),  # Already Z=30.9m (>=30.2m) at Y=91.2m (<=91.5m) -> Parapet Crest-Over!
-    # 5. Sakura Dawn Rooftop Bolt-Cam: L03a High Tank Crane 26d CW -> Low Fence Drop -> L03b Chainlink 26d CCW -> 22.20s Seam!
+    # 3. Night Tokyo Canyon Bolt-Cam: Symmetric 24-deg Orbits Held Calmly Through Full Exit (smear <= 4.5px, view_ang <= 22d!)
+    (11.20, (-2.00, 32.20,  1.25), 'am_settle'),  # Arrives cleanly BEFORE L01 t_min=11.24s (0% entrance smear!)
+    (11.60, (-1.92, 32.80,  1.30), 'am_settle'),  # L01 symmetric low-left street graze (0% ribbons, BBL, Kanji & BBR!)
+    (12.60, (-0.05, 33.40,  1.42), 'am_glide'),   # L01 orbital apex (0 deg normal!)
+    (13.72, ( 1.85, 34.40,  1.56), 'am_settle'),  # Hold calm through L01 FULL exit (13.74s -> 0% exit smear!)
+    (13.92, ( 3.10, 42.00,  4.50), 'flow'),       # Mid-swoop 1 bank (+12.0 deg, 24mm wide, <=48 m/s!)
+    (14.12, ( 3.00, 50.00,  6.50), 'am_settle'),  # L02a arrives right at t_min=14.12s (0% entrance smear!)
+    (14.92, ( 1.05, 51.20,  6.20), 'am_glide'),   # L02a high-angle crane-down orbit apex
+    (15.64, (-0.85, 52.80,  5.75), 'am_settle'),  # Hold calm through L02a FULL exit (15.66s -> 0% exit smear!)
+    (15.76, (-1.60, 57.00,  3.85), 'flow'),       # Mid-swoop 2 bank (-11.0 deg, 26mm wide, <=46 m/s!)
+    (15.88, (-2.10, 61.20,  2.25), 'am_settle'),  # L02b arrives cleanly right at entrance (0% smear!)
+    (16.52, (-0.15, 64.20,  2.80), 'am_glide'),   # L02b worm's-eye upward orbit apex
+    (17.16, ( 1.55, 67.20,  3.45), 'am_settle'),  # Hold calm through L02b FULL exit (17.18s -> 0% exit smear!)
+    # 4. Bridge 1: Pulled-Back Exterior Facade Vertical Climb (<=48 m/s, airy parapet crest-over at 18.00s!)
+    (17.49, (-0.45, 76.60, 13.00), 'flow'),       # Banking into Tower South Facade (<=46 m/s, 22mm wide!)
+    (17.81, (-2.15, 85.80, 23.40), 'flow'),       # Vertical rocket 7.8m off illuminated Tokyo balconies (+1.5m pulled back!)
+    (18.10, (-3.50, 90.30, 31.50), 'am_settle'),  # High & back at 18.00s (Z~30.2m -> airy crest-over, 0% parapet block!)
+    # 5. Sakura Dawn Rooftop Bolt-Cam: L03a High Tank Crane -> Hold Full Exit -> Low Drop -> L03b Chainlink -> 22.20s Seam!
     (18.34, (-5.10, 96.40, ROOF_Z_OFFSET + 3.55), 'am_settle'),  # Arrives right at L03a t_min=18.34s (0% entrance smear!)
-    (19.26, (-2.50, 96.60, ROOF_Z_OFFSET + 3.20), 'am_glide'),   # L03a high rooftop panoramic orbit apex
-    (20.02, ( 0.25, 97.55, ROOF_Z_OFFSET + 2.85), 'flow'),       # L03a exits -> Low crane drop to chainlink fence
-    (20.22, ( 0.40, 100.10, ROOF_Z_OFFSET + 1.65), 'flow'),      # Mid-swoop 3 bank (+8.5 deg, 24.5mm wide)
-    (20.42, ( 0.20, 102.30, ROOF_Z_OFFSET + 0.96), 'am_settle'), # L03b arrives cleanly right at entrance!
-    (21.25, ( 2.55, 102.00, ROOF_Z_OFFSET + 1.65), 'am_glide'),  # L03b chainlink parallax orbit apex
+    (19.26, (-2.45, 96.60, ROOF_Z_OFFSET + 3.20), 'am_glide'),   # L03a high rooftop panoramic orbit apex
+    (20.14, ( 0.15, 97.60, ROOF_Z_OFFSET + 2.85), 'am_settle'),  # Hold calm through L03a FULL exit (20.16s -> 0% exit smear!)
+    (20.28, ( 0.35, 100.10, ROOF_Z_OFFSET + 1.65), 'flow'),      # Mid-swoop 3 bank (+8.5 deg, 25mm wide)
+    (20.42, ( 0.25, 102.30, ROOF_Z_OFFSET + 0.96), 'am_settle'), # L03b arrives cleanly right at entrance!
+    (21.25, ( 2.45, 102.05, ROOF_Z_OFFSET + 1.65), 'am_glide'),  # L03b chainlink parallax orbit apex
     (21.95, ACT1_SEAM_PRE_POS, 'flow'),                          # Shared pre-seam ghost anchor (exact 240Hz grid!)
-    (22.20, ACT1_SEAM_END_POS, 'flow'),                          # Exact 0.0000m Opsi A seam with Act II V12
+    (22.20, ACT1_SEAM_END_POS, 'flow'),                          # Exact 0.0000m Opsi A seam with Act II V12.1
 ]
 ACT1_LOOK_KEYS = [
     ( 0.00, ( 0.00, YT_Y_SHIFT - 1.75, -0.45), 'silk'),
@@ -724,30 +724,30 @@ ACT1_LOOK_KEYS = [
     ( 9.15, ( 1.65, 22.80, -0.15), 'am_glide'),
     (10.08, ( 0.05, 30.50,  0.90), 'am_glide'),
     (10.75, (-0.30, 38.00,  1.30), 'am_glide'),
-    # L01 locked orbital target (-0.50, 43.20, 1.50) -> 0% ribbon, BBL, Kanji & BBR overlap!
-    (11.20, (-0.50, 43.20,  1.50), 'am_settle'),
-    (11.60, (-0.50, 43.20,  1.50), 'am_settle'),
-    (12.60, (-0.50, 43.20,  1.50), 'am_glide'),
-    (13.62, (-0.50, 43.20,  1.50), 'flow'),
-    (13.88, ( 0.65, 51.80,  4.20), 'flow'),
-    # L02a locked orbital target (1.45, 57.40, 5.75)
-    (14.12, ( 1.45, 57.40,  5.75), 'am_settle'),
-    (14.92, ( 1.45, 57.40,  5.75), 'am_glide'),
-    (15.50, ( 1.45, 57.40,  5.75), 'flow'),
-    (15.71, ( 0.80, 67.50,  4.50), 'flow'),
-    # L02b locked orbital target (+0.35, 76.20, 3.45) -> 0% BBCanyonCrown overlap!
-    (15.92, ( 0.35, 76.20,  3.45), 'am_settle'),
-    (16.52, ( 0.35, 76.20,  3.45), 'am_glide'),
-    (17.10, ( 0.35, 76.20,  3.45), 'flow'),
-    # Bridge 1 Exterior Facade Climb upward gaze (+38 deg) -> Parapet Crest-Over Sunrise Reveal (swoop_ang <= 145 d/s)!
-    (17.45, (-1.10, 94.50, 18.80), 'flow'),
-    (17.79, (-2.30, 102.50, 32.60), 'flow'),
-    (18.10, (-2.20, 107.20, ROOF_Z_OFFSET + 4.05), 'am_settle'),
-    # L03a locked orbital target (-2.10, 108.40, ROOF + 3.90)
+    # L01 locked orbital target (-0.50, 44.00, 1.50) held steadily through 13.72s!
+    (11.20, (-0.50, 44.00,  1.50), 'am_settle'),
+    (11.60, (-0.50, 44.00,  1.50), 'am_settle'),
+    (12.60, (-0.50, 44.00,  1.50), 'am_glide'),
+    (13.72, (-0.50, 44.00,  1.50), 'am_settle'),
+    (13.92, ( 0.45, 52.80,  4.20), 'flow'),
+    # L02a locked orbital target (0.55, 60.40, 5.85) held steadily through 15.64s!
+    (14.12, ( 0.55, 60.40,  5.85), 'am_settle'),
+    (14.92, ( 0.55, 60.40,  5.85), 'am_glide'),
+    (15.64, ( 0.55, 60.40,  5.85), 'am_settle'),
+    (15.76, ( 0.45, 67.50,  4.65), 'flow'),
+    # L02b locked orbital target (+0.35, 76.20, 3.80) held steadily through 17.16s!
+    (15.88, ( 0.35, 76.20,  3.80), 'am_settle'),
+    (16.52, ( 0.35, 76.20,  3.80), 'am_glide'),
+    (17.16, ( 0.35, 76.20,  3.80), 'am_settle'),
+    # Bridge 1 Exterior Facade Climb: earlier pitch lift -> clean airy parapet crest-over & sunrise reveal!
+    (17.49, (-1.10, 94.50, 22.00), 'flow'),
+    (17.81, (-2.25, 102.50, 34.40), 'flow'),
+    (18.10, (-2.20, 107.60, ROOF_Z_OFFSET + 4.30), 'am_settle'),
+    # L03a locked orbital target (-2.10, 108.40, ROOF + 3.90) held steadily through 20.14s!
     (18.34, (-2.10, 108.40, ROOF_Z_OFFSET + 3.90), 'am_settle'),
     (19.26, (-2.10, 108.40, ROOF_Z_OFFSET + 3.90), 'am_glide'),
-    (20.02, (-2.10, 108.40, ROOF_Z_OFFSET + 3.90), 'flow'),
-    (20.22, ( 0.15, 110.20, ROOF_Z_OFFSET + 3.35), 'flow'),
+    (20.14, (-2.10, 108.40, ROOF_Z_OFFSET + 3.90), 'am_settle'),
+    (20.28, ( 0.15, 110.20, ROOF_Z_OFFSET + 3.35), 'flow'),
     # L03b locked orbital target (1.80, 111.50, ROOF + 2.95) -> 22.20s Seam
     (20.42, ( 1.80, 111.50, ROOF_Z_OFFSET + 2.95), 'am_settle'),
     (21.25, ( 1.80, 111.50, ROOF_Z_OFFSET + 2.95), 'am_glide'),
@@ -770,22 +770,22 @@ ACT1_ROLL_KEYS = [
     (11.20,  +8.2, 'flow'),   # Bank into Night City canyon
     (11.52,  +2.8, 'am_settle'),
     (12.60,  +1.0, 'flow'),
-    (13.62,   0.0, 'flow'),
-    (13.88, +12.0, 'flow'),   # Swoop 1 FPV Climb bank
-    (14.18,  +3.0, 'am_settle'),
+    (13.72,   0.0, 'am_settle'),
+    (13.92, +11.5, 'flow'),   # Swoop 1 FPV Climb bank
+    (14.18,  +2.8, 'am_settle'),
     (14.92,  +1.0, 'flow'),
-    (15.50,  -1.5, 'flow'),
-    (15.69, -12.0, 'flow'),   # Swoop 2 FPV Slalom Dive bank
-    (15.92,  -3.0, 'am_settle'),
+    (15.64,  -1.0, 'am_settle'),
+    (15.76, -10.5, 'flow'),   # Swoop 2 FPV Slalom Dive bank
+    (15.92,  -2.8, 'am_settle'),
     (16.52,   0.0, 'flow'),
-    (17.10,  +2.5, 'flow'),
-    (17.52, +12.0, 'flow'),   # Bridge 1 Exterior Facade Climb bank
-    (17.90,  +9.0, 'flow'),
-    (18.22,  -2.5, 'am_settle'),
-    (18.50,  -2.8, 'am_settle'),
+    (17.16,  +1.8, 'am_settle'),
+    (17.48, +11.5, 'flow'),   # Bridge 1 Exterior Facade Climb bank
+    (17.84,  +8.5, 'flow'),
+    (18.18,  -2.0, 'am_settle'),
+    (18.48,  -2.5, 'am_settle'),
     (19.26,  -1.0, 'flow'),
-    (20.02,   0.0, 'flow'),
-    (20.22,  +8.5, 'flow'),   # Swoop 3 Low Fence Drop bank
+    (20.14,   0.0, 'am_settle'),
+    (20.28,  +8.5, 'flow'),   # Swoop 3 Low Fence Drop bank
     (20.48,  +2.2, 'am_settle'),
     (21.25,  +1.0, 'flow'),
     (21.95,   0.0, 'flow'),
@@ -807,25 +807,25 @@ ACT1_LENS_KEYS = [
     ( 9.15, 28.0, 'flow'),
     (10.08, 24.0, 'flow'),
     (10.90, 22.5, 'flow'),   # Wide slingshot out balcony
-    (11.24, 33.0, 'am_settle'),  # Lens settles right as L01 enters!
-    (12.60, 35.0, 'flow'),   # L01 telephoto orbital parallax
-    (13.62, 35.0, 'flow'),
-    (13.88, 23.0, 'flow'),   # Swoop 1 wide 23mm
-    (14.14, 34.5, 'am_settle'),  # Lens settles right as L02a enters!
-    (14.92, 36.0, 'flow'),   # L02a telephoto crane orbit
-    (15.50, 35.0, 'flow'),
-    (15.69, 23.5, 'flow'),   # Swoop 2 wide 23.5mm
+    (11.24, 33.5, 'am_settle'),  # Lens settles right as L01 enters!
+    (12.60, 35.0, 'flow'),       # L01 telephoto orbital parallax
+    (13.72, 35.0, 'flow'),       # Hold focal length steady through L01 FULL exit!
+    (13.92, 24.0, 'flow'),       # Swoop 1 wide 24mm
+    (14.12, 34.5, 'am_settle'),  # Lens settles right as L02a enters!
+    (14.92, 36.0, 'flow'),       # L02a telephoto crane orbit
+    (15.64, 35.5, 'flow'),       # Hold focal length steady through L02a FULL exit!
+    (15.76, 26.5, 'flow'),       # Swoop 2 wide 26.5mm (smooth rate <= 5.5/s)
     (15.88, 34.0, 'am_settle'),  # Lens settles right as L02b enters!
-    (16.52, 35.5, 'flow'),   # L02b worm's-eye orbit
-    (17.10, 34.5, 'flow'),
-    (17.52, 22.0, 'flow'),   # Bridge 1 wide 22mm exterior facade vertical launch!
-    (18.08, 23.5, 'flow'),
-    (18.36, 37.0, 'am_settle'),  # Lens settles right as L03a enters!
-    (19.26, 38.5, 'flow'),   # L03a rooftop crane telephoto orbit
-    (20.02, 38.0, 'flow'),
-    (20.22, 24.5, 'flow'),   # Swoop 3 wide drop
-    (20.44, 38.0, 'am_settle'),  # Lens settles right as L03b enters!
-    (21.25, 40.0, 'flow'),   # L03b chainlink parallax orbit
+    (16.52, 35.5, 'flow'),       # L02b worm's-eye orbit
+    (17.16, 35.0, 'flow'),       # Hold focal length steady through L02b FULL exit!
+    (17.48, 22.0, 'flow'),       # Bridge 1 wide 22mm exterior facade vertical launch!
+    (18.02, 24.0, 'flow'),
+    (18.34, 37.0, 'am_settle'),  # Lens settles right as L03a enters!
+    (19.26, 38.5, 'flow'),       # L03a rooftop crane telephoto orbit
+    (20.14, 38.0, 'flow'),       # Hold focal length steady through L03a FULL exit!
+    (20.28, 25.5, 'flow'),       # Swoop 3 wide drop
+    (20.42, 38.0, 'am_settle'),  # Lens settles right as L03b enters!
+    (21.25, 40.0, 'flow'),       # L03b chainlink parallax orbit
     (21.95, 40.0, 'flow'),
     (22.20, ACT1_SEAM_END_LENS, 'flow'),
 ]
@@ -905,17 +905,17 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V26 5-CLAUSE EDITORIAL CALM TIMELINE (Orbital-center locked, spatial +-20..26 deg yaw, 0% overlap, zero-ghost!)
+# V26.1 5-CLAUSE EDITORIAL CALM TIMELINE (Symmetric orbit-centered text normals <= 22d, 0% exit smear, 0% overlap!)
 ACT1_BEATS = [
-    (p_L01,  12.60, 10.52,  0.00, -0.06, -22.0, -1.5, 11.24, 13.74, 'calm_rise',    0.34, 0.22,
+    (p_L01,  12.60, 10.60,  0.00, -0.06,  -3.0, -1.5, 11.24, 13.74, 'calm_rise',    0.34, 0.22,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.30}),
-    (p_L02a, 14.92, 10.40,  0.00,  0.05, -24.0, -1.5, 14.12, 15.66, 'calm_drift_r', 0.28, 0.20,
+    (p_L02a, 14.92, 10.20,  0.00,  0.05,  +3.0, -1.5, 14.12, 15.66, 'calm_drift_r', 0.28, 0.20,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left",  "energy_tier": 0.48}),
-    (p_L02b, 16.52, 11.55,  0.00,  0.12, +22.0, -1.5, 15.82, 17.18, 'calm_unison',  0.18, 0.14,
+    (p_L02b, 16.52, 11.00,  0.00,  0.12,  -3.0, -1.5, 15.82, 17.18, 'calm_unison',  0.18, 0.14,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.65}),
-    (p_L03a, 19.26, 11.82,  0.00,  0.10, -22.0, -1.5, 18.34, 20.16, 'calm_rise',    0.30, 0.22,
+    (p_L03a, 19.26, 11.82,  0.00,  0.10,  +3.0, -1.5, 18.34, 20.16, 'calm_rise',    0.30, 0.22,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.12}),
-    (p_L03b, 21.25,  9.62,  0.00,  0.10, +24.0, -1.5, 20.38, 22.12, 'calm_unison',  0.28, 0.22,
+    (p_L03b, 21.25,  9.62,  0.00,  0.10,  -3.0, -1.5, 20.38, 22.12, 'calm_unison',  0.28, 0.22,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.15}),
 ]
 _BEAT_WORLD_CENTERS = []
@@ -984,15 +984,16 @@ def eval_dynamic_props(fr, skip_tex=None):
     in_roof = (t >= 2.82)
     in_roof_upper = (t >= 17.00)
 
-    # V26 Fast-Shutter FPV Discipline: 0.085-0.090 on fast inter-beat swoops & facade launch, 0.12 during orbits, 0.15 in bedroom!
+    # V26.1 Fast-Shutter FPV Discipline: 0.080 on fast swoops & lyric exit tails, 0.095 during orbits, 0.15 in bedroom!
     in_spinner_hold = (2.60 <= t <= 3.15)
     scene.render.use_motion_blur = ALLOW_MB and (not in_spinner_hold)
     in_fast_swoop = (
-        (13.60 <= t <= 14.20) or (15.52 <= t <= 15.92)
-        or (17.10 <= t <= 18.38) or (20.04 <= t <= 20.44)
+        (13.70 <= t <= 14.16) or (15.62 <= t <= 15.90)
+        or (17.14 <= t <= 18.36) or (20.12 <= t <= 20.44)
     )
+    in_lyric_exit = any((_b[8] - _b[11]) <= t < _b[8] for _b in ACT1_BEATS)
     in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT1_BEATS)
-    scene.render.motion_blur_shutter = 0.085 if in_fast_swoop else (0.12 if in_active_lyric else 0.15)
+    scene.render.motion_blur_shutter = 0.080 if (in_fast_swoop or in_lyric_exit) else (0.095 if in_active_lyric else 0.15)
 
     # Smooth continuous cinema DoF curve
     cam_data.dof.use_dof = True
@@ -1473,24 +1474,28 @@ if MODE == "probe":
         nm in bpy.data.objects for nm in ("DawnTowerBalconies", "DawnTowerSteel", "DawnTowerGlass", "DawnTowerACUnits", "DawnTowerCrownLouvers", "DawnSouthParapetCoping")
     ) and no_old_skybridge
 
-    eval_dynamic_props(int(round(18.10 * FPS)), skip_tex=True)
-    bpy.context.view_layer.update()
-    _dg_181 = bpy.context.evaluated_depsgraph_get()
-    _frame_181 = [cam_obj.matrix_world @ v for v in cam_data.view_frame(scene=scene)]
-    _cam_o_181 = cam_obj.matrix_world.translation
-    _tot_181, _blk_181 = 0, 0
-    for _iu in range(7):
-        _uu = 0.1 + 0.8 * (_iu / 6.0)
-        for _iv in range(5):
-            _vv = 0.1 + 0.8 * (_iv / 4.0)
-            _pt_top = _frame_181[3].lerp(_frame_181[0], _uu)
-            _pt_bot = _frame_181[2].lerp(_frame_181[1], _uu)
-            _rd_g = (_pt_bot.lerp(_pt_top, _vv) - _cam_o_181).normalized()
-            _tot_181 += 1
-            _hg, _, _, _, _og, _ = scene.ray_cast(_dg_181, _cam_o_181, _rd_g, distance=60.0)
-            if _hg and _og and _og.name in ("DawnDeck", "DawnSupportTower"):
-                _blk_181 += 1
-    climb_underside_ratio = _blk_181 / float(max(1, _tot_181))
+    def _probe_parapet_ratio(t_chk):
+        eval_dynamic_props(int(round(t_chk * FPS)), skip_tex=True)
+        bpy.context.view_layer.update()
+        _dg_p = bpy.context.evaluated_depsgraph_get()
+        _fr_p = [cam_obj.matrix_world @ v for v in cam_data.view_frame(scene=scene)]
+        _co_p = cam_obj.matrix_world.translation
+        _tot_p, _blk_p = 0, 0
+        for _iu in range(7):
+            _uu = 0.1 + 0.8 * (_iu / 6.0)
+            for _iv in range(5):
+                _vv = 0.1 + 0.8 * (_iv / 4.0)
+                _pt_top = _fr_p[3].lerp(_fr_p[0], _uu)
+                _pt_bot = _fr_p[2].lerp(_fr_p[1], _uu)
+                _rd_g = (_pt_bot.lerp(_pt_top, _vv) - _co_p).normalized()
+                _tot_p += 1
+                _hg, _, _, _, _og, _ = scene.ray_cast(_dg_p, _co_p, _rd_g, distance=60.0)
+                if _hg and _og and _og.name in ("DawnDeck", "DawnSupportTower", "DawnSouthParapet", "DawnSouthParapetCoping"):
+                    _blk_p += 1
+        return _blk_p / float(max(1, _tot_p))
+
+    climb_underside_180 = _probe_parapet_ratio(18.00)
+    climb_underside_ratio = _probe_parapet_ratio(18.10)
     cam_z_1808 = eval_act1_camera(18.08)[0].z
     mist_zmax = max(
         (max((p.z for p in _world_verts(bpy.data.objects[nm])), default=-99.0) for nm in ("TkyMist_0", "TkyMist_1") if nm in bpy.data.objects),
@@ -1525,6 +1530,7 @@ if MODE == "probe":
         and tower_grounded_ok
         and tower_l02b_dim_ok
         and tokyo_tower_3tier_ok
+        and climb_underside_180 <= 0.26
         and climb_underside_ratio <= 0.15
         and cam_z_1808 >= 30.2
         and mist_zmax <= 16.5
@@ -1536,7 +1542,7 @@ if MODE == "probe":
         f"desk_ymax={yt_desk_ymax:.2f} apt_copl={apt_front_coplanar} st_iso={yt_studio_light_isolated} "
         f"bw_gi={apt_backwall_gi_ok} pend330={pendant_block_330} bed(pitch={bed_mean_pitch:+.1f}d,ph={phone_min_dist:.2f}m,em={_ph_em:.1f}) | "
         f"tower3tier(ok={tokyo_tower_3tier_ok},zmin={tower_zmin:.1f}m<=-14,l02b_em={_tw_dim_em:.2f}<=0.25,popin={tower_popin_11s}) "
-        f"climb181={climb_underside_ratio*100:.0f}%(<=15%) z1808={cam_z_1808:.1f}m(>=30.2) mist_z={mist_zmax:.1f}m "
+        f"climb(180={climb_underside_180*100:.0f}%<=26%,181={climb_underside_ratio*100:.0f}%<=15%) z1808={cam_z_1808:.1f}m(>=30.2) mist_z={mist_zmax:.1f}m "
         f"bb_peek={roof_bb_edge_peek_18_20} -> {'PASS' if ok_v26 else 'FAIL'}",
         flush=True,
     )
@@ -1705,13 +1711,16 @@ if MODE == "probe":
         f_ent0 = max(0, int(round((t_min_b + 0.05) * FPS)))
         f_r0 = int(round(t_all_set * FPS))
         f_r1 = int(round((t_max_b - xd_b) * FPS))
-        # Also verify margin u/v through 70% of exit phase AND entrance smear starting at t_min+0.05s!
+        # V26.1 Full-Exit Smear & Symmetric Text-Normal View Angle Audit through FULL exit (t_max)!
         f_r1_ext = min(TOTAL_FRAMES, int(round((t_max_b - 0.30 * xd_b) * FPS)))
+        f_exit_end = min(TOTAL_FRAMES, int(round(t_max_b * FPS)))
         u_lo, u_hi, v_lo, v_hi = 9.0, -9.0, 9.0, -9.0
         sub_v_lo, sub_v_hi = 9.0, -9.0
         h_hold = 0.0
         max_smear = 0.0
         ent_smear = 0.0
+        exit_smear = 0.0
+        max_view_ang = 0.0
         max_ang = 0.0
         rib_hits = 0
         wire_hits = 0
@@ -1719,10 +1728,12 @@ if MODE == "probe":
         bb_far_note = {}
         prev_ctr = None
         prev_fwd = None
-        for fr_r in range(f_ent0, max(f_r0, f_r1_ext) + 1):
+        for fr_r in range(f_ent0, max(f_r0, f_exit_end) + 1):
             t_r = fr_r / float(FPS)
             in_ent_phase = (fr_r < f_r0)
             in_read_core = (f_r0 <= fr_r <= f_r1)
+            in_margin_win = (f_r0 <= fr_r <= f_r1_ext)
+            in_exit_phase = (fr_r > f_r1)
             eval_dynamic_props(fr_r, skip_tex=True)
             bpy.context.view_layer.update()
             cp_r, cl_r, _, _ = eval_act1_camera(t_r, fr_int=fr_r)
@@ -1737,21 +1748,28 @@ if MODE == "probe":
                 return [mw_m @ Vector(_c) for _c in o_m.bound_box]
             rom_pts = []
             for ce in p_ent["chars"]:
-                if (not ce["obj"].hide_render) and ce["obj"].scale.x > 0.02:
+                if (not ce["obj"].hide_render) and ce["obj"].scale.x > 0.05:
                     rom_pts.extend(_fast_bb(ce["obj"]))
             sub_pts = _fast_bb(p_ent["id_obj"]) if (p_ent.get("id_obj") and not p_ent["id_obj"].hide_render) else []
             rb = _bb2(_proj_uvz(rom_pts))
             sb = _bb2(_proj_uvz(sub_pts))
             if not rb:
+                prev_ctr = None
                 continue
-            if not in_ent_phase:
+            if in_margin_win:
                 u_lo = min(u_lo, rb[0]); u_hi = max(u_hi, rb[1])
                 v_lo = min(v_lo, rb[2]); v_hi = max(v_hi, rb[3])
             if in_read_core and sb:
                 sub_v_lo = min(sub_v_lo, sb[2]); sub_v_hi = max(sub_v_hi, sb[3])
             if in_read_core and (abs(t_r - t_hold) <= (0.6 / float(FPS)) or h_hold == 0.0):
                 h_hold = max(h_hold, rb[3] - rb[2])
-            # V26 Honest Fixed-Span 3-Point Text-Surface Smear Audit (rigid left + center + right phrase anchors x shutter, immune to stagger!)
+            # Exact 3D Text Surface Normal Viewing Angle (front face = local -Y -> must stay <= 22.0 deg!)
+            _txt_n = -(p_ent["root"].matrix_world.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+            _to_cam_v = (cp_r - p_ent["root"].matrix_world.translation).normalized()
+            _vang = math.degrees(_txt_n.angle(_to_cam_v))
+            if _vang > max_view_ang:
+                max_view_ang = _vang
+            # V26.1 Honest Fixed-Span 3-Point Text-Surface Smear Audit through FULL exit (left + center + right x shutter!)
             _xs_loc = [float(ce["obj"].location.x) for ce in p_ent["chars"]]
             _hw_loc = max(0.5, 0.5 * (max(_xs_loc) - min(_xs_loc))) if _xs_loc else 1.0
             _mw_p = p_ent["root"].matrix_world
@@ -1775,6 +1793,8 @@ if MODE == "probe":
                     if sm_r > ent_smear: ent_smear = sm_r
                 elif in_read_core:
                     if sm_r > max_smear: max_smear = sm_r
+                elif in_exit_phase:
+                    if sm_r > exit_smear: exit_smear = sm_r
             prev_ctr = _cur_uvs
 
             if in_read_core and t_r < 17.45:
@@ -1871,7 +1891,8 @@ if MODE == "probe":
         ok_v = (v_lo >= 0.20 and v_hi <= 0.90)
         ok_subv = (sub_v_lo >= 0.11)
         ok_h = (h_hold >= 0.095)
-        ok_sm = (max_smear <= 5.5 and ent_smear <= 6.5)
+        ok_sm = (max_smear <= 4.5 and exit_smear <= 4.5 and ent_smear <= 4.5)
+        ok_vang = (max_view_ang <= 22.0)
         ok_ang = (max_ang <= 45.0)
         ok_rib = (rib_hits == 0 and wire_hits == 0)
         ok_bb = (len(bb_ov_max) == 0)
@@ -1884,16 +1905,16 @@ if MODE == "probe":
             f"[{lbl:5s} read={t_all_set:5.2f}..{t_max_b-xd_b:5.2f}s hold={full_hold:.2f}s "
             f"{sty_b:12s}->{ex_lbl:14s}] "
             f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
-            f"H={h_hold*100:.1f}% sm={max_smear:3.1f}/{ent_smear:3.1f}px ang={max_ang:4.1f}d/s rib={rib_hits} wire={wire_hits} "
+            f"H={h_hold*100:.1f}% sm={max_smear:3.1f}/{exit_smear:3.1f}/{ent_smear:3.1f}px vang={max_view_ang:4.1f}d(<=22) ang={max_ang:4.1f}d/s rib={rib_hits} wire={wire_hits} "
             f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f},{sub_a_tail:.2f},d={exit_desync_ms:.0f}ms,gh={sub_ghost_hits}) kar={kar_delta:.2f}"
         )
         if bb_ov_max:
             msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
         if bb_far_note:
             msg += " far_bokeh=" + str(bb_far_note)
-        if not (ok_u and ok_v and ok_subv and ok_h and ok_sm and ok_ang and ok_rib and ok_bb and ok_hold and ok_sub3a and ok_kar and ok_uni):
+        if not (ok_u and ok_v and ok_subv and ok_h and ok_sm and ok_vang and ok_ang and ok_rib and ok_bb and ok_hold and ok_sub3a and ok_kar and ok_uni):
             fails = [k for k, ok in (
-                ("u", ok_u), ("v", ok_v), ("subv", ok_subv), ("H", ok_h), ("smear", ok_sm),
+                ("u", ok_u), ("v", ok_v), ("subv", ok_subv), ("H", ok_h), ("smear", ok_sm), ("vang", ok_vang),
                 ("ang", ok_ang), ("rib", ok_rib), ("bb", ok_bb), ("hold", ok_hold), ("sub3A", ok_sub3a), ("karaoke", ok_kar), ("unison", ok_uni),
             ) if not ok]
             msg += f" !!FAIL:{','.join(fails)}!!"
