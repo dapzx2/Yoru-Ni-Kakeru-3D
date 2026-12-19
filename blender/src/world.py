@@ -125,6 +125,11 @@ def am_cam_settle(x):
     x = clamp01(x)
     return 0.82 * x + 0.18 * cubic_bezier_ease(0.28, 0.42, 0.38, 1.00, x)
 
+def am_cam_snap(x):
+    """Alight Motion 130-BPM inter-clause snap: 0.44 bezier weight, v_peak <= 1.64x, long smooth landing (ZERO JJ!)."""
+    x = clamp01(x)
+    return 0.56 * x + 0.44 * cubic_bezier_ease(0.46, 0.00, 0.30, 1.00, x)
+
 def catmull_rom(p0, p1, p2, p3, u):
     u2 = u * u
     u3 = u2 * u
@@ -169,6 +174,8 @@ def eval_keyed_spline(keys, t, vec=True, centripetal=False):
                 u = am_cam_glide(raw_u)
             elif mode == 'am_settle':
                 u = am_cam_settle(raw_u)
+            elif mode == 'am_snap':
+                u = am_cam_snap(raw_u)
             elif mode == 'whip_in':
                 u = cam_whip_in(raw_u)
             elif mode == 'whip_out':
@@ -208,7 +215,7 @@ def eval_keyed_spline(keys, t, vec=True, centripetal=False):
                     p3 = p2 + (p2 - p1)
                 return centripetal_catmull_rom(p0, p1, p2, p3, u, alpha=0.5)
             # Clamp neighbor control points cleanly (allows silky continuous C1 arcs without recoil!)
-            clamp_fac = 1.45 if mode in ('flow', 'silk', 'whip_in', 'whip_out', 'arrive', 'am_glide', 'am_settle') else 1.2
+            clamp_fac = 1.45 if mode in ('flow', 'silk', 'whip_in', 'whip_out', 'arrive', 'am_glide', 'am_settle', 'am_snap') else 1.2
             d_prev = (p1 - p0).length
             d_next = (p3 - p2).length
             if d_prev > seg_len * clamp_fac:
@@ -2114,8 +2121,9 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
     box("AptWainL",    (-width*0.5 + 0.165, y_mid, z_fl + 1.08),  (0.028, length - 0.6, 0.045), mat_wainscot, bev_w=0.006)
     box("AptCoveNeonL", (-width*0.5 + 0.18, y_mid + 0.5, z_fl + height - 0.18), (0.025, length - 2.2, 0.028), mat_neon_pink)
     box("AptCoveNeonR", ( width*0.5 - 0.18, y_mid + 0.5, z_fl + height - 0.18), (0.025, length - 2.2, 0.028), mat_neon_pink)
-    for by in (y_start + 5.2, y_start + 11.4):
-        box(f"CeilBeam_{by}", (0.0, by, z_fl + height - 0.15), (width - 0.2, 0.18, 0.14), mat_ink_trim, bev_w=0.01)
+    # Symmetrical recessed blush-plaster ceiling beams (5.6m / 5.8m / 5.6m thirds; zero dark-navy top-edge clip during 3.35-3.65s portal entry!)
+    for by in (y_start + 5.6, y_start + 11.4):
+        box(f"CeilBeam_{by}", (0.0, by, z_fl + height - 0.135), (width - 0.22, 0.16, 0.09), mat_wainscot, bev_w=0.008)
 
     # 2. ICONIC PANELED JAPANESE INTERIOR DOOR ON LEFT WALL (Official MV 00:32-00:48!)
     dx_w = -width * 0.5 + 0.165
@@ -2482,11 +2490,17 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
             ph_frame = build_oled_frame(
                 "AptSayonaraPhone", col, w=0.1294, h=0.230, depth=0.011, radius=0.016, bezel_pad=0.006,
                 image_path=fp_phone, bezel_color=(0.04, 0.05, 0.08, 1.0), bezel_rough=0.22, bezel_metal=0.88,
-                emission_strength=1.35, physical_glass=True
+                emission_strength=3.20, physical_glass=True
             )
             ph_frame["root"].location = (ct_x + 0.18, ct_y - 0.10, ct_top + 0.009)
             ph_frame["root"].rotation_euler = (math.radians(-90.0), 0.0, math.radians(-26.0))
             ph_frame["root"].parent = root
+            ld_ph = bpy.data.lights.new("AptPhoneBounce", type='POINT')
+            ld_ph.energy = 7.5; ld_ph.shadow_soft_size = 0.10; ld_ph.color = (0.86, 0.90, 1.00)
+            lo_ph = bpy.data.objects.new("AptPhoneBounce", ld_ph)
+            lo_ph.location = (ct_x + 0.18, ct_y - 0.10, ct_top + 0.085)
+            lo_ph.visible_camera = False; lo_ph.visible_glossy = True
+            link_obj(lo_ph, col); lo_ph.parent = root
 
     # 8F. Delicate Scattered Nina Ai Magenta-Sakura Petals around Pedestal Table Base (MV signature accent!)
     mat_floor_petal = make_pbr_mat("MVFloorPetalMagenta", (0.94, 0.22, 0.46, 1.0), metallic=0.0, roughness=0.68, coat=0.0,
@@ -2516,13 +2530,13 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
             if ch.type == 'MESH':
                 ch.visible_shadow = False
     ld_pend = bpy.data.lights.new("AptPendantGlow", type='POINT')
-    ld_pend.energy = 85.0; ld_pend.shadow_soft_size = 0.42; ld_pend.color = (1.0, 0.80, 0.72)
+    ld_pend.energy = 72.0; ld_pend.shadow_soft_size = 0.42; ld_pend.color = (1.0, 0.80, 0.72)
     lo_pend = bpy.data.objects.new("AptPendantGlow", ld_pend)
     lo_pend.location = (ct_x, ct_y, z_fl + height - 1.04)
     lo_pend.visible_glossy = False
     link_obj(lo_pend, col); lo_pend.parent = root
 
-    # --- OFFICIAL MV SOFT STYLIZED ANIME-3D CYCLES LIGHTING (ALL-SOFT, WARM SAKURA SUNLIGHT vs COOL TEAL SHADOWS!) ---
+    # --- OFFICIAL MV SOFT STYLIZED ANIME-3D CYCLES LIGHTING (BALANCED DYNAMIC RANGE + CLEAN PASTEL SHADOW DEPTH!) ---
     def add_area(nm, loc, rot, sx, sy, energy, col_rgb):
         ld = bpy.data.lights.new(nm, type='AREA')
         ld.shape = 'RECTANGLE'; ld.size = sx; ld.size_y = sy
@@ -2534,30 +2548,30 @@ def build_hyperreal_apartment(col, cc0_dir, tex_assets_dir=None, y_start=9.0, le
 
     # Cozy soft diffused glow from the Classic Flared-Shade Bedside Lamp!
     ld_bl = bpy.data.lights.new("MVBedLampGlow", type='POINT')
-    ld_bl.energy = 115.0; ld_bl.shadow_soft_size = 0.38; ld_bl.color = (1.0, 0.78, 0.68)
+    ld_bl.energy = 95.0; ld_bl.shadow_soft_size = 0.38; ld_bl.color = (1.0, 0.78, 0.68)
     lo_bl = bpy.data.objects.new("MVBedLampGlow", ld_bl)
     lo_bl.location = (lamp_nx - 0.05, lamp_ny, ns_top + 0.40)
     lo_bl.visible_glossy = False
     link_obj(lo_bl, col); lo_bl.parent = root
 
-    # Soft Overhead Ambient Sakura-Blush Wash (all-soft, ZERO harsh specular glare!)
+    # Moderate Overhead Ambient Sakura-Blush Wash (-46%: preserves soft pastel pink-blue & OIDN-clean shadows!)
     cove_l = add_area("AptSakuraCoveFill", (0.0, y_start + 8.8, z_fl + height - 0.32),
-                      (0.0, 0.0, 0.0), 5.6, 9.5, 195.0, (1.0, 0.64, 0.76))
+                      (0.0, 0.0, 0.0), 5.6, 9.5, 105.0, (1.0, 0.62, 0.76))
     cove_l.visible_camera = False; cove_l.visible_glossy = False
 
-    # Soft cool aqua-teal twilight fill balancing the bed, pedestal table & paneled door
+    # Moderate cool aqua-teal twilight fill (-48%: sculpts bed, pedestal table & paneled door without flattening!)
     sf_l = add_area("AptRoomSoftFill", (-0.8, y_start + 4.2, z_fl + 2.4),
-             (math.radians(74.0), 0.0, math.radians(-16.0)), 4.6, 2.8, 135.0, (0.68, 0.88, 0.96))
+             (math.radians(74.0), 0.0, math.radians(-16.0)), 4.6, 2.8, 70.0, (0.64, 0.86, 0.96))
     sf_l.visible_glossy = False; sf_l.visible_camera = False
 
-    # Official MV Aqua-Teal twilight moonlight streaming IN through balcony curtains!
+    # Sculpted Official MV Aqua-Teal twilight moonlight shaft streaming IN through balcony curtains!
     moon_l = add_area("AptMoonStream", (0.0, y_start + length + 0.6, z_fl + 2.2),
-                      (math.radians(-78.0), 0.0, 0.0), 5.2, 3.0, 210.0, (0.44, 0.84, 0.94))
+                      (math.radians(-78.0), 0.0, 0.0), 3.6, 2.4, 185.0, (0.38, 0.82, 0.98))
     moon_l.visible_glossy = False
 
-    # Soft Coral-Sakura screen bounce from 65" OLED TV into the bedroom!
+    # Focused Coral-Sakura screen bounce from 65" OLED TV into the bedroom!
     mv_b = add_area("AptMVBounce", (-2.2, y_start + 7.8, 0.25),
-                    (math.radians(90.0), 0.0, math.radians(48.0)), 2.4, 1.4, 95.0, (1.0, 0.54, 0.72))
+                    (math.radians(90.0), 0.0, math.radians(48.0)), 2.4, 1.4, 75.0, (1.0, 0.52, 0.72))
     mv_b.visible_camera = False; mv_b.visible_glossy = False
 
     # --- DEEP FLOOR-TO-CEILING BALCONY WINDOW PORTAL AT Y = y_start + length (Y = 26.0) ---
@@ -3157,6 +3171,178 @@ def make_dawn_neighbor_mat(name="DawnNeighborGlassMat"):
     bsdf.inputs["Emission Strength"].default_value = 0.26
     return mat
 
+# Shared Front-Left Low-Angle (~17 deg) Sunrise Direction & Procedural Dawn Sky Shader (1:1 identical across Act I & Act II!)
+DAWN_SUN_TO_DIR = Vector((-0.39, 0.87, 0.292)).normalized()
+DAWN_SUN_RAY_DIR = (-DAWN_SUN_TO_DIR).normalized()
+
+def build_shared_world_sky_cam(wnt, w_tc, w_sep):
+    """
+    V25/V11 Shared Procedural Sky Camera Branch (0ms Cycles overhead, ZERO Volume Scatter blotches!):
+    - Correct World ray-Z horizon-to-zenith range (-0.02..+0.48) so apricot->sakura->lavender->indigo gradient fills viewport!
+    - Procedural Front-Left Low-Angle (~17 deg) Sunrise Corona Glow (wide atmospheric haze + soft golden sun core).
+    - 2-Octave Perspective-Foreshortened Backlit Cloud Bands (cumulus bands + high cirrus wisps + sunlit gold rim).
+    """
+    sky_map = wnt.nodes.new("ShaderNodeMapRange")
+    sky_map.clamp = True
+    sky_map.inputs["From Min"].default_value = -0.02
+    sky_map.inputs["From Max"].default_value = 0.48
+    sky_map.inputs["To Min"].default_value = 0.0
+    sky_map.inputs["To Max"].default_value = 1.0
+    wnt.links.new(w_sep.outputs["Z"], sky_map.inputs["Value"])
+
+    rmp_sky = wnt.nodes.new("ShaderNodeValToRGB")
+    rmp_sky.color_ramp.interpolation = 'EASE'
+    rmp_sky.color_ramp.elements[0].position = 0.00
+    rmp_sky.color_ramp.elements[0].color = (1.00, 0.50, 0.44, 1.0)
+    e_mid1 = rmp_sky.color_ramp.elements.new(0.28)
+    e_mid1.color = (0.98, 0.56, 0.68, 1.0)
+    e_mid2 = rmp_sky.color_ramp.elements.new(0.62)
+    e_mid2.color = (0.56, 0.52, 0.84, 1.0)
+    rmp_sky.color_ramp.elements[-1].position = 1.00
+    rmp_sky.color_ramp.elements[-1].color = (0.14, 0.28, 0.68, 1.0)
+    wnt.links.new(sky_map.outputs["Result"], rmp_sky.inputs["Fac"])
+
+    sun_dot = wnt.nodes.new("ShaderNodeVectorMath")
+    sun_dot.operation = 'DOT_PRODUCT'
+    sun_dot.inputs[1].default_value = (DAWN_SUN_TO_DIR.x, DAWN_SUN_TO_DIR.y, DAWN_SUN_TO_DIR.z)
+    wnt.links.new(w_tc.outputs["Generated"], sun_dot.inputs[0])
+
+    sun_clamp = wnt.nodes.new("ShaderNodeClamp")
+    sun_clamp.inputs["Min"].default_value = 0.0
+    sun_clamp.inputs["Max"].default_value = 1.0
+    wnt.links.new(sun_dot.outputs["Value"], sun_clamp.inputs["Value"])
+
+    corona_u = wnt.nodes.new("ShaderNodeValue")
+    corona_u.outputs[0].default_value = 0.0
+
+    haze_pow = wnt.nodes.new("ShaderNodeMath"); haze_pow.operation = 'POWER'; haze_pow.inputs[1].default_value = 5.0
+    wnt.links.new(sun_clamp.outputs["Result"], haze_pow.inputs[0])
+    haze_fac = wnt.nodes.new("ShaderNodeMath"); haze_fac.operation = 'MULTIPLY'
+    wnt.links.new(haze_pow.outputs["Value"], haze_fac.inputs[0])
+    wnt.links.new(corona_u.outputs[0], haze_fac.inputs[1])
+    haze_scl = wnt.nodes.new("ShaderNodeMath"); haze_scl.operation = 'MULTIPLY'; haze_scl.inputs[1].default_value = 0.42
+    wnt.links.new(haze_fac.outputs["Value"], haze_scl.inputs[0])
+
+    mix_haze = wnt.nodes.new("ShaderNodeMix"); mix_haze.data_type = 'RGBA'; mix_haze.blend_type = 'ADD'
+    mix_haze.inputs[7].default_value = (1.00, 0.64, 0.40, 1.0)
+    wnt.links.new(haze_scl.outputs["Value"], mix_haze.inputs[0])
+    wnt.links.new(rmp_sky.outputs["Color"], mix_haze.inputs[6])
+
+    core_pow = wnt.nodes.new("ShaderNodeMath"); core_pow.operation = 'POWER'; core_pow.inputs[1].default_value = 26.0
+    wnt.links.new(sun_clamp.outputs["Result"], core_pow.inputs[0])
+    core_fac = wnt.nodes.new("ShaderNodeMath"); core_fac.operation = 'MULTIPLY'
+    wnt.links.new(core_pow.outputs["Value"], core_fac.inputs[0])
+    wnt.links.new(corona_u.outputs[0], core_fac.inputs[1])
+    core_scl = wnt.nodes.new("ShaderNodeMath"); core_scl.operation = 'MULTIPLY'; core_scl.inputs[1].default_value = 0.78
+    wnt.links.new(core_fac.outputs["Value"], core_scl.inputs[0])
+
+    mix_core = wnt.nodes.new("ShaderNodeMix"); mix_core.data_type = 'RGBA'; mix_core.blend_type = 'ADD'
+    mix_core.inputs[7].default_value = (1.00, 0.88, 0.66, 1.0)
+    wnt.links.new(core_scl.outputs["Value"], mix_core.inputs[0])
+    wnt.links.new(mix_haze.outputs[2], mix_core.inputs[6])
+
+    z_pos = wnt.nodes.new("ShaderNodeMath"); z_pos.operation = 'MAXIMUM'; z_pos.inputs[1].default_value = 0.0
+    wnt.links.new(w_sep.outputs["Z"], z_pos.inputs[0])
+    z_den = wnt.nodes.new("ShaderNodeMath"); z_den.operation = 'ADD'; z_den.inputs[1].default_value = 0.18
+    wnt.links.new(z_pos.outputs["Value"], z_den.inputs[0])
+    u_div = wnt.nodes.new("ShaderNodeMath"); u_div.operation = 'DIVIDE'
+    v_div = wnt.nodes.new("ShaderNodeMath"); v_div.operation = 'DIVIDE'
+    wnt.links.new(w_sep.outputs["X"], u_div.inputs[0]); wnt.links.new(z_den.outputs["Value"], u_div.inputs[1])
+    wnt.links.new(w_sep.outputs["Y"], v_div.inputs[0]); wnt.links.new(z_den.outputs["Value"], v_div.inputs[1])
+    cld_uv = wnt.nodes.new("ShaderNodeCombineXYZ")
+    wnt.links.new(u_div.outputs["Value"], cld_uv.inputs["X"])
+    wnt.links.new(v_div.outputs["Value"], cld_uv.inputs["Y"])
+
+    c1_mp = wnt.nodes.new("ShaderNodeMapping")
+    c1_mp.inputs["Scale"].default_value = (0.58, 0.34, 1.0)
+    c1_mp.inputs["Location"].default_value = (1.4, -0.8, 0.0)
+    wnt.links.new(cld_uv.outputs["Vector"], c1_mp.inputs["Vector"])
+    c1_ns = wnt.nodes.new("ShaderNodeTexNoise")
+    c1_ns.inputs["Scale"].default_value = 1.45
+    c1_ns.inputs["Detail"].default_value = 5.0
+    c1_ns.inputs["Roughness"].default_value = 0.58
+    wnt.links.new(c1_mp.outputs["Vector"], c1_ns.inputs["Vector"])
+    c1_rmp = wnt.nodes.new("ShaderNodeValToRGB")
+    c1_rmp.color_ramp.elements[0].position = 0.48; c1_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    c1_rmp.color_ramp.elements[1].position = 0.78; c1_rmp.color_ramp.elements[1].color = (0.68, 0.68, 0.68, 1.0)
+    wnt.links.new(c1_ns.outputs["Fac"], c1_rmp.inputs["Fac"])
+
+    c2_mp = wnt.nodes.new("ShaderNodeMapping")
+    c2_mp.inputs["Scale"].default_value = (1.35, 0.72, 1.0)
+    c2_mp.inputs["Location"].default_value = (-2.1, 1.3, 0.0)
+    wnt.links.new(cld_uv.outputs["Vector"], c2_mp.inputs["Vector"])
+    c2_ns = wnt.nodes.new("ShaderNodeTexNoise")
+    c2_ns.inputs["Scale"].default_value = 2.60
+    c2_ns.inputs["Detail"].default_value = 6.0
+    c2_ns.inputs["Roughness"].default_value = 0.64
+    wnt.links.new(c2_mp.outputs["Vector"], c2_ns.inputs["Vector"])
+    c2_rmp = wnt.nodes.new("ShaderNodeValToRGB")
+    c2_rmp.color_ramp.elements[0].position = 0.55; c2_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    c2_rmp.color_ramp.elements[1].position = 0.84; c2_rmp.color_ramp.elements[1].color = (0.42, 0.42, 0.42, 1.0)
+    wnt.links.new(c2_ns.outputs["Fac"], c2_rmp.inputs["Fac"])
+
+    c_sum = wnt.nodes.new("ShaderNodeMath"); c_sum.operation = 'ADD'; c_sum.use_clamp = True
+    wnt.links.new(c1_rmp.outputs["Color"], c_sum.inputs[0])
+    wnt.links.new(c2_rmp.outputs["Color"], c_sum.inputs[1])
+
+    alt_in = wnt.nodes.new("ShaderNodeMapRange"); alt_in.clamp = True
+    alt_in.inputs["From Min"].default_value = 0.01
+    alt_in.inputs["From Max"].default_value = 0.11
+    alt_in.inputs["To Min"].default_value = 0.0
+    alt_in.inputs["To Max"].default_value = 1.0
+    wnt.links.new(w_sep.outputs["Z"], alt_in.inputs["Value"])
+
+    cld_strength = wnt.nodes.new("ShaderNodeValue")
+    cld_strength.outputs[0].default_value = 0.34
+    c_m1 = wnt.nodes.new("ShaderNodeMath"); c_m1.operation = 'MULTIPLY'
+    wnt.links.new(c_sum.outputs["Value"], c_m1.inputs[0])
+    wnt.links.new(alt_in.outputs["Result"], c_m1.inputs[1])
+    c_m2 = wnt.nodes.new("ShaderNodeMath"); c_m2.operation = 'MULTIPLY'; c_m2.use_clamp = True
+    wnt.links.new(c_m1.outputs["Value"], c_m2.inputs[0])
+    wnt.links.new(cld_strength.outputs[0], c_m2.inputs[1])
+
+    rim_pow = wnt.nodes.new("ShaderNodeMath"); rim_pow.operation = 'POWER'; rim_pow.inputs[1].default_value = 2.6
+    wnt.links.new(sun_clamp.outputs["Result"], rim_pow.inputs[0])
+    rim_u = wnt.nodes.new("ShaderNodeMath"); rim_u.operation = 'MULTIPLY'
+    wnt.links.new(rim_pow.outputs["Value"], rim_u.inputs[0])
+    wnt.links.new(corona_u.outputs[0], rim_u.inputs[1])
+
+    cld_tint_mix = wnt.nodes.new("ShaderNodeMix"); cld_tint_mix.data_type = 'RGBA'
+    cld_tint_mix.inputs[6].default_value = (0.94, 0.72, 0.80, 1.0)
+    cld_tint_mix.inputs[7].default_value = (1.00, 0.88, 0.72, 1.0)
+    wnt.links.new(rim_u.outputs["Value"], cld_tint_mix.inputs[0])
+
+    cld_mix = wnt.nodes.new("ShaderNodeMix"); cld_mix.data_type = 'RGBA'
+    wnt.links.new(c_m2.outputs["Value"], cld_mix.inputs[0])
+    wnt.links.new(mix_core.outputs[2], cld_mix.inputs[6])
+    wnt.links.new(cld_tint_mix.outputs[2], cld_mix.inputs[7])
+
+    bg_cam = wnt.nodes.new("ShaderNodeBackground")
+    bg_cam.inputs["Strength"].default_value = 1.32
+    wnt.links.new(cld_mix.outputs[2], bg_cam.inputs["Color"])
+
+    return {
+        "rmp_sky": rmp_sky,
+        "corona_u": corona_u,
+        "cld_strength": cld_strength,
+        "cld_tint_mix": cld_tint_mix,
+        "cld_mix": cld_mix,
+        "bg_cam": bg_cam,
+    }
+
+def update_shared_world_sky_cam(sky_nodes, c0, c1, c2, c3, cloud_body, cloud_rim, cloud_str, corona_fac, bg_strength):
+    """Updates shared procedural world sky identically in Act I & Act II (exact pixel-match at 22.20s seam!)."""
+    els = sky_nodes["rmp_sky"].color_ramp.elements
+    els[0].color = (c0[0], c0[1], c0[2], 1.0)
+    els[1].color = (c1[0], c1[1], c1[2], 1.0)
+    els[2].color = (c2[0], c2[1], c2[2], 1.0)
+    els[3].color = (c3[0], c3[1], c3[2], 1.0)
+    sky_nodes["cld_tint_mix"].inputs[6].default_value = (cloud_body[0], cloud_body[1], cloud_body[2], 1.0)
+    sky_nodes["cld_tint_mix"].inputs[7].default_value = (cloud_rim[0], cloud_rim[1], cloud_rim[2], 1.0)
+    sky_nodes["cld_strength"].outputs[0].default_value = float(cloud_str)
+    sky_nodes["corona_u"].outputs[0].default_value = float(corona_fac)
+    sky_nodes["bg_cam"].inputs["Strength"].default_value = float(bg_strength)
+
 def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100.0,
                                  support_tower_h=0.0, horizon_min_y_off=24.0, horizon_z_base=-12.5):
     root = bpy.data.objects.new("Zone3_HyperDawn_Root", None)
@@ -3164,33 +3350,45 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     tex_dir = os.path.join(cc0_dir, "textures")
     rng = random.Random(20200511)
 
-    # V12 OFFICIAL MV SAKURA DAWN PASTEL COLOR HARMONY (warm sunlit blush-lavender concrete + soft mauve shadows, ZERO gloomy black!)
+    # V25 BALANCED SAKURA DAWN CONCRETE (rich mauve-lavender shadows + sunlit blush highlights, ZERO washed-out blowout!)
     mat_deck = make_cc0_pbr_mat(
         "DawnConcreteDeck", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.32, 0.32, 0.32), tint=(0.98, 0.84, 0.88, 1.0), tint_fac=0.72,
-        rough_mult=0.88, rough_add=0.18, normal_str=1.20, coat=0.04, coat_rough=0.45, val_boost=1.55
+        scale=(0.32, 0.32, 0.32), tint=(0.96, 0.80, 0.86, 1.0), tint_fac=0.70,
+        rough_mult=0.88, rough_add=0.18, normal_str=1.22, coat=0.05, coat_rough=0.42, val_boost=1.24
     )
     mat_steel = make_pbr_mat("DawnGalvSteel", (0.78, 0.75, 0.80, 1.0), metallic=0.84, roughness=0.28, coat=0.18)
     mat_wire  = make_pbr_mat("DawnChainWire", (0.84, 0.80, 0.85, 1.0), metallic=0.88, roughness=0.24, coat=0.28)
-    # Atmospheric dawn skyline silhouette shader harmonized in rose-lavender sunrise mist!
+    # Atmospheric dawn skyline silhouette shader harmonized in rose-lavender sunrise mist + subtle lower horizon fog!
     mat_sil = bpy.data.materials.new("DawnSkylineSil")
     mat_sil.use_nodes = True
     ds_nt = mat_sil.node_tree
     ds_bsdf = ds_nt.nodes["Principled BSDF"]
-    ds_bsdf.inputs["Metallic"].default_value = 0.10
-    ds_bsdf.inputs["Roughness"].default_value = 0.72
+    ds_bsdf.inputs["Metallic"].default_value = 0.12
+    ds_bsdf.inputs["Roughness"].default_value = 0.70
     ds_tc = ds_nt.nodes.new("ShaderNodeTexCoord")
     ds_br = ds_nt.nodes.new("ShaderNodeTexBrick")
     ds_br.offset = 0.0; ds_br.inputs["Scale"].default_value = 1.6
     ds_br.inputs["Mortar Size"].default_value = 0.05
     ds_br.inputs["Brick Width"].default_value = 0.8; ds_br.inputs["Row Height"].default_value = 0.42
-    ds_br.inputs["Color1"].default_value = (0.56, 0.46, 0.58, 1.0)
-    ds_br.inputs["Color2"].default_value = (0.64, 0.54, 0.65, 1.0)
-    ds_br.inputs["Mortar"].default_value = (0.48, 0.40, 0.52, 1.0)
+    ds_br.inputs["Color1"].default_value = (0.50, 0.40, 0.56, 1.0)
+    ds_br.inputs["Color2"].default_value = (0.60, 0.48, 0.64, 1.0)
+    ds_br.inputs["Mortar"].default_value = (0.42, 0.34, 0.48, 1.0)
+    ds_sep = ds_nt.nodes.new("ShaderNodeSeparateXYZ")
+    ds_fog_map = ds_nt.nodes.new("ShaderNodeMapRange"); ds_fog_map.clamp = True
+    ds_fog_map.inputs["From Min"].default_value = -26.0
+    ds_fog_map.inputs["From Max"].default_value = -6.0
+    ds_fog_map.inputs["To Min"].default_value = 0.48
+    ds_fog_map.inputs["To Max"].default_value = 0.0
+    ds_fog_mix = ds_nt.nodes.new("ShaderNodeMix"); ds_fog_mix.data_type = 'RGBA'
+    ds_fog_mix.inputs[7].default_value = (0.14, 0.12, 0.24, 1.0)
     ds_nt.links.new(ds_tc.outputs["Object"], ds_br.inputs["Vector"])
-    ds_nt.links.new(ds_br.outputs["Color"], ds_bsdf.inputs["Base Color"])
-    ds_bsdf.inputs["Emission Color"].default_value = (0.86, 0.66, 0.74, 1.0)
-    ds_bsdf.inputs["Emission Strength"].default_value = 0.44
+    ds_nt.links.new(ds_tc.outputs["Object"], ds_sep.inputs["Vector"])
+    ds_nt.links.new(ds_sep.outputs["Z"], ds_fog_map.inputs["Value"])
+    ds_nt.links.new(ds_fog_map.outputs["Result"], ds_fog_mix.inputs[0])
+    ds_nt.links.new(ds_br.outputs["Color"], ds_fog_mix.inputs[6])
+    ds_nt.links.new(ds_fog_mix.outputs[2], ds_bsdf.inputs["Base Color"])
+    ds_bsdf.inputs["Emission Color"].default_value = (0.82, 0.60, 0.72, 1.0)
+    ds_bsdf.inputs["Emission Strength"].default_value = 0.36
 
     if support_tower_h > 0.5:
         # Solid 0.85m-thick architectural DawnDeck slab flush with tower footprint (X[-18..+18], Y[94..112], top Z=-0.85 -> ZERO black overhanging underside!)
@@ -3270,6 +3468,52 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         o_sh = bpy.data.objects.new("DawnSupportTower", m_sh)
         o_sh.data.materials.append(mat_shaft)
         link_obj(o_sh, col); o_sh.parent = root
+
+        # V25 ARCHITECTURAL SKYBRIDGE DETAIL (17.50-17.90s climb hero: curtain-wall mullions, recessed cobalt mirror band,
+        # underside steel X-truss & subtle cyan/sakura cornice trims; strictly Y in [94.08, 111.75], ZERO bright white windows!)
+        mat_sb_st = make_pbr_mat("DawnSkybridgeSteelMat", (0.048, 0.064, 0.112, 1.0), metallic=0.82, roughness=0.28, coat=0.24)
+        mat_sb_gl = make_pbr_mat("DawnSkybridgeGlassMat", (0.016, 0.042, 0.125, 1.0), metallic=0.38, roughness=0.09, coat=0.92,
+                                 emission=(0.025, 0.065, 0.165, 1.0), emission_str=0.08)
+        mat_sb_tc = make_pbr_mat("DawnSkybridgeCyanTrim", (0.30, 0.82, 0.98, 1.0), 0.0, 0.22, 0.0,
+                                 emission=(0.30, 0.82, 0.98, 1.0), emission_str=0.34)
+        mat_sb_ts = make_pbr_mat("DawnSkybridgeSakuraTrim", (0.98, 0.46, 0.66, 1.0), 0.0, 0.22, 0.0,
+                                 emission=(0.98, 0.46, 0.66, 1.0), emission_str=0.32)
+
+        def _sb_box(bmx, cx, cy, cz, sx, sy, sz, rot_y=0.0):
+            r = bmesh.ops.create_cube(bmx, size=1.0)
+            rm = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(rot_y, 4, 'Y')
+            for v in r["verts"]:
+                v.co = rm @ Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
+
+        bm_sbst, bm_sbgl, bm_sbtc, bm_sbts = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+        y_sf = y_center - 5.82
+        for mx_i in range(-8, 9):
+            mx = mx_i * 2.18
+            if abs(mx) <= 6.55:
+                _sb_box(bm_sbst, mx, y_sf, -6.60, 0.12, 0.16, 9.80)
+            else:
+                _sb_box(bm_sbst, mx, y_sf, -1.70 - min(28.0, h_flank) * 0.5, 0.14, 0.16, min(28.0, h_flank))
+        for sz_rib, thk_z in ((-11.38, 0.24), (-8.10, 0.20), (-5.00, 0.20), (-1.78, 0.26)):
+            _sb_box(bm_sbst, 0.0, y_sf - 0.02, sz_rib, 35.60, 0.22, thk_z)
+        for tx_bay in (-4.4, 0.0, 4.4):
+            _sb_box(bm_sbst, tx_bay, y_sf + 0.65, -11.42, 4.30, 0.18, 0.16, rot_y=math.radians(24.0))
+            _sb_box(bm_sbst, tx_bay, y_sf + 0.65, -11.42, 4.30, 0.18, 0.16, rot_y=math.radians(-24.0))
+        _sb_box(bm_sbst, 0.0, y_sf + 1.35, -11.42, 13.10, 0.22, 0.22)
+        _sb_box(bm_sbgl, 0.0, y_sf + 0.03, -6.55, 34.40, 0.08, 2.86)
+        _sb_box(bm_sbtc, 0.0, y_sf - 0.07, -11.30, 35.20, 0.06, 0.07)
+        _sb_box(bm_sbts, 0.0, y_sf - 0.07, -1.76,  35.20, 0.06, 0.07)
+        for px_tr in (-6.64, 6.64):
+            _sb_box(bm_sbtc, px_tr, y_sf - 0.06, -15.5, 0.07, 0.07, 8.2)
+        for nm_sb, bmx_sb, mt_sb in (
+            ("DawnSkybridgeSteel", bm_sbst, mat_sb_st),
+            ("DawnSkybridgeGlass", bm_sbgl, mat_sb_gl),
+            ("DawnSkybridgeTrimC", bm_sbtc, mat_sb_tc),
+            ("DawnSkybridgeTrimS", bm_sbts, mat_sb_ts),
+        ):
+            bmesh.ops.recalc_face_normals(bmx_sb, faces=bmx_sb.faces)
+            m_sb = bpy.data.meshes.new(nm_sb + "M"); bmx_sb.to_mesh(m_sb); bmx_sb.free()
+            o_sb = bpy.data.objects.new(nm_sb, m_sb); o_sb.data.materials.append(mt_sb)
+            link_obj(o_sb, col); o_sb.parent = root
     else:
         bm_d = bmesh.new(); bmesh.ops.create_grid(bm_d, x_segments=1, y_segments=1, size=1.0)
         m_d = bpy.data.meshes.new("DawnDeckM"); bm_d.to_mesh(m_d); bm_d.free()
@@ -3349,38 +3593,56 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     o_wire = bpy.data.objects.new("DawnFenceWires", m_wire); o_wire.data.materials.append(mat_wire)
     link_obj(o_wire, col); o_wire.parent = root
 
-    # Distant Iconic Stepped Tokyo Skyline Silhouettes cleanly BELOW the 3D text band (ZERO antenna spikes behind letters!)
+    # V25 Panoramic 2-Row Curved Tokyo Skyline (X=-126..+126m -> >150% of 24mm Oculus frustum; center basin kept cleanly below L03/L04 lyrics!)
     bm_sk = bmesh.new()
     def add_sil(cx, cy, cz, sx, sy, sz):
         r = bmesh.ops.create_cube(bm_sk, size=1.0)
         for v in r["verts"]:
             v.co.x = v.co.x * sx + cx; v.co.y = v.co.y * sy + cy; v.co.z = v.co.z * sz + cz
 
-    for sx in range(-36, 38, 2):
-        bw = rng.uniform(1.8, 3.8)
-        # Keep horizon towers cleanly below BOTH 3D lyrics AND Indonesian subtitles (pure unobstructed pastel sky above fence!)
-        bh = rng.uniform(7.2, 12.6) if abs(sx) > 20 else rng.uniform(5.0, 8.8)
-        sy = y_edge + rng.uniform(horizon_min_y_off, horizon_min_y_off + 20.0)
+    for sx in range(-124, 127, 4):
+        ax = abs(sx)
+        bw = rng.uniform(2.8, 5.2) if ax > 24 else rng.uniform(2.0, 3.8)
+        if ax > 56:
+            bh = rng.uniform(10.5, 17.8)
+        elif ax > 22:
+            bh = rng.uniform(8.2, 14.2)
+        else:
+            bh = rng.uniform(5.2, 9.0)
+        sy_arc = 0.0014 * (sx * sx)
+        sy = y_edge + horizon_min_y_off + sy_arc + rng.uniform(0.0, 16.0)
         zt = -12.5 + bh
         h_full = max(2.0, zt - horizon_z_base)
-        add_sil(sx + rng.uniform(-0.5, 0.5), sy, horizon_z_base + h_full * 0.5, bw, 3.6, h_full)
+        cx_j = sx + rng.uniform(-0.8, 0.8)
+        add_sil(cx_j, sy, horizon_z_base + h_full * 0.5, bw, 4.2, h_full)
         if rng.random() > 0.35:
-            add_sil(sx, sy, zt + 0.70, bw * 0.62, 2.4, 1.4)
+            add_sil(cx_j, sy, zt + 0.85, bw * 0.62, 2.8, 1.7)
+        if ax > 26 and rng.random() > 0.62:
+            add_sil(cx_j + rng.uniform(-0.4, 0.4), sy, zt + 2.35, bw * 0.30, 1.8, 1.6)
+    for sx in range(-132, 135, 7):
+        ax = abs(sx)
+        bw = rng.uniform(4.2, 7.2)
+        bh = rng.uniform(9.0, 15.8) if ax > 26 else rng.uniform(6.0, 10.0)
+        sy_arc = 0.0016 * (sx * sx)
+        sy = y_edge + horizon_min_y_off + 19.0 + sy_arc + rng.uniform(0.0, 14.0)
+        zt = -12.5 + bh
+        h_full = max(2.0, zt - horizon_z_base)
+        add_sil(sx + rng.uniform(-1.2, 1.2), sy, horizon_z_base + h_full * 0.5, bw, 5.2, h_full)
     m_sk = bpy.data.meshes.new("DawnTokyoHorizonM"); bm_sk.to_mesh(m_sk); bm_sk.free()
     o_sk = bpy.data.objects.new("DawnTokyoHorizon", m_sk); o_sk.data.materials.append(mat_sil)
     link_obj(o_sk, col); o_sk.parent = root
 
-    # --- V12 OFFICIAL MV PASTEL DAWN ROOFTOP ARCHITECTURE (ZERO GLOOMY CHARCOAL, ZERO RANDOM PARK BENCH!) ---
+    # --- V25 BALANCED PASTEL DAWN ROOFTOP ARCHITECTURE (MAUVE-LAVENDER SHADOW DETAIL, ZERO BLOWOUT!) ---
     mod_dir = os.path.join(cc0_dir, "models")
     mat_bulk = make_cc0_pbr_mat(
         "DawnBulkheadConc", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.45, 0.45, 0.45), tint=(1.00, 0.82, 0.88, 1.0), tint_fac=0.78,
-        rough_mult=0.88, rough_add=0.16, normal_str=1.10, val_boost=2.15
+        scale=(0.45, 0.45, 0.45), tint=(0.98, 0.78, 0.86, 1.0), tint_fac=0.74,
+        rough_mult=0.88, rough_add=0.16, normal_str=1.12, val_boost=1.52
     )
     mat_tank = make_cc0_pbr_mat(
         "DawnWaterTankWeath", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.60, 0.60, 0.60), tint=(1.00, 0.88, 0.92, 1.0), tint_fac=0.80,
-        rough_mult=0.52, rough_add=0.16, normal_str=0.38, coat=0.22, coat_rough=0.24, val_boost=2.25
+        scale=(0.60, 0.60, 0.60), tint=(0.98, 0.84, 0.90, 1.0), tint_fac=0.76,
+        rough_mult=0.52, rough_add=0.16, normal_str=0.40, coat=0.22, coat_rough=0.24, val_boost=1.58
     )
     mat_door   = make_pbr_mat("DawnNavyDoor",    (0.32, 0.48, 0.58, 1.0), metallic=0.45, roughness=0.38, coat=0.18)
     mat_darkm  = make_pbr_mat("DawnDarkIron",    (0.38, 0.35, 0.46, 1.0), metallic=0.68, roughness=0.36)
@@ -3530,10 +3792,10 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     o_ant = bpy.data.objects.new("RoofAntenna", m_ant); o_ant.data.materials.append(mat_steel)
     link_obj(o_ant, col); o_ant.parent = root
 
-    # Soft Sakura-Peach Dawn Sky Bounce Fill so camera-facing concrete & water tank glow pastel mauve (ZERO black shadow faces!)
+    # Romantic Mauve-Lavender Dawn Sky Bounce Fill (260W: preserves crisp shadow modeling with soft lavender detail against 17-deg backlight!)
     ld_db = bpy.data.lights.new("DawnSkyBounce", type='AREA')
     ld_db.shape = 'RECTANGLE'; ld_db.size = 24.0; ld_db.size_y = 14.0
-    ld_db.energy = 640.0; ld_db.color = (1.0, 0.80, 0.85)
+    ld_db.energy = 260.0; ld_db.color = (0.68, 0.58, 0.88)
     ld_db.use_shadow = False
     lo_db = bpy.data.objects.new("DawnSkyBounce", ld_db)
     lo_db.location = (-2.0, y_center - 4.0, 9.5)
@@ -4353,19 +4615,21 @@ def _animate_sculpted_phrase_v16(entry, t, style, t0, t1, ent_dur, exit_dur,
         entry["sh_val"].outputs[0].default_value = 0.98 * sub_alpha
     return float(global_fade)
 
-def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade):
+def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade, energy_tier=0.0):
     """
-    V20 Living Karaoke Shader for Editorial Calm 3D Typography:
+    V20/V25 Living Karaoke Shader for Editorial Calm 3D Typography:
     - Keeps Alpha=1.0 strictly (0% Cycles dissolve grain!).
-    - Clear 3-stage karaoke contrast: calm dim unsung -> luminous active word crest -> crisp bright sung!
+    - Clear 3-stage karaoke contrast with opt-in energy_tier escalation (0.0 poetic -> 1.0 cathedral climax!).
     - Dawn rooftop (id_dark=True): shifts smoothly from muted pastel-slate dim_col -> bold deep ink lit_col + specular sheen!
     """
     dc, lc = ce["dim_col"], ce["lit_col"]
-    hi_u = clamp01(lit * 0.85 + w_pulse * 0.45 + c_pulse * 0.25)
+    et = clamp01(float(energy_tier))
+    hi_u = clamp01(lit * 0.85 + w_pulse * (0.45 + 0.12 * et) + c_pulse * 0.25)
     ec = (lerp(dc[0], lc[0], hi_u), lerp(dc[1], lc[1], hi_u), lerp(dc[2], lc[2], hi_u), 1.0)
     emit_cap = min(1.65, float(ce.get("emit_cap", 1.38)))
     bsdf = ce["bsdf"]
     col_node = ce["col_node"]
+    wp_em = lerp(0.38, 0.58, et)
     if ce["chrome"]:
         col_node.outputs[0].default_value = (lerp(0.68, 0.99, hi_u), lerp(0.78, 0.99, hi_u), lerp(0.94, 1.00, hi_u), 1.0)
         bsdf.inputs["Metallic"].default_value = 0.26
@@ -4373,7 +4637,7 @@ def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade
         bsdf.inputs["Coat Weight"].default_value = lerp(0.45, 0.82, hi_u)
         bsdf.inputs["Coat Roughness"].default_value = 0.06
         bsdf.inputs["Emission Color"].default_value = (0.95, 0.98, 1.0, 1.0)
-        bsdf.inputs["Emission Strength"].default_value = (lerp(0.24, 0.98, lit) * emit_cap + 0.36 * w_pulse + 0.16 * c_pulse) * vis_fade
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.24, 0.98, lit) * emit_cap + wp_em * w_pulse + 0.16 * c_pulse) * vis_fade
     elif entry["id_dark"]:
         # Dawn sky: vivid albedo deepening (soft dusty mauve/slate -> velvet wine-crimson / ink-navy!) + sunlit coat glint
         col_node.outputs[0].default_value = ec
@@ -4382,7 +4646,7 @@ def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade
         bsdf.inputs["Coat Weight"].default_value = lerp(0.26, 0.86, max(lit, w_pulse))
         bsdf.inputs["Coat Roughness"].default_value = lerp(0.16, 0.05, max(lit, w_pulse))
         bsdf.inputs["Emission Color"].default_value = ec
-        bsdf.inputs["Emission Strength"].default_value = (lerp(0.06, 0.0, lit) + 0.015 * w_pulse) * vis_fade
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.04, 0.0, lit) + 0.012 * w_pulse) * vis_fade
     elif lc[0] > 0.60 and lc[1] < 0.28:
         # Coral-Crimson Climax ("kimi ga kirai da"): calm rose-burgundy unsung -> blazing neon coral-pink active!
         col_node.outputs[0].default_value = ec
@@ -4391,7 +4655,7 @@ def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade
         bsdf.inputs["Coat Weight"].default_value = lerp(0.48, 0.88, hi_u)
         bsdf.inputs["Coat Roughness"].default_value = 0.06
         bsdf.inputs["Emission Color"].default_value = ec
-        bsdf.inputs["Emission Strength"].default_value = (lerp(0.24, 1.05, lit) * emit_cap + 0.42 * w_pulse + 0.18 * c_pulse) * vis_fade
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.24, 1.05, lit) * emit_cap + (wp_em + 0.04) * w_pulse + 0.18 * c_pulse) * vis_fade
     else:
         # Luminous Night Porcelain: soft cool twilight silver unsung -> radiant pearl-white active karaoke sweep!
         col_node.outputs[0].default_value = ec
@@ -4400,20 +4664,21 @@ def _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade
         bsdf.inputs["Coat Weight"].default_value = lerp(0.38, 0.78, hi_u)
         bsdf.inputs["Coat Roughness"].default_value = 0.06
         bsdf.inputs["Emission Color"].default_value = ec
-        bsdf.inputs["Emission Strength"].default_value = (lerp(0.22, 0.96, lit) * emit_cap + 0.38 * w_pulse + 0.16 * c_pulse) * vis_fade
+        bsdf.inputs["Emission Strength"].default_value = (lerp(0.22, 0.96, lit) * emit_cap + wp_em * w_pulse + 0.16 * c_pulse) * vis_fade
     bsdf.inputs["Alpha"].default_value = 1.0
 
 def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, exit_dur,
-                                            exit_style=None, hold_drift=None):
+                                            exit_style=None, hold_drift=None, energy_tier=0.0):
     """
-    V20 EDITORIAL CALM 3D KINETIC TYPOGRAPHY ENGINE (opt-in via editorial_calm=True):
-    - Gentle non-pop-in entrance (ease_editorial_in, 36% scale feather, restrained 3D glide, ZERO jump-scare).
-    - Full clause visible from start (no word_sync hiding) paired with vivid 3-stage karaoke word/syllable highlight.
-    - Soft velvet Romaji departure + Opsi 3A 3D Indonesian subtitle entering together & fading out LAST.
+    V20/V25 EDITORIAL CALM 3D KINETIC TYPOGRAPHY ENGINE (opt-in via editorial_calm=True):
+    - Gentle non-pop-in entrance scaling smoothly via energy_tier (0.0 poetic calm -> 1.0 130-BPM cathedral climax).
+    - Full clause visible from start paired with vivid 3-stage karaoke word/syllable highlight & Z-punch.
+    - Exact zero-ghost unison exit lockstep: whenever Romaji max scale <= 0.05, subtitle & shadow are 100% hidden!
     """
+    et = clamp01(float(energy_tier))
     n_ch = max(1, len(entry["chars"]))
     t_exit_start = t1 - exit_dur
-    # V24 UNISON EXIT: Romaji & 3D Indonesian subtitle depart in exact lockstep (delta <= 11ms, ZERO orphaned subtitle!)
+    # V25 UNISON LOCKSTEP EXIT: Romaji & 3D Indonesian subtitle share identical ex_char_dur + hard <=0.05 cutoff!
     rom_exit_dur = max(0.14, exit_dur)
     t_all_settled = t0 + ent_dur
     hold_span = max(0.12, t_exit_start - t_all_settled)
@@ -4425,11 +4690,15 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
     if style == 'calm_unison':
         stagger_c = min(0.0020, (ent_dur * 0.06) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
     else:
-        stagger_c = min(0.016, (ent_dur * 0.24) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
-    char_in_dur = max(0.18, ent_dur - stagger_c * (n_ch - 1))
+        stagger_c = min(0.016, (ent_dur * lerp(0.24, 0.18, et)) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
+    char_in_dur = max(0.16, ent_dur - stagger_c * (n_ch - 1))
 
     ex_stagger = min(0.0012, (rom_exit_dur * 0.05) / max(1, n_ch - 1)) if n_ch > 1 else 0.0
     ex_char_dur = max(0.12, rom_exit_dur - ex_stagger * (n_ch - 1))
+
+    in_feath = lerp(0.36, 0.22, et)
+    tr_s = lerp(1.00, 1.36, et)
+    rom_max_sc = 0.0
 
     for idx_c, ce in enumerate(entry["chars"]):
         if style == 'calm_bloom':
@@ -4450,7 +4719,7 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
         u_out_fade_c = clamp01((u_out_c - 0.14) / 0.76)
         out_env = 1.0 - smootherstep(u_out_fade_c)
 
-        if u_in <= 1e-4 or out_env < 0.005:
+        if u_in <= 1e-4 or out_env < 0.052:
             ce["obj"].hide_render = True
             ce["obj"].hide_viewport = True
             ce["obj"].scale = (0.001, 0.001, 0.001)
@@ -4459,15 +4728,16 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
         ce["obj"].hide_render = False
         ce["obj"].hide_viewport = False
 
-        e_in = ease_editorial_in(u_in)
+        e_calm = ease_editorial_in(u_in)
+        e_in = lerp(e_calm, cubic_bezier_ease(0.16, 0.86, 0.24, 1.00, u_in), et * 0.72) if et > 0.001 else e_calm
         rem = 1.0 - e_in
         e_out = ease_editorial_out(u_out_c)
 
-        # Wide velvet scale feather (36% in, unison lockstep out) -> zero pop-in, zero fragmented line exit!
-        in_env = smootherstep(clamp01(u_in / 0.36))
-        vis_fade = clamp01(u_in / 0.28) * out_env
+        # Smooth scale feather (poetic 36% -> crisp 22% on climax) -> zero pop-in, zero fragmented line exit!
+        in_env = smootherstep(clamp01(u_in / in_feath))
+        vis_fade = clamp01(u_in / lerp(0.28, 0.20, et)) * out_env
 
-        # Living 3-stage karaoke highlight driven by exact word & syllable timestamps!
+        # Living 3-stage karaoke highlight & beat Z-punch driven by exact word & syllable timestamps!
         cs, cend = ce["cs"], ce["ce"]
         ws, we = ce.get("word_start", cs), ce.get("word_end", cend)
         u_lit = clamp01((t - (cs - 0.02)) / max(0.06, cend - cs))
@@ -4476,44 +4746,44 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
         w_prog = clamp01((t - ws) / max(0.10, we - ws))
         w_pulse = math.sin(math.pi * w_prog) if (0.0 < w_prog < 1.0) else 0.0
 
-        pop_scale = lerp(0.972, 1.016, lit) + 0.040 * w_pulse + 0.016 * c_pulse
-        pop_fwd = 0.024 * (1.0 - lit) - 0.052 * w_pulse - 0.020 * c_pulse
-        pop_z = 0.024 * w_pulse + 0.012 * c_pulse
+        pop_scale = lerp(0.972, 1.016 + 0.014 * et, lit) + lerp(0.040, 0.095, et) * w_pulse + lerp(0.016, 0.026, et) * c_pulse
+        pop_fwd = 0.024 * (1.0 - lit) - lerp(0.052, 0.135, et) * w_pulse - 0.020 * c_pulse
+        pop_z = lerp(0.024, 0.044, et) * w_pulse + 0.012 * c_pulse
 
         xn = float(ce.get("x_norm", 0.0))
         dx, dy, dz = 0.0, pop_fwd, pop_z
         rx, ry, rz = math.pi * 0.5, 0.0, ce["rot_z"]
-        sc_in = lerp(0.86, 1.0, e_in)
+        sc_in = lerp(lerp(0.86, 0.78, et), 1.0, e_in)
 
-        # Restrained, filmic 3D entrance glides (zero chaotic leaps!)
+        # Restrained, filmic 3D entrance glides scaled cleanly by energy_tier (zero chaotic leaps!)
         if style == 'calm_drift_l':
-            dx += -0.44 * rem
-            dy += 0.14 * rem
-            rz += math.radians(-5.0 * rem)
+            dx += -0.44 * tr_s * rem
+            dy += 0.14 * tr_s * rem
+            rz += math.radians(-5.0 * tr_s * rem)
         elif style == 'calm_drift_r':
-            dx += 0.44 * rem
-            dy += 0.14 * rem
-            rz += math.radians(5.0 * rem)
+            dx += 0.44 * tr_s * rem
+            dy += 0.14 * tr_s * rem
+            rz += math.radians(5.0 * tr_s * rem)
         elif style == 'calm_depth':
-            dy += 0.68 * rem
-            dz += -0.10 * rem
-            rx += math.radians(6.0 * rem)
-            sc_in = lerp(0.78, 1.0, e_in)
+            dy += 0.68 * tr_s * rem
+            dz += -0.10 * tr_s * rem
+            rx += math.radians(6.0 * tr_s * rem)
+            sc_in = lerp(lerp(0.78, 0.70, et), 1.0, e_in)
         elif style == 'calm_bloom':
-            dx += -0.18 * xn * rem
-            dy += 0.22 * rem
-            dz += -0.16 * rem
-            rz += math.radians(-6.5 * xn * rem)
-            sc_in = lerp(0.82, 1.0, e_in)
+            dx += -0.18 * tr_s * xn * rem
+            dy += 0.22 * tr_s * rem
+            dz += -0.16 * tr_s * rem
+            rz += math.radians(-6.5 * tr_s * xn * rem)
+            sc_in = lerp(lerp(0.82, 0.74, et), 1.0, e_in)
         elif style == 'calm_unison':
-            dz += -0.22 * rem
-            dy += 0.14 * rem
-            rx += math.radians(-5.0 * rem)
-            sc_in = lerp(0.88, 1.0, e_in)
+            dz += -0.22 * tr_s * rem
+            dy += 0.14 * tr_s * rem
+            rx += math.radians(-5.0 * tr_s * rem)
+            sc_in = lerp(lerp(0.88, 0.80, et), 1.0, e_in)
         else:  # 'calm_rise'
-            dz += -0.34 * rem
-            dy += 0.16 * rem
-            rx += math.radians(-8.0 * rem)
+            dz += -0.34 * tr_s * rem
+            dy += 0.16 * tr_s * rem
+            rx += math.radians(-8.0 * tr_s * rem)
 
         # Whisper-soft living hold drift (keeps 3D typography breathing organically)
         h_amt = (u_hold - 0.5) * (1.0 - e_out)
@@ -4545,21 +4815,28 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
                 sc_out = lerp(1.0, 0.92, e_out)
 
         sc = max(0.002, sc_in * pop_scale * sc_out * in_env * out_env)
+        if sc > rom_max_sc:
+            rom_max_sc = sc
         ce["obj"].location = (ce["bx"] + dx, ce["by"] + dy, ce.get("bz", 0.0) + dz)
         ce["obj"].rotation_euler = (rx, ry, rz)
         ce["obj"].scale = (sc, sc, sc)
-        _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade)
+        _apply_editorial_calm_char_shader(entry, ce, lit, w_pulse, c_pulse, vis_fade, energy_tier=et)
 
-    # OPSI 3A + V24 UNISON LOCKSTEP: 3D Indonesian subtitle enters TOGETHER and fades/scales out in exact lockstep with Romaji!
+    # OPSI 3A + V25 ZERO-GHOST LOCKSTEP: 3D Indonesian subtitle shares exact ex_char_dur & hides strictly whenever Romaji scale <= 0.05!
     sub_t0 = t0 + 0.03
     sub_in_dur = min(0.30, ent_dur * 0.88)
     u_sub_in = clamp01((t - sub_t0) / max(0.10, sub_in_dur))
     e_sub_in = ease_editorial_in(u_sub_in)
-    u_sub_out = clamp01((u_out_global - 0.14) / 0.76)
-    e_sub_out = ease_editorial_out(u_out_global)
-    sub_alpha = smootherstep(clamp01(u_sub_in / 0.44)) * (1.0 - smootherstep(u_sub_out))
+    u_sub_raw = clamp01((t - t_exit_start) / ex_char_dur)
+    u_sub_out = clamp01((u_sub_raw - 0.14) / 0.76)
+    e_sub_out = ease_editorial_out(u_sub_raw)
+    sub_out_env = 1.0 - smootherstep(u_sub_out)
+    sub_alpha = smootherstep(clamp01(u_sub_in / 0.44)) * sub_out_env
+    # Guarantee 0-frame subtitle/shadow ghost once Romaji has shrunk to <= 0.05 during exit!
+    in_exit_phase = (t >= t_exit_start)
+    sub_vis_ok = (sub_alpha >= 0.035) and ((not in_exit_phase) or (rom_max_sc > 0.05))
     sub_dz = -0.10 * (1.0 - e_sub_in) + 0.14 * e_sub_out
-    sub_sc = max(0.02, lerp(0.94, 1.0, e_sub_in) * lerp(1.0, 0.84, e_sub_out))
+    sub_sc = max(0.02, lerp(0.94, 1.0, e_sub_in) * lerp(1.0, 0.76, e_sub_out) * (0.28 + 0.72 * sub_out_env))
 
     for key_o, key_loc in (("id_obj", "id_base_loc"), ("sh_obj", "sh_base_loc")):
         so = entry.get(key_o)
@@ -4570,23 +4847,24 @@ def _animate_sculpted_phrase_editorial_calm(entry, t, style, t0, t1, ent_dur, ex
                 entry[key_loc] = bl
             so.location = (bl[0], bl[1], bl[2] + sub_dz)
             so.scale = (sub_sc, sub_sc, sub_sc)
-            so.hide_render = (sub_alpha < 0.005)
-            so.hide_viewport = (sub_alpha < 0.005)
+            so.hide_render = (not sub_vis_ok)
+            so.hide_viewport = (not sub_vis_ok)
+    eff_sub_a = 0.98 * sub_alpha if sub_vis_ok else 0.0
     if entry["id_val"]:
-        entry["id_val"].outputs[0].default_value = 0.98 * sub_alpha
+        entry["id_val"].outputs[0].default_value = eff_sub_a
     if entry["sh_val"]:
-        entry["sh_val"].outputs[0].default_value = 0.98 * sub_alpha
+        entry["sh_val"].outputs[0].default_value = eff_sub_a
     return float(global_fade)
 
 def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None, ent_dur=0.40, exit_dur=0.18,
                             v16_mode=False, editorial_calm=False, exit_style=None, sub_style=None,
                             word_sync=False, word_ent_dur=None, hold_drift=None, min_word_hold=0.25,
-                            word_lead=0.10, stagger_scale=1.0):
+                            word_lead=0.10, stagger_scale=1.0, energy_tier=0.0):
     """
-    V9 / V16 / V20 VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
+    V9 / V16 / V20 / V25 VISIBLY ANIMATED 3D KINETIC TYPOGRAPHY ENGINE:
     - Default (v16_mode=False, editorial_calm=False): 100% backwards-compatible V9 path for Act III-IV.
     - Opt-in (v16_mode=True): V16/V18 5-family engine for Act II.
-    - Opt-in (editorial_calm=True): V20 calm readable whole-clause engine with living karaoke highlight & Opsi 3A subtitle.
+    - Opt-in (editorial_calm=True): V20/V25 calm readable whole-clause engine with 3-tier energy_tier & zero-ghost subtitle lockstep.
     """
     t0 = entry["t_start"] if t_min is None else t_min
     t1 = entry["t_end"]   if t_max is None else t_max
@@ -4597,7 +4875,7 @@ def animate_sculpted_phrase(entry, t, style='hinge_flip', t_min=None, t_max=None
     if editorial_calm:
         return _animate_sculpted_phrase_editorial_calm(
             entry, t, style, t0, t1, ent_dur, exit_dur,
-            exit_style=exit_style, hold_drift=hold_drift,
+            exit_style=exit_style, hold_drift=hold_drift, energy_tier=energy_tier,
         )
     if v16_mode:
         return _animate_sculpted_phrase_v16(

@@ -16,6 +16,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from world import (
     clamp01, lerp, vlerp, smootherstep, ease_out_expo, ease_in_out_expo, ease_in_out_quint,
     eval_keyed_spline, build_am_buttery_track, make_dawn_neighbor_mat,
+    DAWN_SUN_RAY_DIR, build_shared_world_sky_cam, update_shared_world_sky_cam,
     orient_phrase_to_cam_lock, link_obj, set_tree_vis, make_pbr_mat, build_oled_frame,
     build_modern_oled_tv_3d, build_small_macos_cursor, build_youtube_spinner, build_click_ripple,
     build_architectural_billboard, build_youtube_intro_studio,
@@ -146,7 +147,7 @@ env_dawn  = wnt.nodes.new("ShaderNodeTexEnvironment"); env_dawn.image  = img_daw
 wnt.links.new(w_mp.outputs["Vector"], env_night.inputs["Vector"])
 wnt.links.new(w_mp.outputs["Vector"], env_dawn.inputs["Vector"])
 bg_ref_n = wnt.nodes.new("ShaderNodeBackground"); bg_ref_n.inputs["Strength"].default_value = 1.25
-bg_ref_d = wnt.nodes.new("ShaderNodeBackground"); bg_ref_d.inputs["Strength"].default_value = 1.85
+bg_ref_d = wnt.nodes.new("ShaderNodeBackground"); bg_ref_d.inputs["Strength"].default_value = 1.38
 wnt.links.new(env_night.outputs["Color"], bg_ref_n.inputs["Color"])
 wnt.links.new(env_dawn.outputs["Color"],  bg_ref_d.inputs["Color"])
 mix_ref = wnt.nodes.new("ShaderNodeMixShader")
@@ -165,51 +166,9 @@ mix_studio.inputs["Fac"].default_value = 0.0
 wnt.links.new(mix_ref.outputs["Shader"],          mix_studio.inputs[1])
 wnt.links.new(bg_ref_studio.outputs["Background"], mix_studio.inputs[2])
 
-# Branch 2 (Camera Visible Sky): EXACT HORIZON-TO-ZENITH MAPPED GRADIENT (MapRange 0.47..0.68 -> 0..1!)
-# Plus procedural atmospheric wispy clouds & crisp midnight stars (ZERO flat solid grey or flat solid navy!)
-sky_map = wnt.nodes.new("ShaderNodeMapRange")
-sky_map.clamp = True
-sky_map.inputs["From Min"].default_value = 0.46
-sky_map.inputs["From Max"].default_value = 0.68
-sky_map.inputs["To Min"].default_value = 0.0
-sky_map.inputs["To Max"].default_value = 1.0
-wnt.links.new(w_sep.outputs["Z"], sky_map.inputs["Value"])
-
-rmp_sky = wnt.nodes.new("ShaderNodeValToRGB")
-rmp_sky.color_ramp.interpolation = 'EASE'
-rmp_sky.color_ramp.elements[0].position = 0.00
-rmp_sky.color_ramp.elements[0].color = (0.045, 0.032, 0.095, 1.0)
-e_mid = rmp_sky.color_ramp.elements.new(0.42)
-e_mid.color = (0.012, 0.020, 0.052, 1.0)
-rmp_sky.color_ramp.elements[-1].position = 0.98
-rmp_sky.color_ramp.elements[-1].color = (0.002, 0.005, 0.016, 1.0)
-wnt.links.new(sky_map.outputs["Result"], rmp_sky.inputs["Fac"])
-
-# Subtle atmospheric wispy horizontal sky clouds (gives both night & sunrise real cinematic depth!)
-cld_mp = wnt.nodes.new("ShaderNodeMapping")
-cld_mp.inputs["Scale"].default_value = (2.8, 2.8, 12.0)
-wnt.links.new(w_tc.outputs["Generated"], cld_mp.inputs["Vector"])
-cld_ns = wnt.nodes.new("ShaderNodeTexNoise")
-cld_ns.inputs["Scale"].default_value = 3.2
-cld_ns.inputs["Detail"].default_value = 6.0
-cld_ns.inputs["Roughness"].default_value = 0.62
-wnt.links.new(cld_mp.outputs["Vector"], cld_ns.inputs["Vector"])
-cld_rmp = wnt.nodes.new("ShaderNodeValToRGB")
-cld_rmp.color_ramp.elements[0].position = 0.52
-cld_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-cld_rmp.color_ramp.elements[1].position = 0.82
-cld_rmp.color_ramp.elements[1].color = (0.28, 0.28, 0.28, 1.0)
-wnt.links.new(cld_ns.outputs["Fac"], cld_rmp.inputs["Fac"])
-
-cld_mix = wnt.nodes.new("ShaderNodeMix")
-cld_mix.data_type = 'RGBA'
-cld_mix.inputs[7].default_value = (1.0, 0.84, 0.90, 1.0)  # Cloud highlight tint (switched dynamically night vs dawn!)
-wnt.links.new(cld_rmp.outputs["Color"], cld_mix.inputs[0])
-wnt.links.new(rmp_sky.outputs["Color"], cld_mix.inputs[6])
-
-bg_cam = wnt.nodes.new("ShaderNodeBackground")
-bg_cam.inputs["Strength"].default_value = 1.0
-wnt.links.new(cld_mix.outputs[2], bg_cam.inputs["Color"])
+# Branch 2 (Camera Visible Sky): V25 Shared Procedural Horizon-to-Zenith Gradient + Front-Left Sunrise Corona + 2-Octave Backlit Clouds!
+sky_nodes = build_shared_world_sky_cam(wnt, w_tc, w_sep)
+bg_cam = sky_nodes["bg_cam"]
 
 mix_final = wnt.nodes.new("ShaderNodeMixShader")
 wnt.links.new(w_lp.outputs["Is Camera Ray"], mix_final.inputs["Fac"])
@@ -262,9 +221,9 @@ L_WORLD_MOON.rotation_euler = Vector((0.52, 0.42, -0.74)).normalized().to_track_
 link_obj(L_WORLD_MOON, col)
 
 ld_dsun = bpy.data.lights.new("WorldDawnSun", type='SUN')
-ld_dsun.energy = 3.8; ld_dsun.color = (1.0, 0.78, 0.58); ld_dsun.angle = math.radians(10.0)
+ld_dsun.energy = 3.2; ld_dsun.color = (1.0, 0.74, 0.52); ld_dsun.angle = math.radians(10.0)
 L_WORLD_DAWN_SUN = bpy.data.objects.new("WorldDawnSun", ld_dsun)
-L_WORLD_DAWN_SUN.rotation_euler = Vector((0.55, 0.35, -0.76)).normalized().to_track_quat('-Z', 'Y').to_euler()
+L_WORLD_DAWN_SUN.rotation_euler = DAWN_SUN_RAY_DIR.to_track_quat('-Z', 'Y').to_euler()
 link_obj(L_WORLD_DAWN_SUN, col)
 
 # ---------------------------------------------------------------------------
@@ -658,9 +617,9 @@ p_L03a = build_sculpted_3d_phrase(
     ],
     font_obj=FONT_MINCHO_EB, id_text="Seolah terpesona padanya,", font_id=FONT_SF_HEAVY,
     size=0.64, id_size=0.340, extrude=0.126, bevel=0.0,
-    front_lit=(0.14, 0.003, 0.030, 1.0), front_dim=(0.38, 0.16, 0.27, 1.0),
+    front_lit=(0.11, 0.002, 0.022, 1.0), front_dim=(0.34, 0.12, 0.24, 1.0),
     side_metal_col=(0.98, 0.86, 0.90, 1.0), side_rough=0.22, side_metallic=0.92,
-    tracking=1.06, word_space=0.70, id_dark=True, lit_emit_cap=0.06,
+    tracking=1.06, word_space=0.70, id_dark=True, lit_emit_cap=0.05,
     center_sub_to_bbox=True, cast_world_shadow=False,
     line_break_words=[3], line_gap_mult=1.24
 )
@@ -674,7 +633,7 @@ p_L03b = build_sculpted_3d_phrase(
     ],
     font_obj=FONT_CORMORANT_B, id_text="seolah sedang jatuh cinta", font_id=FONT_SF_HEAVY,
     size=0.74, id_size=0.360, extrude=0.130, bevel=0.0,
-    front_lit=(0.008, 0.052, 0.175, 1.0), front_dim=(0.30, 0.34, 0.54, 1.0),
+    front_lit=(0.005, 0.036, 0.145, 1.0), front_dim=(0.24, 0.28, 0.48, 1.0),
     side_metal_col=(0.96, 0.97, 1.0, 1.0), side_rough=0.22, side_metallic=0.95,
     tracking=1.07, word_space=0.70, id_dark=True, lit_emit_cap=0.05, italic_shear=0.16,
     center_sub_to_bbox=True, cast_world_shadow=False
@@ -713,9 +672,9 @@ ACT1_POS_KEYS = [
     # 3. Tokyo Night Canyon Vertical Exploration (Low Street L01 -> 4th-Floor Billboard L02a -> Low Street Hero L02b!)
     (11.35, (-0.90, 28.80,  1.15), 'am_settle'),
     (12.60, (-2.05, 34.40,  1.45), 'am_settle'),  # L01 low street parallax (~4.5 m/s)
-    (13.68, (-1.75, 38.80,  1.95), 'am_glide'),   # L01 exits -> silky asymmetric climb to 4th-floor billboard level!
+    (13.68, (-1.75, 38.80,  1.95), 'am_snap'),    # L01 exits -> 130-BPM AM snap climb to 4th-floor billboard level!
     (14.18, ( 2.15, 44.80,  5.45), 'am_settle'),  # L02a elevated 4th-floor right canyon crane (arrives cleanly for entrance!)
-    (15.52, ( 2.10, 49.80,  5.10), 'am_glide'),   # L02a exits -> buttery jib descent to low street level
+    (15.52, ( 2.10, 49.80,  5.10), 'am_glide'),   # L02a exits -> buttery jib descent to low street level (<=39 m/s!)
     (15.92, (-1.30, 59.60,  1.60), 'am_settle'),  # L02b low-angle canyon hero hold start
     (17.14, (-1.50, 68.40,  3.50), 'flow'),       # L02b exits 100% calmly BEFORE J-Arc Vertical Sky-Ascent!
     # 4. Bridge 1: Elevated J-Arc Sky-Ascent reaching Z=+30.8m (+2.15m ABOVE DawnDeck!) by 18.04s (peak <= 39 m/s!)
@@ -745,7 +704,7 @@ ACT1_LOOK_KEYS = [
     (10.85, ( 0.00, 36.00,  1.50), 'am_glide'),
     (11.35, ( 0.35, 45.50,  2.25), 'am_settle'),
     (12.60, ( 0.70, 50.80,  2.65), 'am_settle'),
-    (13.68, ( 0.85, 55.20,  3.10), 'am_glide'),
+    (13.68, ( 0.85, 55.20,  3.10), 'am_snap'),
     (14.18, (-0.85, 61.50,  5.20), 'am_settle'),
     (15.52, (-0.80, 66.50,  4.95), 'am_glide'),
     (15.92, ( 0.80, 75.50,  4.15), 'am_settle'),
@@ -852,18 +811,18 @@ def place_phrase_on_cam_ray(phrase_ent, t_hold, dist_m, off_r=0.0, off_u=0.0, ex
     orient_phrase_to_cam_lock(phrase_ent["root"], cp, cl, cr, extra_yaw_deg=extra_yaw, extra_pitch_deg=extra_pitch)
     return loc
 
-# V24 5-CLAUSE EDITORIAL CALM TIMELINE (hold 1.00s..2.02s, 0.00s overlap, unison lockstep exits, calm_unison L03b!)
+# V25 5-CLAUSE EDITORIAL CALM TIMELINE (3-tier energy escalation: groove Night City -> poetic Dawn Rooftop, zero-ghost exits!)
 ACT1_BEATS = [
     (p_L01,  12.75,  9.40, -1.28, -0.34,  -3.0, -1.5, 11.24, 13.74, 'calm_rise',    0.34, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.25}),
     (p_L02a, 14.90,  8.60,  1.10, -0.38,   3.0, -1.5, 14.12, 15.66, 'calm_drift_r', 0.28, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left"}),
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left",  "energy_tier": 0.40}),
     (p_L02b, 16.52,  9.10, -0.25,  0.34,  -3.5, -1.5, 15.82, 17.18, 'calm_unison',  0.18, 0.14,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise"}),
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.58}),
     (p_L03a, 19.22, 10.60,  0.35,  0.10,  -3.5, -1.5, 18.34, 20.16, 'calm_rise',    0.30, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up"}),
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.00}),
     (p_L03b, 21.25,  8.80, -0.50,  0.30,   3.5, -1.5, 20.38, 22.12, 'calm_unison',  0.28, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up"}),
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.00}),
 ]
 _BEAT_WORLD_CENTERS = []
 for _b in ACT1_BEATS:
@@ -974,9 +933,9 @@ def eval_dynamic_props(fr, skip_tex=False):
     L_WORLD_MOON.hide_render = (not in_city) or (u_dawn > 0.98) or (city_typo_u < 0.005)
     L_WORLD_MOON.data.energy = 2.4 * city_typo_u * (1.0 - u_dawn)
     L_WORLD_DAWN_SUN.hide_render = (not in_roof) or (u_dawn < 0.02)
-    L_WORLD_DAWN_SUN.data.energy = lerp(0.0, 3.80, u_dawn)
+    L_WORLD_DAWN_SUN.data.energy = lerp(0.0, 3.20, u_dawn)
     if _dawn_bounce_light is not None:
-        _dawn_bounce_light.energy = 640.0 * u_dawn
+        _dawn_bounce_light.energy = 260.0 * u_dawn
 
     L_TYPO_KEY.location = (-3.8, 3.2, -2.2)
     L_TYPO_KEY.rotation_euler = (math.radians(-26.0), math.radians(-50.0), 0.0)
@@ -1031,26 +990,34 @@ def eval_dynamic_props(fr, skip_tex=False):
             _co.hide_render = (not in_city) or (u_cld_bridge < 0.01)
             _co.hide_viewport = _co.hide_render
 
-    # Continuous Dual-Ray World Shader Morph: 3-stage 1.8s Midnight -> Violet Twilight -> Sakura Dawn (ZERO abrupt pink snap!)
+    # Continuous Dual-Ray World Shader Morph: V25 Shared 3-stage Midnight -> Violet Twilight -> Romantic Sakura Dawn (exact 22.20s match!)
     u_st_out = smootherstep((t - 2.55) / 0.42)
     mix_studio.inputs["Fac"].default_value = 1.0 - u_st_out
     bg_ref_n.inputs["Strength"].default_value = 1.25
     mix_ref.inputs["Fac"].default_value = u_dawn
     c0_n = (lerp(0.002, 0.036, u_st_out), lerp(0.003, 0.088, u_st_out), lerp(0.006, 0.300, u_st_out))
-    c1_n = (lerp(0.004, 0.014, u_st_out), lerp(0.005, 0.036, u_st_out), lerp(0.012, 0.155, u_st_out))
-    c2_n = (lerp(0.002, 0.004, u_st_out), lerp(0.003, 0.012, u_st_out), lerp(0.007, 0.058, u_st_out))
-    cl_n = (lerp(0.004, 0.340, u_st_out), lerp(0.005, 0.140, u_st_out), lerp(0.010, 0.240, u_st_out))
-    c0_t = (lerp(c0_n[0], 0.48, u_twi), lerp(c0_n[1], 0.16, u_twi), lerp(c0_n[2], 0.44, u_twi))
-    c1_t = (lerp(c1_n[0], 0.18, u_twi), lerp(c1_n[1], 0.12, u_twi), lerp(c1_n[2], 0.36, u_twi))
-    c2_t = (lerp(c2_n[0], 0.04, u_twi), lerp(c2_n[1], 0.06, u_twi), lerp(c2_n[2], 0.20, u_twi))
-    cl_t = (lerp(cl_n[0], 0.84, u_twi), lerp(cl_n[1], 0.48, u_twi), lerp(cl_n[2], 0.72, u_twi))
-    rmp_sky.color_ramp.elements[0].color = (lerp(c0_t[0], 1.00, u_dawn), lerp(c0_t[1], 0.48, u_dawn), lerp(c0_t[2], 0.56, u_dawn), 1.0)
-    rmp_sky.color_ramp.elements[1].color = (lerp(c1_t[0], 1.00, u_dawn), lerp(c1_t[1], 0.78, u_dawn), lerp(c1_t[2], 0.84, u_dawn), 1.0)
-    rmp_sky.color_ramp.elements[2].color = (lerp(c2_t[0], 0.28, u_dawn), lerp(c2_t[1], 0.56, u_dawn), lerp(c2_t[2], 0.96, u_dawn), 1.0)
-    cld_mix.inputs[7].default_value      = (lerp(cl_t[0], 1.00, u_dawn), lerp(cl_t[1], 0.94, u_dawn), lerp(cl_t[2], 0.90, u_dawn), 1.0)
-    cld_c = lerp(0.28, 0.42, math.sin(math.pi * u_sky)) if (0.0 < u_sky < 1.0) else lerp(0.28, 0.32, u_dawn)
-    cld_rmp.color_ramp.elements[1].color = (cld_c, cld_c, cld_c, 1.0)
-    bg_cam.inputs["Strength"].default_value = lerp(lerp(0.85, 1.30, u_st_out), 1.65, u_dawn)
+    c1_n = (lerp(0.003, 0.018, u_st_out), lerp(0.004, 0.044, u_st_out), lerp(0.010, 0.175, u_st_out))
+    c2_n = (lerp(0.002, 0.008, u_st_out), lerp(0.003, 0.020, u_st_out), lerp(0.008, 0.092, u_st_out))
+    c3_n = (lerp(0.001, 0.003, u_st_out), lerp(0.002, 0.009, u_st_out), lerp(0.005, 0.042, u_st_out))
+    cb_n = (lerp(0.004, 0.260, u_st_out), lerp(0.005, 0.140, u_st_out), lerp(0.010, 0.280, u_st_out))
+    c0_t = (lerp(c0_n[0], 0.52, u_twi), lerp(c0_n[1], 0.18, u_twi), lerp(c0_n[2], 0.44, u_twi))
+    c1_t = (lerp(c1_n[0], 0.24, u_twi), lerp(c1_n[1], 0.14, u_twi), lerp(c1_n[2], 0.40, u_twi))
+    c2_t = (lerp(c2_n[0], 0.09, u_twi), lerp(c2_n[1], 0.09, u_twi), lerp(c2_n[2], 0.28, u_twi))
+    c3_t = (lerp(c3_n[0], 0.03, u_twi), lerp(c3_n[1], 0.05, u_twi), lerp(c3_n[2], 0.18, u_twi))
+    cb_t = (lerp(cb_n[0], 0.76, u_twi), lerp(cb_n[1], 0.44, u_twi), lerp(cb_n[2], 0.68, u_twi))
+    cr_t = (lerp(cb_n[0], 0.96, u_twi), lerp(cb_n[1], 0.68, u_twi), lerp(cb_n[2], 0.62, u_twi))
+    update_shared_world_sky_cam(
+        sky_nodes,
+        c0=(lerp(c0_t[0], 1.00, u_dawn), lerp(c0_t[1], 0.50, u_dawn), lerp(c0_t[2], 0.44, u_dawn)),
+        c1=(lerp(c1_t[0], 0.98, u_dawn), lerp(c1_t[1], 0.56, u_dawn), lerp(c1_t[2], 0.68, u_dawn)),
+        c2=(lerp(c2_t[0], 0.54, u_dawn), lerp(c2_t[1], 0.50, u_dawn), lerp(c2_t[2], 0.84, u_dawn)),
+        c3=(lerp(c3_t[0], 0.13, u_dawn), lerp(c3_t[1], 0.26, u_dawn), lerp(c3_t[2], 0.66, u_dawn)),
+        cloud_body=(lerp(cb_t[0], 0.92, u_dawn), lerp(cb_t[1], 0.70, u_dawn), lerp(cb_t[2], 0.80, u_dawn)),
+        cloud_rim=(lerp(cr_t[0], 1.00, u_dawn), lerp(cr_t[1], 0.88, u_dawn), lerp(cr_t[2], 0.72, u_dawn)),
+        cloud_str=lerp(lerp(0.24, 0.36, u_twi), 0.42, u_dawn),
+        corona_fac=lerp(0.25 * u_twi, 1.00, u_dawn),
+        bg_strength=lerp(lerp(0.85, 1.24, u_st_out), 1.32, u_dawn),
+    )
 
     # ZERO Hard-Cut Teleport Veil! (Only an ultra-subtle sunlit mist kiss <= 0.12 as we breach dawn clouds at 17.65s!)
     if 17.45 <= t <= 18.05:
@@ -1395,6 +1362,15 @@ if MODE == "probe":
         if _rbb and _rbb[4] > 0.5 and _rbb[1] > 0.0 and _rbb[0] < 1.0 and _rbb[3] > 0.0 and _rbb[2] < 1.0:
             roof_bb_edge_peek_18_20 = True
 
+    skybridge_detail_ok = all(nm in bpy.data.objects for nm in ("DawnSkybridgeSteel", "DawnSkybridgeGlass", "DawnSkybridgeTrimC", "DawnSkybridgeTrimS"))
+    _ph_scr = bpy.data.objects.get("AptSayonaraPhone_Screen")
+    _ph_em = 0.0
+    if _ph_scr and _ph_scr.data and _ph_scr.data.materials:
+        _ph_nt = _ph_scr.data.materials[0].node_tree
+        for _nd_ph in _ph_nt.nodes:
+            if _nd_ph.type == 'VALUE':
+                _ph_em = max(_ph_em, float(_nd_ph.outputs[0].default_value))
+    phone_glow_ok = (_ph_em >= 3.0) and ("AptPhoneBounce" in bpy.data.objects)
     ok_v24 = (
         z0_min_vy >= -0.05
         and mbp_non_portal_verts == 0
@@ -1411,12 +1387,14 @@ if MODE == "probe":
         and cam_z_1802 >= 30.5
         and mist_zmax <= 16.5
         and (not roof_bb_edge_peek_18_20)
+        and skybridge_detail_ok
+        and phone_glow_ok
     )
     print(
-        f"[AUDIT_V24_FORENSIC] z0_min_vy={z0_min_vy:+.2f}m/s(>=-0.05) mbp_ap_verts={mbp_non_portal_verts} "
+        f"[AUDIT_V25_FORENSIC] z0_min_vy={z0_min_vy:+.2f}m/s(>=-0.05) mbp_ap_verts={mbp_non_portal_verts} "
         f"desk_ymax={yt_desk_ymax:.2f}(<=8.55) apt_copl={apt_front_coplanar} st_iso={yt_studio_light_isolated} "
-        f"bw_gi={apt_backwall_gi_ok} pend330={pendant_block_330} bed(pitch={bed_mean_pitch:+.1f}d,ph={phone_min_dist:.2f}m) | "
-        f"tw_popin={tower_popin_11s} tw_nowins={tower_wins_absent} cy_open={canyon_center_open} "
+        f"bw_gi={apt_backwall_gi_ok} pend330={pendant_block_330} bed(pitch={bed_mean_pitch:+.1f}d,ph={phone_min_dist:.2f}m,em={_ph_em:.1f}) | "
+        f"tw_popin={tower_popin_11s} tw_nowins={tower_wins_absent} sb_det={skybridge_detail_ok} cy_open={canyon_center_open} "
         f"climb181={climb_underside_ratio*100:.0f}%(<=15%) z1802={cam_z_1802:.1f}m(>=30.5) mist_z={mist_zmax:.1f}m "
         f"bb1820_peek={roof_bb_edge_peek_18_20} -> {'PASS' if ok_v24 else 'FAIL'}",
         flush=True,
@@ -1708,8 +1686,9 @@ if MODE == "probe":
             kar_delta = em_a - em_u
             ok_kar = (kar_delta >= 0.50)
 
-        # Verify Unison Lockstep Exit (delta between first Romaji hide, last Romaji hide, and Subtitle hide <= 20ms!)
+        # Verify Unison Lockstep Exit (delta <= 20ms AND ZERO subtitle/shadow ghost whenever Romaji scale <= 0.05!)
         _t_rom_first_h, _t_rom_last_h, _t_sub_h = None, None, None
+        sub_ghost_hits = 0
         _n_ex_steps = int(round(xd_b * 500)) + 2
         for _ks in range(_n_ex_steps):
             _ts_e = (t_max_b - xd_b) + _ks * 0.002
@@ -1719,6 +1698,12 @@ if MODE == "probe":
             _any_h = any(ce["obj"].hide_render for ce in p_ent["chars"])
             _all_h = all(ce["obj"].hide_render for ce in p_ent["chars"])
             _sub_h = bool(p_ent.get("id_obj") and p_ent["id_obj"].hide_render)
+            _rom_max_sc = max((0.0 if ce["obj"].hide_render else float(ce["obj"].scale.x)) for ce in p_ent["chars"])
+            if _rom_max_sc <= 0.05:
+                _id_vis = bool(p_ent.get("id_obj") and (not p_ent["id_obj"].hide_render))
+                _sh_vis = bool(p_ent.get("sh_obj") and (not p_ent["sh_obj"].hide_render))
+                if _id_vis or _sh_vis:
+                    sub_ghost_hits += 1
             if _any_h and _t_rom_first_h is None: _t_rom_first_h = _ts_e
             if _all_h and _t_rom_last_h is None: _t_rom_last_h = _ts_e
             if _sub_h and _t_sub_h is None: _t_sub_h = _ts_e
@@ -1736,7 +1721,7 @@ if MODE == "probe":
         ok_rib = (rib_hits == 0 and wire_hits == 0)
         ok_bb = (len(bb_ov_max) == 0)
         ok_hold = (full_hold >= 1.00)
-        ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.45 and sub_a_tail <= 0.02 and exit_desync_ms <= 20.0)
+        ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.45 and sub_a_tail <= 0.02 and exit_desync_ms <= 20.0 and sub_ghost_hits == 0)
         ok_uni = (sty_b == 'calm_unison') if lbl == "L03b" else True
         ex_lbl = cfg_b.get("exit_style", "-")
         v_mid_b = 0.5 * (v_lo + v_hi)
@@ -1745,7 +1730,7 @@ if MODE == "probe":
             f"{sty_b:12s}->{ex_lbl:14s}] "
             f"u[{u_lo:.2f},{u_hi:.2f}] v[{v_lo:.2f},{v_hi:.2f}](m={v_mid_b:.2f}) sub[{sub_v_lo:.2f},{sub_v_hi:.2f}] "
             f"H={h_hold*100:.1f}% sm={max_smear:3.1f}/{ent_smear:3.1f}px ang={max_ang:4.1f}d/s rib={rib_hits} wire={wire_hits} "
-            f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f},{sub_a_tail:.2f},d={exit_desync_ms:.0f}ms) kar={kar_delta:.2f}"
+            f"sub3A=({sub_a_early:.2f},{sub_a_late:.2f},{sub_a_tail:.2f},d={exit_desync_ms:.0f}ms,gh={sub_ghost_hits}) kar={kar_delta:.2f}"
         )
         if bb_ov_max:
             msg += " bb_ov=" + str({k: f"{v*100:.0f}%" for k, v in bb_ov_max.items()})
@@ -2009,15 +1994,16 @@ elif MODE in ("stills", "hero"):
     gallery = [
         ( 0.45, "01_00.45s_macbook_soft_lamp_on.png"),
         ( 2.85, "02_02.85s_youtube_settled_spinner.png"),
-        ( 4.60, "03_04.60s_room_tv_parallax.png"),
+        ( 3.50, "03_03.50s_portal_room_ceiling.png"),
         ( 6.85, "04_06.85s_room_bed_calendar.png"),
-        ( 8.65, "05_08.65s_room_sayonara_phone.png"),
+        ( 8.00, "05_08.00s_room_sayonara_phone.png"),
         (10.95, "06_10.95s_balcony_curtain_exit.png"),
-        (12.60, "07_12.60s_L01_kimi_ni_shika_mienai.png"),
+        (13.00, "07_13.00s_L01_kimi_ni_shika_mienai.png"),
         (14.90, "08_14.90s_L02a_nanika_wo_mitsumeru.png"),
         (16.65, "09_16.65s_L02b_kimi_ga_kirai_da.png"),
-        (18.95, "10_18.95s_L03a_mitorete_2line.png"),
-        (21.25, "11_21.25s_L03b_koi_suru_you_na.png"),
+        (17.70, "10_17.70s_skybridge_ascent.png"),
+        (19.20, "11_19.20s_L03a_dawn_rooftop_corona.png"),
+        (21.25, "12_21.25s_L03b_koi_suru_you_na.png"),
     ]
     if ONLY_SET is None and not SKIP_EXISTING:
         for fn in os.listdir(STILL_V5):

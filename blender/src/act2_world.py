@@ -182,32 +182,32 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
     for y_ln in range(198, 256, 7):
         _add_box(bm_fs, 0.0, float(y_ln), -2.194, 27.0, 0.055, 0.010)
 
-    # 2. Rotunda Architectural Materials (deep cool midnight-indigo concrete -> ZERO warm tan/cream leak!)
+    # 2. Rotunda Architectural Materials (V11 lifted midnight-cobalt concrete & steel -> legible gallery depth, ZERO dead black!)
     mat_wall = make_cc0_pbr_mat(
         "CalHallConcrete", os.path.join(tex_dir, "concrete_floor_worn_001"),
-        scale=(0.28, 0.28, 0.28), tint=(0.014, 0.032, 0.096, 1.0), tint_fac=0.96,
-        rough_mult=0.72, rough_add=0.14, normal_str=0.85, coat=0.08, val_boost=1.15
+        scale=(0.28, 0.28, 0.28), tint=(0.032, 0.064, 0.145, 1.0), tint_fac=0.92,
+        rough_mult=0.70, rough_add=0.14, normal_str=0.85, coat=0.12, val_boost=1.35
     )
-    mat_rib = make_pbr_mat("CalHallDarkRib", (0.016, 0.024, 0.056, 1.0), metallic=0.78, roughness=0.34, coat=0.14)
-    mat_niche_glow = make_pbr_mat("CalNicheCobaltTrim", (0.12, 0.28, 0.72, 1.0), 0.0, 0.3, 0.0, emission=(0.10, 0.26, 0.68, 1.0), emission_str=0.95)
-    mat_cove_b = make_pbr_mat("CalCoveBlue", (0.28, 0.52, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.24, 0.46, 0.96, 1.0), emission_str=2.1)
-    mat_cove_r = make_pbr_mat("CalCoveRose", (0.94, 0.16, 0.48, 1.0), 0.0, 0.2, 0.0, emission=(0.90, 0.14, 0.44, 1.0), emission_str=2.0)
+    mat_rib = make_pbr_mat("CalHallDarkRib", (0.042, 0.068, 0.135, 1.0), metallic=0.72, roughness=0.30, coat=0.22)
+    mat_niche_glow = make_pbr_mat("CalNicheCobaltTrim", (0.14, 0.32, 0.78, 1.0), 0.0, 0.3, 0.0, emission=(0.12, 0.30, 0.76, 1.0), emission_str=1.15)
+    mat_cove_b = make_pbr_mat("CalCoveBlue", (0.28, 0.52, 1.0, 1.0), 0.0, 0.2, 0.0, emission=(0.24, 0.46, 0.96, 1.0), emission_str=2.45)
+    mat_cove_r = make_pbr_mat("CalCoveRose", (0.94, 0.16, 0.48, 1.0), 0.0, 0.2, 0.0, emission=(0.90, 0.14, 0.44, 1.0), emission_str=2.35)
 
     cal_tex_p = os.path.join(tex_assets_dir, "mv_calendar_hall_4k.png")
     mat_cal_panel, tex_cal, _, cal_em_v = make_oled_glass_mat(
-        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.36,
-        glass_rough=0.14, coat_wt=0.40, spec_lvl=0.28, vignette=0.24
+        "CalHallGlassMonolith", image_path=cal_tex_p, emission_strength=0.74,
+        glass_rough=0.14, coat_wt=0.42, spec_lvl=0.30, vignette=0.20
     )
-    # Act II V5: tame p98=0.955 calendar grid glare into refined editorial ice-blue (0% change to world.py!)
+    # Act II V11: calibrated luminous editorial ice-blue monoliths (em=0.74, Gamma=1.12 -> architecture visible without washing out lyrics!)
     _cnt_cal = mat_cal_panel.node_tree
     _bsdf_cal = _cnt_cal.nodes["Principled BSDF"]
     _gam_cal = _cnt_cal.nodes.new("ShaderNodeGamma")
-    _gam_cal.inputs["Gamma"].default_value = 1.25
+    _gam_cal.inputs["Gamma"].default_value = 1.12
     _tint_cal = _cnt_cal.nodes.new("ShaderNodeMix")
     _tint_cal.data_type = 'RGBA'
     _tint_cal.blend_type = 'MULTIPLY'
     _tint_cal.inputs[0].default_value = 1.0
-    _tint_cal.inputs[7].default_value = (0.76, 0.86, 1.00, 1.0)
+    _tint_cal.inputs[7].default_value = (0.82, 0.90, 1.00, 1.0)
     _cnt_cal.links.new(tex_cal.outputs["Color"], _gam_cal.inputs["Color"])
     _cnt_cal.links.new(_gam_cal.outputs["Color"], _tint_cal.inputs[6])
     _cnt_cal.links.new(_tint_cal.outputs[2], _bsdf_cal.inputs["Emission Color"])
@@ -399,24 +399,37 @@ def build_calendar_rotunda(col, cc0_dir, tex_assets_dir, cy_center=170.0, radius
         o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
         link_obj(o, col); o.parent = root
 
-    # 4. Calibrated Architectural Downward Accent Spots distributed around 360 deg of Rotunda
+    # 4. V11 Two-Tier Architectural Rotunda Lighting + Central Oculus Moonlight Shaft (eliminates L05-L07 black crushing!)
+    ld_oc_moon = bpy.data.lights.new("RotundaOculusMoon", type='AREA')
+    ld_oc_moon.shape = 'DISK'; ld_oc_moon.size = 11.5
+    ld_oc_moon.energy = 2600.0; ld_oc_moon.color = (0.48, 0.72, 1.00)
+    ld_oc_moon.spread = math.radians(105.0)
+    lo_oc_moon = bpy.data.objects.new("RotundaOculusMoon", ld_oc_moon)
+    lo_oc_moon.location = (0.0, cy_center, 16.45)
+    lo_oc_moon.rotation_euler = (0.0, 0.0, 0.0)
+    lo_oc_moon.visible_camera = False; lo_oc_moon.visible_glossy = True
+    link_obj(lo_oc_moon, col); lo_oc_moon.parent = root
+
     rot_spots = []
     for idx_s in range(6):
         ang = math.radians(idx_s * 60.0 + 20.0)
+        is_upper = (idx_s % 2 == 0)
         ld = bpy.data.lights.new(f"RotundaSpot_{idx_s}", type='SPOT')
-        base_en = 220.0 if (idx_s % 2 == 0) else 180.0
+        base_en = 340.0 if is_upper else 280.0
         ld.energy = base_en
-        ld.spot_size = math.radians(88.0)
-        ld.spot_blend = 0.70
-        ld.shadow_soft_size = 0.65
-        base_col = (0.46, 0.70, 1.0) if (idx_s % 2 == 0) else (0.96, 0.40, 0.68)
+        ld.spot_size = math.radians(102.0 if is_upper else 96.0)
+        ld.spot_blend = 0.72
+        ld.shadow_soft_size = 0.70
+        base_col = (0.48, 0.74, 1.00) if is_upper else (0.96, 0.42, 0.70)
         ld.color = base_col
         lo = bpy.data.objects.new(f"RotundaSpot_{idx_s}", ld)
-        lo.location = (11.5 * math.sin(ang), cy_center + 11.5 * math.cos(ang), 12.2)
-        lo.rotation_euler = (math.radians(6.0), 0.0, -ang)
-        lo.visible_camera = False; lo.visible_glossy = False
+        rad_sp = 13.5 if is_upper else 12.2
+        z_sp = 15.6 if is_upper else 12.0
+        lo.location = (rad_sp * math.sin(ang), cy_center + rad_sp * math.cos(ang), z_sp)
+        lo.rotation_euler = (math.radians(28.0 if is_upper else 10.0), 0.0, -ang)
+        lo.visible_camera = False; lo.visible_glossy = True
         link_obj(lo, col); lo.parent = root
-        rot_spots.append({"light": ld, "idx": idx_s, "is_blue": (idx_s % 2 == 0), "base_energy": base_en})
+        rot_spots.append({"light": ld, "idx": idx_s, "is_blue": is_upper, "base_energy": base_en})
 
     # 5. Act II V6: Zero-Gravity Floating Calendar Sheets & Light Dust Motes (100% opaque, visible_shadow=False -> ~0 Cycles cost!)
     zero_g_rot = build_rotunda_zero_g_sheets(col, root, tex_assets_dir, cy_center=cy_center, radius=radius)
@@ -1024,11 +1037,89 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
         o.visible_shadow = False; link_obj(o, col); o.parent = root
         sanc_mote_objs.append(o)
 
-    # Full 360-deg Distant Tokyo Midnight Skyline Ring (R = 46..72m around (0,274), bases grounded to Z=-22m!)
-    mat_sanc_sky_sil = make_pbr_mat(
-        "SancTokyoHorizonSil", (0.008, 0.018, 0.052, 1.0), metallic=0.18, roughness=0.68, coat=0.05,
-        emission=(0.012, 0.026, 0.074, 1.0), emission_str=0.22
-    )
+    # Full 360-deg 2-Ring Distant Tokyo Midnight Skyline with Procedural Micro-Windows & Atmospheric Cobalt Mist!
+    def _make_sanc_horizon_mat(name, win_em=0.42, mist_em=0.18, win_thresh=0.58):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes["Principled BSDF"]
+        bsdf.inputs["Base Color"].default_value = (0.008, 0.018, 0.052, 1.0)
+        bsdf.inputs["Metallic"].default_value = 0.24
+        bsdf.inputs["Roughness"].default_value = 0.56
+        bsdf.inputs["Coat Weight"].default_value = 0.14
+
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Object"], sep.inputs["Vector"])
+
+        # Crisp micro-window brick grid masked by low-freq Noise (~20% lit windows, ice-blue + rare coral-rose!)
+        br = nt.nodes.new("ShaderNodeTexBrick")
+        br.offset = 0.0; br.squash = 1.0
+        br.inputs["Scale"].default_value = 0.90
+        br.inputs["Mortar Size"].default_value = 0.24
+        br.inputs["Mortar Smooth"].default_value = 0.05
+        br.inputs["Brick Width"].default_value = 0.62
+        br.inputs["Row Height"].default_value = 0.36
+        br.inputs["Color1"].default_value = (0.28, 0.62, 1.00, 1.0)
+        br.inputs["Color2"].default_value = (0.90, 0.30, 0.56, 1.0)
+        br.inputs["Mortar"].default_value = (0.0, 0.0, 0.0, 1.0)
+        nt.links.new(tc.outputs["Object"], br.inputs["Vector"])
+
+        ns = nt.nodes.new("ShaderNodeTexNoise")
+        ns.inputs["Scale"].default_value = 0.16
+        ns.inputs["Detail"].default_value = 2.0
+        ns.inputs["Roughness"].default_value = 0.50
+        nt.links.new(tc.outputs["Object"], ns.inputs["Vector"])
+
+        n_rmp = nt.nodes.new("ShaderNodeValToRGB")
+        n_rmp.color_ramp.elements[0].position = win_thresh; n_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+        n_rmp.color_ramp.elements[1].position = min(0.95, win_thresh + 0.14); n_rmp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+        nt.links.new(ns.outputs["Fac"], n_rmp.inputs["Fac"])
+
+        # Mask out windows on underground bases (Z < -1.2) and roof caps
+        z_win_mask = nt.nodes.new("ShaderNodeMapRange"); z_win_mask.clamp = True
+        z_win_mask.inputs["From Min"].default_value = -1.2
+        z_win_mask.inputs["From Max"].default_value = 0.8
+        z_win_mask.inputs["To Min"].default_value = 0.0
+        z_win_mask.inputs["To Max"].default_value = 1.0
+        nt.links.new(sep.outputs["Z"], z_win_mask.inputs["Value"])
+
+        w_fac = nt.nodes.new("ShaderNodeMath"); w_fac.operation = 'MULTIPLY'
+        nt.links.new(n_rmp.outputs["Color"], w_fac.inputs[0])
+        nt.links.new(z_win_mask.outputs["Result"], w_fac.inputs[1])
+
+        # Vertical midnight-cobalt atmospheric horizon mist gradient at lower elevations
+        mist_map = nt.nodes.new("ShaderNodeMapRange"); mist_map.clamp = True
+        mist_map.inputs["From Min"].default_value = -6.0
+        mist_map.inputs["From Max"].default_value = 11.5
+        mist_map.inputs["To Min"].default_value = 1.0
+        mist_map.inputs["To Max"].default_value = 0.0
+        nt.links.new(sep.outputs["Z"], mist_map.inputs["Value"])
+
+        mist_col_mix = nt.nodes.new("ShaderNodeMix"); mist_col_mix.data_type = 'RGBA'
+        mist_col_mix.inputs[6].default_value = (0.012, 0.026, 0.072, 1.0)
+        mist_col_mix.inputs[7].default_value = (0.032, 0.074, 0.215, 1.0)
+        nt.links.new(mist_map.outputs["Result"], mist_col_mix.inputs[0])
+
+        em_col_mix = nt.nodes.new("ShaderNodeMix"); em_col_mix.data_type = 'RGBA'
+        nt.links.new(w_fac.outputs["Value"], em_col_mix.inputs[0])
+        nt.links.new(mist_col_mix.outputs[2], em_col_mix.inputs[6])
+        nt.links.new(br.outputs["Color"], em_col_mix.inputs[7])
+
+        em_str_map = nt.nodes.new("ShaderNodeMapRange"); em_str_map.clamp = True
+        em_str_map.inputs["From Min"].default_value = 0.0
+        em_str_map.inputs["From Max"].default_value = 1.0
+        em_str_map.inputs["To Min"].default_value = mist_em
+        em_str_map.inputs["To Max"].default_value = win_em
+        nt.links.new(w_fac.outputs["Value"], em_str_map.inputs["Value"])
+
+        nt.links.new(em_col_mix.outputs[2], bsdf.inputs["Emission Color"])
+        nt.links.new(em_str_map.outputs["Result"], bsdf.inputs["Emission Strength"])
+        return mat
+
+    mat_sanc_sky_sil = _make_sanc_horizon_mat("SancTokyoHorizonSil", win_em=0.44, mist_em=0.22, win_thresh=0.58)
+    mat_sanc_sky_far = _make_sanc_horizon_mat("SancTokyoHorizonSilFar", win_em=0.18, mist_em=0.14, win_thresh=0.66)
+
     bm_hs = bmesh.new()
     for ia in range(44):
         ang_d = -155.0 + (ia / 43.0) * 310.0  # wraps around W -> N -> E -> SE/SW leaving South Vault clean
@@ -1046,6 +1137,25 @@ def build_kanji_sanctuary(col, cc0_dir, tex_assets_dir, y_start=194.0, y_vault_e
     o_hs = bpy.data.objects.new("SancHorizonSil", m_hs)
     o_hs.data.materials.append(mat_sanc_sky_sil)
     link_obj(o_hs, col); o_hs.parent = root
+
+    # Second deeper atmospheric Tokyo skyline ring (R = 78..108m) for orbital parallax depth!
+    bm_hs2 = bmesh.new()
+    for ia2 in range(34):
+        ang_d2 = -152.0 + (ia2 / 33.0) * 304.0
+        ang2 = math.radians(ang_d2)
+        r_sky2 = rng.uniform(78.0, 108.0)
+        hx2 = r_sky2 * math.sin(ang2)
+        hy2 = cy_sanc + r_sky2 * math.cos(ang2)
+        hbw2 = rng.uniform(6.4, 11.2)
+        z_top_s2 = rng.uniform(9.5, 20.5)
+        z_bot_s2 = -26.0
+        _add_box(bm_hs2, hx2, hy2, 0.5 * (z_top_s2 + z_bot_s2), hbw2, 7.2, z_top_s2 - z_bot_s2, rot_z=-ang2)
+        if rng.random() > 0.50:
+            _add_box(bm_hs2, hx2, hy2, z_top_s2 + 1.4, hbw2 * 0.48, 4.2, 2.8, rot_z=-ang2)
+    m_hs2 = bpy.data.meshes.new("SancHorizonSilFarM"); bm_hs2.to_mesh(m_hs2); bm_hs2.free()
+    o_hs2 = bpy.data.objects.new("SancHorizonSilFar", m_hs2)
+    o_hs2.data.materials.append(mat_sanc_sky_far)
+    link_obj(o_hs2, col); o_hs2.parent = root
 
     # -----------------------------------------------------------------------
     # 4. REAL PHYSICAL 3D LIQUID WATER BASIN & SUBMERGED CAUSTIC BED
