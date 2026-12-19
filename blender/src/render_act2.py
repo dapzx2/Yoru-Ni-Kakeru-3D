@@ -1318,12 +1318,24 @@ if __name__ == "__main__":
         rot_ref_2565 = float(mix_sanc_ref.inputs["Fac"].default_value)
         rotunda_ref_indigo = (rot_ref_2565 >= 0.98)
 
+        # V11b Frustum Bottom Audit (24.40..25.20s): verify 0 DawnTokyoHorizon base vertices ever float inside viewport (v >= 0.0)!
+        _hor_bot_pts = [p for p in _hor_pts if p.z <= hor_zmin + 0.25]
+        hor_bot_in_frame = 0
+        for _fr_hb in range(int(round((24.40 - ACT2_START) * FPS)), int(round((25.20 - ACT2_START) * FPS)) + 1):
+            scene.frame_set(_fr_hb)
+            bpy.context.view_layer.update()
+            for _bp in _hor_bot_pts:
+                _co_bp = world_to_camera_view(scene, cam_obj, _bp)
+                if _co_bp.z > 0.5 and -0.05 <= _co_bp.x <= 1.05 and _co_bp.y >= 0.0:
+                    hor_bot_in_frame += 1
+                    break
+
         ok_oculus = (
             oculus_cross_r <= 5.80
             and bridge_min_pitch >= -44.0
             and bridge_max_shutter <= 0.14
             and (bridge_hit_info is None)
-            and hor_ymin > 215.0 and hor_zmin <= -4.0 and hor_xspan >= 220.0 and nb_zmin <= -8.0
+            and hor_ymin > 215.0 and hor_zmin <= -280.0 and hor_bot_in_frame == 0 and hor_xspan >= 220.0 and nb_zmin <= -8.0
             and sil_dark_2430 <= 0.05
             and (not rot_peek_l04)
             and (not outside_floor_exposed)
@@ -1334,7 +1346,7 @@ if __name__ == "__main__":
         print(
             f"[AUDIT_OCULUS_BRIDGE] oculus_r={oculus_cross_r:.2f}m(@{oculus_cross_t:.2f}s, <=5.8m) "
             f"| hang(z={hang_apex_z:.2f}m,dp={hang_max_dp:.1f}d/s<=75) | dive_min_pitch={bridge_min_pitch:+.1f}d "
-            f"| path_hit={bridge_hit_info} | hor(ymin={hor_ymin:.1f}m>215,xspan={hor_xspan:.0f}m>=220,sil2430={sil_dark_2430:.2f}) nb_z={nb_zmin:.1f}m "
+            f"| path_hit={bridge_hit_info} | hor(ymin={hor_ymin:.1f}m>215,zmin={hor_zmin:.1f}m<=-280,bot_vis={hor_bot_in_frame},xspan={hor_xspan:.0f}m>=220,sil2430={sil_dark_2430:.2f}) nb_z={nb_zmin:.1f}m "
             f"| floor_ext={outside_floor_exposed} roof_seal={rotunda_roof_sealed} vest={vestibule_sealed} ref_ind={rot_ref_2565:.2f} "
             f"| splash(dyaw={sanc_splash_max_dyaw:.1f}d/s<=85,fwdy={sanc_splash_min_fwdy:+.2f}) | rot_peek_L04={rot_peek_l04} "
             f"-> {'PASS' if ok_oculus else 'FAIL'}",

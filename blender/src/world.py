@@ -3593,7 +3593,9 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
     o_wire = bpy.data.objects.new("DawnFenceWires", m_wire); o_wire.data.materials.append(mat_wire)
     link_obj(o_wire, col); o_wire.parent = root
 
-    # V25 Panoramic 2-Row Curved Tokyo Skyline (X=-126..+126m -> >150% of 24mm Oculus frustum; center basin kept cleanly below L03/L04 lyrics!)
+    # V25b Panoramic 2-Row Curved Tokyo Skyline (X=-126..+126m, grounded deep to Z_loc=-320m -> Z_world=-290.5m,
+    # 100% below camera frustum bottom across 24.40..25.20s Oculus plunge; center basin kept cleanly below L03/L04 lyrics!)
+    hz_base = min(float(horizon_z_base), -320.0) if support_tower_h > 0.5 else float(horizon_z_base)
     bm_sk = bmesh.new()
     def add_sil(cx, cy, cz, sx, sy, sz):
         r = bmesh.ops.create_cube(bm_sk, size=1.0)
@@ -3612,9 +3614,9 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         sy_arc = 0.0014 * (sx * sx)
         sy = y_edge + horizon_min_y_off + sy_arc + rng.uniform(0.0, 16.0)
         zt = -12.5 + bh
-        h_full = max(2.0, zt - horizon_z_base)
+        h_full = max(2.0, zt - hz_base)
         cx_j = sx + rng.uniform(-0.8, 0.8)
-        add_sil(cx_j, sy, horizon_z_base + h_full * 0.5, bw, 4.2, h_full)
+        add_sil(cx_j, sy, hz_base + h_full * 0.5, bw, 4.2, h_full)
         if rng.random() > 0.35:
             add_sil(cx_j, sy, zt + 0.85, bw * 0.62, 2.8, 1.7)
         if ax > 26 and rng.random() > 0.62:
@@ -3626,8 +3628,8 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         sy_arc = 0.0016 * (sx * sx)
         sy = y_edge + horizon_min_y_off + 19.0 + sy_arc + rng.uniform(0.0, 14.0)
         zt = -12.5 + bh
-        h_full = max(2.0, zt - horizon_z_base)
-        add_sil(sx + rng.uniform(-1.2, 1.2), sy, horizon_z_base + h_full * 0.5, bw, 5.2, h_full)
+        h_full = max(2.0, zt - hz_base)
+        add_sil(sx + rng.uniform(-1.2, 1.2), sy, hz_base + h_full * 0.5, bw, 5.2, h_full)
     m_sk = bpy.data.meshes.new("DawnTokyoHorizonM"); bm_sk.to_mesh(m_sk); bm_sk.free()
     o_sk = bpy.data.objects.new("DawnTokyoHorizon", m_sk); o_sk.data.materials.append(mat_sil)
     link_obj(o_sk, col); o_sk.parent = root
