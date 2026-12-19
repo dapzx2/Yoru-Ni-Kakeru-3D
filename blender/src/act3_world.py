@@ -445,13 +445,28 @@ def _make_silky_wind_ribbon_mat(name, col_rgb, emit_str=0.82, max_alpha=0.88):
     ev2 = rmp_v.color_ramp.elements.new(0.86);    ev2.color = (1.0, 1.0, 1.0, 1.0)
     rmp_v.color_ramp.elements[-1].position = 1.00; rmp_v.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
 
+    # V5 Longitudinal wind-streak wave modulation -> eliminates vertical aperture problem for crisp rising optical flow!
+    wv_v = nt.nodes.new("ShaderNodeTexWave")
+    wv_v.wave_type = 'BANDS'; wv_v.bands_direction = 'Y'; wv_v.wave_profile = 'SIN'
+    wv_v.inputs["Scale"].default_value = 6.5
+    wv_v.inputs["Distortion"].default_value = 1.8
+    wv_v.inputs["Detail"].default_value = 2.0
+    nt.links.new(tc.outputs["UV"], wv_v.inputs["Vector"])
+    wv_mr = nt.nodes.new("ShaderNodeMapRange"); wv_mr.clamp = True
+    wv_mr.inputs["From Min"].default_value = 0.0; wv_mr.inputs["From Max"].default_value = 1.0
+    wv_mr.inputs["To Min"].default_value = 0.32;  wv_mr.inputs["To Max"].default_value = 1.00
+    nt.links.new(wv_v.outputs["Fac"], wv_mr.inputs["Value"])
+
     mul1 = nt.nodes.new("ShaderNodeMath"); mul1.operation = 'MULTIPLY'
+    mul_w = nt.nodes.new("ShaderNodeMath"); mul_w.operation = 'MULTIPLY'
     mul2 = nt.nodes.new("ShaderNodeMath"); mul2.operation = 'MULTIPLY'; mul2.inputs[1].default_value = max_alpha
     nt.links.new(sep.outputs["X"], rmp_u.inputs["Fac"])
     nt.links.new(sep.outputs["Y"], rmp_v.inputs["Fac"])
     nt.links.new(rmp_u.outputs["Color"], mul1.inputs[0])
     nt.links.new(rmp_v.outputs["Color"], mul1.inputs[1])
-    nt.links.new(mul1.outputs["Value"], mul2.inputs[0])
+    nt.links.new(mul1.outputs["Value"], mul_w.inputs[0])
+    nt.links.new(wv_mr.outputs["Result"], mul_w.inputs[1])
+    nt.links.new(mul_w.outputs["Value"], mul2.inputs[0])
 
     mx = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(mul2.outputs["Value"], mx.inputs["Fac"])
@@ -808,6 +823,34 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
             "span": 36.0,
         })
 
+    # V5: 42 High-Contrast Upward-Rushing Sakura Petals & Wind-Sparks (breaks optical-flow aperture problem, strictly clear of couple!)
+    mat_fp_cor = make_pbr_mat("FallPetalCoral", (1.00, 0.34, 0.54, 1.0), 0.0, 0.25, 0.0, emission=(1.00, 0.36, 0.58, 1.0), emission_str=1.85)
+    mat_fp_mnt = make_pbr_mat("FallPetalMint",  (0.38, 1.00, 0.80, 1.0), 0.0, 0.25, 0.0, emission=(0.42, 1.00, 0.82, 1.0), emission_str=1.80)
+    fall_petals = []
+    for pgi, (pmt, p_spd, p_cnt) in enumerate(((mat_fp_cor, 21.5, 22), (mat_fp_mnt, 27.5, 20))):
+        bm_fp = bmesh.new()
+        placed_p = 0
+        while placed_p < p_cnt:
+            px = rng.uniform(-6.8, 6.8)
+            py = rng.uniform(-6.6, 5.5)
+            pz = rng.uniform(-16.0, 16.0)
+            # Keep central couple cylinder (|X| < 2.65m, Y in [-3.4..+1.8]) 100% clear!
+            if abs(px) < 2.65 and -3.4 < py < 1.8:
+                continue
+            sc_p = rng.uniform(0.085, 0.175)
+            rot_m = Matrix.Rotation(rng.uniform(0, math.tau), 4, 'Z') @ Matrix.Rotation(rng.uniform(-0.8, 0.8), 4, 'X')
+            bmesh.ops.create_icosphere(
+                bm_fp, subdivisions=1, radius=1.0,
+                matrix=Matrix.Translation((px, py, pz)) @ rot_m @ Matrix.Diagonal((sc_p * 0.55, sc_p * 0.14, sc_p * 1.45, 1.0))
+            )
+            placed_p += 1
+        bmesh.ops.recalc_face_normals(bm_fp, faces=bm_fp.faces)
+        mfp = bpy.data.meshes.new(f"FallUpwardPetalsM_{pgi}"); bm_fp.to_mesh(mfp); bm_fp.free(); set_smooth(mfp)
+        ofp = bpy.data.objects.new(f"FallUpwardPetals_{pgi}", mfp); ofp.data.materials.append(pmt)
+        ofp.visible_shadow = False; ofp.visible_diffuse = False
+        link_obj(ofp, col); ofp.parent = fall_root
+        fall_petals.append({"obj": ofp, "speed": p_spd, "span": 32.0, "z0": pgi * 6.0})
+
     # Dainty Pastel-Mint Butterflies swirling gracefully around the freefalling couple!
     fall_bfly = build_mv_butterflies(col, fall_root, [
         {"pos": (-2.6, -0.8, -0.8), "scale": 0.24, "yaw":  28, "pitch": 20, "phase": 0.2, "freq": 4.2, "drift": ( 0.10, 0.08, 0.52)},
@@ -828,6 +871,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         "fall_couple": fall_couple,
         "fall_flutter_meta": fall_flutter_meta,
         "ribbons": ribbons,
+        "fall_petals": fall_petals,
         "fall_bfly": fall_bfly,
     }
 
@@ -877,6 +921,10 @@ def animate_sunset_fall(sun_info, t, t_fall_start=47.40):
     for rb in sun_info["ribbons"]:
         sp = rb["span"]
         rb["obj"].location.z = ((rb["z0"] + dt * rb["speed"] + sp * 0.5) % sp) - sp * 0.5
+    for fp in sun_info.get("fall_petals", []):
+        sp_p = fp["span"]
+        fp["obj"].location.z = ((fp["z0"] + dt * fp["speed"] + sp_p * 0.5) % sp_p) - sp_p * 0.5
+        fp["obj"].rotation_euler = (0.0, 0.0, math.radians(dt * 12.0))
 
 
 def _apply_am_right_pane_backdrop(mat, top_rgb=(0.24, 0.055, 0.125), bot_rgb=(0.075, 0.095, 0.205)):
@@ -1307,14 +1355,65 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     _add_box(bm_sf, 0.0, 20.0, -0.10, 160.0, 180.0, 0.20)
     for sx in (-6.5, -3.2, 3.2, 6.5):
         _add_box(bm_st, sx, 18.0, 0.005, 0.055, 86.0, 0.010)
-    # Widened Sanctuary colonnade (X=+-16.5m) opening cleanly into panoramic twilight cliffside terrace past Y=18m!
-    # -> ZERO far-left sliver on 12, ZERO vertical white bar under SancMV on 13/14, ZERO clipped left sliver on 14!
+    # V5: Glowing architectural floor perspective cross-ribs (adds crisp foreground/midground floor motion parallax!)
+    for gy in (12.0, 18.0, 24.0, 30.0, 36.0, 42.0, 48.0, 54.0):
+        _add_box(bm_ie if (int(gy) % 12 == 0) else bm_me, 0.0, gy, 0.008, 26.0, 0.065, 0.014)
+    # Widened Sanctuary colonnade (X=+-16.5m) + V5 Deep Twilight Flank Colonnade & Overhead Ribs (Y=26..56m, X=+-13.6m)!
     for side in (-1.0, 1.0):
         for py in (-12.0, -4.0, 4.0, 12.0, 18.0):
             _add_box(bm_sc, side * 16.5, py, 8.50, 1.35, 1.85, 17.20)
             bm_e = bm_me if (int(abs(py)) % 8 == 4) else bm_ie
             _add_box(bm_e, side * 15.78, py - 0.80, 8.20, 0.06, 0.06, 15.80)
         _add_box(bm_sc, side * 16.5, 3.0, 16.80, 1.45, 34.0, 1.20)
+        # V5 Deep Flank Twilight Piers (Y_local = 26..56m -> eliminates empty violet void in 63.5..67.2s while 100% clear of L14a/L14b!)
+        for py_d in (26.0, 36.0, 46.0, 56.0):
+            _add_box(bm_sc, side * 13.6, py_d, 8.20, 1.20, 1.65, 16.60)
+            bm_ed = bm_me if (int(py_d) % 20 == 6) else bm_ie
+            _add_box(bm_ed, side * 12.94, py_d - 0.72, 8.00, 0.075, 0.075, 15.20)
+        _add_box(bm_sc, side * 13.6, 41.0, 16.20, 1.30, 34.0, 1.05)
+    # High vaulted sanctuary ceiling cross-beams at Z=15.6m (frames upper sky depth without touching L14a/L14b!)
+    for py_b in (26.0, 36.0, 46.0, 56.0):
+        _add_box(bm_sc, 0.0, py_b, 15.80, 27.6, 0.85, 0.72)
+        _add_box(bm_ie, 0.0, py_b - 0.44, 15.42, 26.0, 0.055, 0.055)
+
+    # V5: 2 Dedicated Foreground Graze Sanctuary Piers (tracked individually by [AM_OCCLUSION_GATE] -> 0% L13/L14 occlusion!)
+    fg_graze_objs = []
+    for g_nm, gx, gy, g_mat_e in (
+        ("IndFgGrazePierL", -10.50, 22.50, mat_mint_ed),
+        ("IndFgGrazePierR",  11.80, 22.00, mat_ice_ed),
+    ):
+        bm_gp = bmesh.new()
+        _add_box(bm_gp, gx, gy, 7.60, 0.92, 1.35, 15.40)
+        bmesh.ops.recalc_face_normals(bm_gp, faces=bm_gp.faces)
+        mgp = bpy.data.meshes.new(g_nm + "M"); bm_gp.to_mesh(mgp); bm_gp.free()
+        ogp = bpy.data.objects.new(g_nm, mgp); ogp.data.materials.append(mat_ind_col)
+        link_obj(ogp, col); ogp.parent = sanc_root
+        fg_graze_objs.append(ogp)
+        bm_ge = bmesh.new()
+        _add_box(bm_ge, gx + (0.48 if gx < 0 else -0.48), gy - 0.62, 7.40, 0.065, 0.065, 14.40)
+        bmesh.ops.recalc_face_normals(bm_ge, faces=bm_ge.faces)
+        mge = bpy.data.meshes.new(g_nm + "EdgeM"); bm_ge.to_mesh(mge); bm_ge.free()
+        oge = bpy.data.objects.new(g_nm + "Edge", mge); oge.data.materials.append(g_mat_e); oge.visible_shadow = False
+        link_obj(oge, col); oge.parent = sanc_root
+
+    # V5: 24 Floating Twilight Mint/Rose Sanctuary Light Petals strictly flanking outer corridor (|X| in [5.5..12.8m])
+    bm_sp = bmesh.new()
+    for _ in range(24):
+        s_side = -1.0 if rng.random() < 0.5 else 1.0
+        spx = s_side * rng.uniform(5.6, 12.2)
+        spy = rng.uniform(14.0, 44.0)
+        spz = rng.uniform(1.4, 9.2)
+        sc_sp = rng.uniform(0.08, 0.16)
+        rm_sp = Matrix.Rotation(rng.uniform(0, math.tau), 4, 'Z') @ Matrix.Rotation(rng.uniform(-0.7, 0.7), 4, 'X')
+        bmesh.ops.create_icosphere(
+            bm_sp, subdivisions=1, radius=1.0,
+            matrix=Matrix.Translation((spx, spy, spz)) @ rm_sp @ Matrix.Diagonal((sc_sp * 0.55, sc_sp * 0.18, sc_sp * 1.35, 1.0))
+        )
+    bmesh.ops.recalc_face_normals(bm_sp, faces=bm_sp.faces)
+    msp = bpy.data.meshes.new("IndSancPetalsM"); bm_sp.to_mesh(msp); bm_sp.free(); set_smooth(msp)
+    osp = bpy.data.objects.new("IndSancPetals", msp); osp.data.materials.append(mat_mint_ed)
+    osp.visible_shadow = False; osp.visible_diffuse = False
+    link_obj(osp, col); osp.parent = sanc_root
     # Panoramic twilight Tokyo skyline grounded to Z=-24m strictly BELOW L14a/L14b sky reading band + micro-windows + atmospheric mist!
     bm_sw_m, bm_sw_r = bmesh.new(), bmesh.new()
     for ix in range(-22, 23):
@@ -1474,4 +1573,6 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
         "am_sanc_obj": o_ams,
         "bb_sanc_mv": bb_sanc_mv,
         "sanc_bfly": sanc_butterflies,
+        "sanc_fg_piers": fg_graze_objs,
+        "sanc_petals": osp,
     }

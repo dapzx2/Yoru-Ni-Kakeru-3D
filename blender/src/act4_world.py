@@ -466,27 +466,48 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
 
     bm_fl = bmesh.new()
     bmesh.ops.create_grid(bm_fl, x_segments=1, y_segments=1, size=1.0,
-                          matrix=Matrix.Translation((0.0, 42.0, 0.0)) @ Matrix.Diagonal((72.0, 95.0, 1.0, 1.0)))
+                          matrix=Matrix.Translation((0.0, 64.0, 0.0)) @ Matrix.Diagonal((76.0, 148.0, 1.0, 1.0)))
     m_fl = bpy.data.meshes.new("ClockObsidianFloorM"); bm_fl.to_mesh(m_fl); bm_fl.free()
     o_fl = bpy.data.objects.new("ClockObsidianFloor", m_fl); o_fl.data.materials.append(mat_floor)
     link_obj(o_fl, col); o_fl.parent = root
 
-    add_reflection_plane("ClockFloorReflPlane", col, (0.0, 28.0, 0.008), 54.0, 96.0, parent=root, influence_dist=6.0)
+    add_reflection_plane("ClockFloorReflPlane", col, (0.0, 58.0, 0.008), 58.0, 136.0, parent=root, influence_dist=6.0)
 
-    # Soft horizon atmospheric mist veil at far end of sanctuary (Y = 82m -> dissolves horizon line seamlessly!)
-    mat_hveil = make_light_beam_mat("ClockHorizonMistMat", (0.06, 0.24, 0.62), emit_str=0.85, max_alpha=0.38, edge_pow=1.2)
+    # Soft horizon atmospheric mist veil at far end of 6-ring tunnel (Y = 126m -> dissolves horizon seamlessly!)
+    mat_hveil = make_light_beam_mat("ClockHorizonMistMat", (0.06, 0.24, 0.62), emit_str=0.82, max_alpha=0.38, edge_pow=1.2)
     bm_hv = bmesh.new(); uv_hv = bm_hv.loops.layers.uv.new("UVMap")
     for lp, uv in zip(bm_hv.faces.new([
-        bm_hv.verts.new((-55.0, 82.0, -1.0)),
-        bm_hv.verts.new(( 55.0, 82.0, -1.0)),
-        bm_hv.verts.new(( 55.0, 82.0, 26.0)),
-        bm_hv.verts.new((-55.0, 82.0, 26.0)),
+        bm_hv.verts.new((-68.0, 126.0, -1.0)),
+        bm_hv.verts.new(( 68.0, 126.0, -1.0)),
+        bm_hv.verts.new(( 68.0, 126.0, 32.0)),
+        bm_hv.verts.new((-68.0, 126.0, 32.0)),
     ]).loops, ((0, 0.08), (1, 0.08), (1, 1.0), (0, 1.0))):
         lp[uv_hv].uv = uv
     m_hv = bpy.data.meshes.new("ClockHorizonMistM"); bm_hv.to_mesh(m_hv); bm_hv.free()
     o_hv = bpy.data.objects.new("ClockHorizonMist", m_hv); o_hv.data.materials.append(mat_hveil["mat"])
     o_hv.visible_shadow = False
     link_obj(o_hv, col); o_hv.parent = root
+
+    # Two subtle Camera-ray-only mid-tunnel atmospheric haze planes (Y=62m & Y=94m) dimming distant rings behind white text!
+    mid_mists = []
+    for mi, my_m in enumerate((62.0, 94.0)):
+        mm_mat = make_light_beam_mat(f"ClockMidMistMat_{mi}", (0.03, 0.07, 0.19), emit_str=0.42, max_alpha=0.22, edge_pow=0.45)
+        bm_mm = bmesh.new(); uv_mm = bm_mm.loops.layers.uv.new("UVMap")
+        for lp, uv in zip(bm_mm.faces.new([
+            bm_mm.verts.new((-48.0, my_m, -1.0)),
+            bm_mm.verts.new(( 48.0, my_m, -1.0)),
+            bm_mm.verts.new(( 48.0, my_m, 26.0)),
+            bm_mm.verts.new((-48.0, my_m, 26.0)),
+        ]).loops, ((0, 0.12), (1, 0.12), (1, 0.88), (0, 0.88))):
+            lp[uv_mm].uv = uv
+        m_mm = bpy.data.meshes.new(f"ClockMidMistM_{mi}"); bm_mm.to_mesh(m_mm); bm_mm.free()
+        o_mm = bpy.data.objects.new(f"ClockMidMist_{mi}", m_mm)
+        o_mm.data.materials.append(mm_mat["mat"])
+        o_mm.visible_shadow = False
+        o_mm.visible_diffuse = False
+        o_mm.visible_glossy = False
+        link_obj(o_mm, col); o_mm.parent = root
+        mid_mists.append({"obj": o_mm, "mat": mm_mat, "y": my_m})
 
     # 2. SHARED TITANIUM, GOLD & DYNAMIC ACCENT MATERIALS (ZERO DITHERED!)
     mat_titanium = make_pbr_mat(
@@ -533,9 +554,9 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
             am = 0.5 * (a0 + a1)
             seg_len = 2.0 * rad_f * math.sin(math.pi / segs_f) + 0.015
             _add_box(bm_fin, rad_f * math.cos(am), 13.5 + rad_f * math.sin(am), 0.010, w_f, seg_len, 0.016, rot_z=am)
-    # Two perspective nave floor rails leading from pedestal toward Monumental Clock Rings
+    # Two perspective nave floor rails leading from pedestal all the way down the 6-ring tunnel!
     for side in (-1.0, 1.0):
-        _add_box(bm_fin, side * 5.2, 36.0, 0.010, 0.075, 58.0, 0.016)
+        _add_box(bm_fin, side * 5.2, 62.0, 0.010, 0.075, 110.0, 0.016)
     bmesh.ops.recalc_face_normals(bm_fin, faces=bm_fin.faces)
     m_fin = bpy.data.meshes.new("ClockFloorInlaysM"); bm_fin.to_mesh(m_fin); bm_fin.free()
     o_fin = bpy.data.objects.new("ClockFloorInlays", m_fin); o_fin.data.materials.append(mat_inlay_primary)
@@ -580,13 +601,16 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
 
     # Dedicated hero museum & architectural Cycles lighting (visible_camera=False; fill Area lights visible_glossy=False!)
     for l_nm, l_loc, l_rot, l_sx, l_sy, l_en, l_col, l_sh, l_vg in (
-        ("ClockPedKey",   (-1.6, 10.6, 3.8), (math.radians(52), 0.0, math.radians(-28)),  1.6,  1.2,  175.0, (1.00, 0.84, 0.62), True,  True),
-        ("ClockPedRimC",  ( 2.4, 15.2, 3.6), (math.radians(62), 0.0, math.radians(142)),  1.8,  1.4,  250.0, (0.16, 0.82, 1.00), False, False),
-        ("ClockPedRimM",  (-2.6, 15.0, 3.2), (math.radians(66), 0.0, math.radians(-140)), 1.8,  1.4,  195.0, (1.00, 0.20, 0.58), False, False),
-        ("ClockNaveKey",  ( 0.0, 19.0, 16.5),(math.radians(18), 0.0, 0.0),                9.0,  9.0, 2900.0, (0.48, 0.72, 1.00), False, False),
-        ("ClockDeepWash", ( 0.0, 44.0, 15.0),(math.radians(24), 0.0, 0.0),               12.0, 10.0, 4200.0, (0.52, 0.34, 0.96), False, False),
-        ("ClockColRimL",  (-11.2, 26.0, 8.2),(math.radians(58), 0.0, math.radians(-78)),  8.0,  4.0, 1650.0, (0.20, 0.72, 1.00), False, False),
-        ("ClockColRimR",  ( 11.2, 44.0, 8.2),(math.radians(58), 0.0, math.radians( 78)),  8.0,  4.0, 1850.0, (0.78, 0.28, 0.92), False, False),
+        ("ClockPedKey",    (-1.6, 10.6, 3.8), (math.radians(52), 0.0, math.radians(-28)),  1.6,  1.2,  175.0, (1.00, 0.84, 0.62), True,  True),
+        ("ClockPedRimC",   ( 2.4, 15.2, 3.6), (math.radians(62), 0.0, math.radians(142)),  1.8,  1.4,  250.0, (0.16, 0.82, 1.00), False, False),
+        ("ClockPedRimM",   (-2.6, 15.0, 3.2), (math.radians(66), 0.0, math.radians(-140)), 1.8,  1.4,  195.0, (1.00, 0.20, 0.58), False, False),
+        ("ClockNaveKey",   ( 0.0, 19.0, 16.5),(math.radians(18), 0.0, 0.0),                9.0,  9.0, 2900.0, (0.48, 0.72, 1.00), False, False),
+        ("ClockDeepWash",  ( 0.0, 44.0, 15.0),(math.radians(24), 0.0, 0.0),               12.0, 10.0, 4200.0, (0.52, 0.34, 0.96), False, False),
+        ("ClockDeepWash2", ( 0.0, 74.0, 16.0),(math.radians(22), 0.0, 0.0),               14.0, 12.0, 4800.0, (0.86, 0.24, 0.58), False, False),
+        ("ClockDeepWash3", ( 0.0, 98.0, 16.5),(math.radians(20), 0.0, 0.0),               14.0, 12.0, 3600.0, (0.98, 0.66, 0.32), False, False),
+        ("ClockColRimL",   (-10.2, 30.0, 8.2),(math.radians(58), 0.0, math.radians(-78)),  8.0,  4.0, 1750.0, (0.20, 0.72, 1.00), False, False),
+        ("ClockColRimR",   ( 10.2, 56.0, 8.2),(math.radians(58), 0.0, math.radians( 78)),  8.0,  4.0, 1950.0, (0.78, 0.28, 0.92), False, False),
+        ("ClockColRimL2",  (-10.2, 78.0, 8.2),(math.radians(58), 0.0, math.radians(-78)),  8.0,  4.0, 2100.0, (1.00, 0.32, 0.54), False, False),
     ):
         ld = bpy.data.lights.new(l_nm, type='AREA')
         ld.shape = 'RECTANGLE'; ld.size = l_sx; ld.size_y = l_sy
@@ -597,10 +621,19 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         lo.visible_glossy = l_vg
         link_obj(lo, col); lo.parent = root
 
-    # 5. THREE CONCENTRIC GIANT 3D CLOCK RINGS (ANTI-ALIASED >= 0.05m THICK GEOMETRY!)
-    def _build_giant_clock_ring(r_name, cy, cz, r_in, r_out, depth, n_maj, n_min, inlay_mat, add_cogs=False):
+    # 5. SIX TELESCOPING GIANT 3D CLOCKWORK TUNNEL RINGS (PER-RING DISTANCE EMISSION FALLOFF!)
+    def _make_ring_inlay_mat(r_idx, is_accent):
+        col_init = (1.00, 0.16, 0.56, 1.0) if is_accent else (0.14, 0.84, 1.00, 1.0)
+        str_init = 1.95 if is_accent else 2.15
+        return make_pbr_mat(
+            f"ClockRingInlayMat_{r_idx}", col_init,
+            metallic=0.0, roughness=0.18, coat=0.0,
+            emission=col_init, emission_str=str_init
+        )
+
+    def _build_giant_clock_ring(r_name, cx, cy, cz, r_in, r_out, depth, n_maj, n_min, inlay_mat, add_cogs=False):
         r_root = bpy.data.objects.new(f"{r_name}_Root", None)
-        r_root.location = (0.0, cy, cz)
+        r_root.location = (cx, cy, cz)
         link_obj(r_root, col); r_root.parent = root
 
         # Main brushed titanium ring
@@ -641,8 +674,8 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
             for k in range(n_cogs):
                 ang = math.tau * k / n_cogs
                 ca, sa = math.cos(ang), math.sin(ang)
-                rr = r_out + 0.32
-                _add_box(bm_tk, rr * ca, 0.0, rr * sa, 0.72, depth * 0.68, 0.36, rot_y=-ang)
+                rr = r_out + 0.34
+                _add_box(bm_tk, rr * ca, 0.0, rr * sa, 0.76, depth * 0.68, 0.38, rot_y=-ang)
 
         bmesh.ops.recalc_face_normals(bm_tk, faces=bm_tk.faces)
         bmesh.ops.recalc_face_normals(bm_gd, faces=bm_gd.faces)
@@ -655,12 +688,27 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(o_gd, col); o_gd.parent = r_root
         return r_root
 
-    # V3 Monumental Enlarged Clockwork Astrolabe Apertures (ZERO pink/cyan rings cutting through L15a..L17b text!)
-    ring1       = _build_giant_clock_ring("ClockRing1",      24.0, 6.80,  8.40,  9.10, 0.46, 12, 48, mat_inlay_primary, add_cogs=False)
-    ring2       = _build_giant_clock_ring("ClockRing2",      38.5, 6.40, 12.20, 13.00, 0.56, 12, 48, mat_inlay_accent,  add_cogs=False)
-    ring3       = _build_giant_clock_ring("ClockRing3",      56.5, 6.80, 22.40, 23.55, 0.72, 12, 36, mat_inlay_primary, add_cogs=True)
-    # Colossal Inner Cathedral Astrolabe Ring (Y=62.5m, R_in=18.2m) -> frames L15..L17 strictly outside lyric corridor (0% overlap!)
-    ring3_inner = _build_giant_clock_ring("ClockRing3Inner", 62.5, 6.60, 18.20, 19.05, 0.52, 12, 36, mat_inlay_accent,  add_cogs=True)
+    # V4 6-Ring Telescoping Fly-Through Tunnel (Y = 24..102m): active rings frame outer edges with 0% text overlap,
+    # distant rings (> 32m) automatically dim emission via distance falloff for crisp text contrast!
+    ring_specs = [
+        ("ClockRing1",  0.00,  24.0, 6.80,  8.40,  9.12, 0.46, 12, 48, False, False,  4.8),
+        ("ClockRing2",  0.40,  39.0, 6.25, 10.20, 11.00, 0.54, 12, 48, True,  False, -3.6),
+        ("ClockRing3", -0.35,  54.0, 6.00, 11.20, 12.05, 0.62, 12, 40, False, True,   2.8),
+        ("ClockRing4",  0.35,  69.0, 6.00, 11.80, 12.70, 0.66, 12, 40, True,  True,  -3.2),
+        ("ClockRing5",  0.00,  82.0, 6.00, 12.20, 13.20, 0.76, 12, 48, False, True,   4.2),  # Golden Portal Rush Ring!
+        ("ClockRing6",  0.00, 102.0, 6.20, 13.80, 14.90, 0.84, 12, 36, True,  True,  -2.4),  # Deep Cathedral Horizon Ring!
+    ]
+    rings_list = []
+    ring_inlays = []
+    for ri, (r_nm, r_cx, r_cy, r_cz, r_in, r_out, r_dep, r_maj, r_min, is_acc, add_c, r_spd) in enumerate(ring_specs, start=1):
+        r_mat = _make_ring_inlay_mat(ri, is_acc)
+        r_obj = _build_giant_clock_ring(r_nm, r_cx, r_cy, r_cz, r_in, r_out, r_dep, r_maj, r_min, r_mat, add_cogs=add_c)
+        rings_list.append({"obj": r_obj, "name": r_nm, "y": r_cy, "spd": r_spd, "idx": ri})
+        ring_inlays.append({
+            "mat": r_mat, "is_accent": is_acc, "y": r_cy,
+            "base_s": 1.95 if is_acc else 2.15, "is_portal": (ri == 5),
+        })
+    ring1, ring2, ring3 = rings_list[0]["obj"], rings_list[1]["obj"], rings_list[2]["obj"]
 
     # 5B. MONUMENTAL 3D ANIMATED ESCAPEMENT CLOCK HANDS (raised to Z=7.60m so all 3 hands crown cleanly ABOVE L15a!)
     hands_root = bpy.data.objects.new("GiantClockHands_Root", None)
@@ -690,15 +738,15 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     hand_min = _make_hand("ClockHandMinute", 4.60, 0.14, 0.70, 0.09, mat_inlay_primary, -0.06)
     hand_sec = _make_hand("ClockHandSecond", 5.40, 0.085,0.95, 0.075, mat_hand_sec,     -0.16)
 
-    # 5C. FLOATING TRANSLUCENT DARK SMOKED-GLASS PARALLAX CLOCK ARCS (widened to R_in=6.4..7.6m flanking corridor -> 0% text hit!)
+    # 5C. FLOATING TRANSLUCENT DARK SMOKED-GLASS PARALLAX FLANK ARCS (strictly side arcs along Y=31..76m -> 0% text hit!)
     parallax_arcs = []
     for ai, (ay, az, rin, rout, a0, a1, dep) in enumerate((
-        (32.0, 5.40, 6.40, 7.20, math.radians(-32),  math.radians( 32), 0.18),  # Front-right flank parallax arc
-        (32.4, 5.40, 6.50, 7.30, math.radians(148),  math.radians(212), 0.18),  # Front-left flank parallax arc
-        (42.5, 5.80, 7.60, 8.60, math.radians( 28),  math.radians(152), 0.22),  # Rear upper translucent arc
-        (43.2, 5.60, 7.60, 8.60, math.radians(208),  math.radians(332), 0.22),  # Rear lower translucent arc
+        (31.5, 5.50, 8.50, 9.35, math.radians(-28),  math.radians( 28), 0.18),  # Front-right flank parallax arc
+        (46.5, 5.60, 8.80, 9.65, math.radians(152),  math.radians(208), 0.20),  # Mid-left flank parallax arc
+        (61.5, 5.70, 9.20, 10.10, math.radians(-26), math.radians( 26), 0.22),  # Deep-right flank parallax arc
+        (76.0, 5.80, 9.40, 10.30, math.radians(154), math.radians(206), 0.22),  # Portal-left flank parallax arc
     )):
-        m_pa = _add_ring_mesh(f"ClockGlassArcM_{ai}", rin, rout, dep, segs=40, arc_start=a0, arc_end=a1)
+        m_pa = _add_ring_mesh(f"ClockGlassArcM_{ai}", rin, rout, dep, segs=36, arc_start=a0, arc_end=a1)
         o_pa = bpy.data.objects.new(f"ClockGlassArc_{ai}", m_pa)
         o_pa.data.materials.append(mat_arc_glass)
         o_pa.location = (0.0, ay, az)
@@ -706,13 +754,15 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(o_pa, col); o_pa.parent = root
         parallax_arcs.append(o_pa)
 
-    # 6. OBSIDIAN CATHEDRAL COLONNADE RIBS (deep perspective framing + glossy reflections!)
+    # 6. OBSIDIAN CATHEDRAL COLONNADE RIBS (8 bays @ |X|=10.6m + vaulted cross-beams -> crisp outer-perimeter depth!)
     bm_col_b = bmesh.new()
     bm_col_e = bmesh.new()
-    for py_c in (16.5, 29.0, 43.0, 58.0):
+    for bi_c, py_c in enumerate((16.0, 28.0, 40.0, 52.0, 64.0, 76.0, 88.0, 100.0)):
         for side in (-1.0, 1.0):
-            _add_box(bm_col_b, side * 13.4, py_c, 7.5, 0.95, 1.65, 15.6)
-            _add_box(bm_col_e, side * 12.88, py_c - 0.78, 7.2, 0.085, 0.085, 14.4)
+            _add_box(bm_col_b, side * 10.85, py_c, 7.8, 0.88, 1.55, 16.0)
+            _add_box(bm_col_e, side * 10.36, py_c - 0.74, 7.5, 0.085, 0.085, 14.8)
+        if bi_c % 2 == 1:
+            _add_box(bm_col_b, 0.0, py_c, 15.65, 22.0, 0.75, 0.65)
     bmesh.ops.recalc_face_normals(bm_col_b, faces=bm_col_b.faces)
     bmesh.ops.recalc_face_normals(bm_col_e, faces=bm_col_e.faces)
     m_cb = bpy.data.meshes.new("ClockColRibsM"); bm_col_b.to_mesh(m_cb); bm_col_b.free()
@@ -722,7 +772,88 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     o_ce = bpy.data.objects.new("ClockColStrips", m_ce); o_ce.data.materials.append(mat_inlay_accent); o_ce.visible_shadow = False
     link_obj(o_ce, col); o_ce.parent = root
 
-    # 7. THREE ANGLED 3D CHAMFERED-GLASS MV SCREENS IN FLANK CORRIDORS (|X| >= 8.6m -> ZERO text overlap!)
+    # 6B. 12 WALL-MOUNTED COUNTER-ROTATING 3D CLOCKWORK SPUR GEARS (Y-Z plane @ |X|=10.25m -> huge parallax, 0% text hit!)
+    def _build_spur_gear_mesh(g_name, r_in, r_out, thick, n_teeth=16, n_spokes=6):
+        bm_g = bmesh.new()
+        segs_g = n_teeth * 2
+        half_x = thick * 0.5
+        ring_v = []
+        for i in range(segs_g):
+            ang = math.tau * i / segs_g
+            ca, sa = math.cos(ang), math.sin(ang)
+            ring_v.append((
+                bm_g.verts.new((-half_x, r_in * ca,  r_in * sa)),
+                bm_g.verts.new((-half_x, r_out * ca, r_out * sa)),
+                bm_g.verts.new(( half_x, r_out * ca, r_out * sa)),
+                bm_g.verts.new(( half_x, r_in * ca,  r_in * sa)),
+            ))
+        for i in range(segs_g):
+            a = ring_v[i]; b = ring_v[(i + 1) % segs_g]
+            bm_g.faces.new((a[0], a[1], b[1], b[0]))
+            bm_g.faces.new((a[1], a[2], b[2], b[1]))
+            bm_g.faces.new((a[2], a[3], b[3], b[2]))
+            bm_g.faces.new((a[3], a[0], b[0], b[3]))
+        # Spur teeth around outer rim
+        tooth_h = (r_out - r_in) * 0.82
+        tooth_w = (math.tau * r_out / n_teeth) * 0.44
+        for k in range(n_teeth):
+            ang = math.tau * k / n_teeth
+            rr = r_out + tooth_h * 0.45
+            _add_box(bm_g, 0.0, rr * math.cos(ang), rr * math.sin(ang), thick * 0.85, tooth_h, tooth_w, rot_x=ang)
+        # Spokes + central hub
+        for k in range(n_spokes):
+            ang = math.tau * k / n_spokes
+            _add_box(bm_g, 0.0, (r_in * 0.52) * math.cos(ang), (r_in * 0.52) * math.sin(ang), thick * 0.65, r_in * 1.02, 0.16, rot_x=ang)
+        bmesh.ops.create_cone(
+            bm_g, cap_ends=True, segments=16, radius1=r_in * 0.24, radius2=r_in * 0.24, depth=thick * 1.35,
+            matrix=Matrix.Rotation(math.pi * 0.5, 4, 'Y')
+        )
+        bmesh.ops.recalc_face_normals(bm_g, faces=bm_g.faces)
+        mg = bpy.data.meshes.new(g_name); bm_g.to_mesh(mg); bm_g.free(); set_smooth(mg)
+        return mg
+
+    flank_gears = []
+    gear_bays = [
+        (30.0, 4.8, 2.35, 14.0),
+        (43.0, 7.6, 2.65, -11.5),
+        (56.5, 5.2, 2.80, 12.5),
+        (68.5, 7.4, 2.95, -10.5),
+        (80.5, 5.4, 3.05, 13.0),
+        (93.5, 6.8, 3.25, -9.5),
+    ]
+    g_idx = 0
+    for bay_i, (gy, gz, g_rad, g_spd) in enumerate(gear_bays):
+        for side in (-1.0, 1.0):
+            mg = _build_spur_gear_mesh(f"ClockFlankGearM_{g_idx}", g_rad * 0.72, g_rad, 0.28, n_teeth=16, n_spokes=6)
+            og = bpy.data.objects.new(f"ClockFlankGear_{g_idx}", mg)
+            og.data.materials.append(mat_gold_trim if ((bay_i + (0 if side < 0 else 1)) % 2 == 0) else mat_titanium)
+            og.location = (side * 10.25, gy, gz if side < 0 else (12.4 - gz * 0.45))
+            og.visible_shadow = False
+            link_obj(og, col); og.parent = root
+            flank_gears.append({"obj": og, "spd": g_spd * side, "phase": bay_i * 0.6})
+            g_idx += 1
+
+    # 6C. TWO MONUMENTAL SWINGING GOLD PENDULUMS (Y-Z plane @ X=+-9.75m, Y=76.5m -> 130 BPM swing, 0% corridor hit!)
+    pendulums = []
+    for side, p_nm in ((-1.0, "ClockPendulum_L"), (1.0, "ClockPendulum_R")):
+        p_piv = bpy.data.objects.new(f"{p_nm}_Pivot", None)
+        p_piv.location = (side * 9.75, 76.5, 15.20)
+        link_obj(p_piv, col); p_piv.parent = root
+        bm_pd = bmesh.new()
+        _add_box(bm_pd, 0.0, 0.0, -4.75, 0.14, 0.18, 9.50)
+        # Ornate beveled gold pendulum bob in Y-Z plane (strictly thin along X -> |X| >= 9.5m always!)
+        bmesh.ops.create_cone(
+            bm_pd, cap_ends=True, segments=32, radius1=1.18, radius2=1.18, depth=0.26,
+            matrix=Matrix.Translation((0.0, 0.0, -9.65)) @ Matrix.Rotation(math.pi * 0.5, 4, 'Y')
+        )
+        bmesh.ops.recalc_face_normals(bm_pd, faces=bm_pd.faces)
+        mpd = bpy.data.meshes.new(f"{p_nm}M"); bm_pd.to_mesh(mpd); bm_pd.free(); set_smooth(mpd)
+        opd = bpy.data.objects.new(p_nm, mpd); opd.data.materials.append(mat_gold_trim)
+        opd.visible_shadow = False
+        link_obj(opd, col); opd.parent = p_piv
+        pendulums.append({"pivot": p_piv, "mesh": opd, "side": side})
+
+    # 7. FOUR ANGLED 3D CHAMFERED-GLASS MV SCREENS IN FLANK CORRIDORS (|X| >= 8.8m -> ZERO text overlap!)
     init_c1 = os.path.join(mv_clips_dir, "act3_1", "f_0001.jpg")
     init_c2 = os.path.join(mv_clips_dir, "act3_2", "f_0001.jpg")
     scr_L = build_chamfered_mv_screen("ClockMVScreen_L", col, root, 4.60, 2.5875, 0.14, init_c1, emit_str=0.98, rim_col=(0.14, 0.84, 1.00))
@@ -730,23 +861,29 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     scr_L["root"].rotation_euler = (0.0, 0.0, math.radians(28.0))
 
     scr_R = build_chamfered_mv_screen("ClockMVScreen_R", col, root, 4.60, 2.5875, 0.14, init_c2, emit_str=0.98, rim_col=(1.00, 0.18, 0.56))
-    scr_R["root"].location = ( 8.45, 34.2, 4.65)
+    scr_R["root"].location = ( 8.85, 35.5, 4.70)
     scr_R["root"].rotation_euler = (0.0, 0.0, math.radians(-26.0))
 
-    scr_DL = build_chamfered_mv_screen("ClockMVScreen_DL", col, root, 4.40, 2.475, 0.15, init_c1, emit_str=0.88, rim_col=(0.86, 0.16, 0.48))
-    scr_DL["root"].location = (-11.40, 56.5, 4.55)
-    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(24.0))
+    scr_DL = build_chamfered_mv_screen("ClockMVScreen_DL", col, root, 4.60, 2.5875, 0.15, init_c1, emit_str=0.90, rim_col=(0.86, 0.16, 0.48))
+    scr_DL["root"].location = (-9.10, 67.5, 4.75)
+    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(25.0))
 
-    # 8. SIX PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (BLENDED Cones + Is Shadow Ray bypass, fading before floor!)
+    scr_DR = build_chamfered_mv_screen("ClockMVScreen_DR", col, root, 4.60, 2.5875, 0.15, init_c2, emit_str=0.90, rim_col=(1.00, 0.68, 0.30))
+    scr_DR["root"].location = (11.40, 76.5, 4.85)
+    scr_DR["root"].rotation_euler = (0.0, 0.0, math.radians(-28.0))
+
+    # 8. EIGHT PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (BLENDED Cones + Is Shadow Ray bypass, spanning full 6-ring tunnel!)
     shaft_mat = make_light_beam_mat("ClockShaftBeamMat", (0.20, 0.72, 1.00), emit_str=1.35, max_alpha=0.22, edge_pow=3.0)
     shaft_objs = []
     for si, (sx, sy, sz, rx, ry, r0, r1, ln) in enumerate((
         (-5.8, 13.5, 13.5,  8.0,  22.0, 0.40, 2.8, 14.5),
         ( 6.2, 14.2, 13.5,  6.0, -24.0, 0.40, 2.8, 14.5),
-        (-7.5, 26.5, 16.0,  5.0,  20.0, 0.55, 3.6, 17.0),
-        ( 7.5, 27.5, 16.0,  5.0, -20.0, 0.55, 3.6, 17.0),
-        (-8.6, 48.0, 17.5,  4.0,  18.0, 0.65, 4.2, 18.5),
-        ( 8.6, 49.0, 17.5,  4.0, -18.0, 0.65, 4.2, 18.5),
+        (-7.5, 29.0, 16.0,  5.0,  20.0, 0.55, 3.6, 17.0),
+        ( 7.5, 30.0, 16.0,  5.0, -20.0, 0.55, 3.6, 17.0),
+        (-8.2, 54.0, 17.5,  4.0,  18.0, 0.65, 4.2, 18.5),
+        ( 8.2, 55.0, 17.5,  4.0, -18.0, 0.65, 4.2, 18.5),
+        (-8.6, 80.0, 17.8,  4.0,  18.0, 0.68, 4.4, 18.5),
+        ( 8.6, 81.0, 17.8,  4.0, -18.0, 0.68, 4.4, 18.5),
     )):
         m_sh = _build_beam_cone_mesh(f"ClockShaftM_{si}", r0, r1, ln, segs=28)
         o_sh = bpy.data.objects.new(f"ClockShaft_{si}", m_sh)
@@ -757,7 +894,7 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         link_obj(o_sh, col); o_sh.parent = root
         shaft_objs.append(o_sh)
 
-    # 9. 160 SMOOTH FLOATING SANCTUARY DUST MOTES (subdivisions=2 smooth spheres, excluding central lyric corridor!)
+    # 9. 220 SMOOTH FLOATING SANCTUARY DUST MOTES (subdivisions=2 smooth spheres, excluding central lyric corridor!)
     rng = random.Random(406)
     mat_mote_c = make_pbr_mat("ClockMoteCyan", (0.48, 0.90, 1.00, 1.0), 0.0, 0.2, 0.0, emission=(0.48, 0.90, 1.00, 1.0), emission_str=1.95)
     mat_mote_g = make_pbr_mat("ClockMoteGold", (1.00, 0.80, 0.44, 1.0), 0.0, 0.2, 0.0, emission=(1.00, 0.76, 0.42, 1.0), emission_str=1.85)
@@ -765,18 +902,19 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     for gi, mt_m in enumerate((mat_mote_c, mat_mote_g)):
         bm_m = bmesh.new()
         placed = 0
-        while placed < 80:
-            mx = rng.uniform(-11.5, 11.5)
-            my = rng.uniform(7.0, 62.0)
-            mz = rng.uniform(0.6, 11.5)
-            # Keep central lyric reading corridor (|X| < 3.6m, Z in 2.6..6.8m) 100% free of distracting motes!
-            if abs(mx) < 3.6 and 2.6 < mz < 6.8:
+        while placed < 110:
+            mx = rng.uniform(-11.0, 11.0)
+            my = rng.uniform(7.0, 106.0)
+            mz = rng.uniform(0.6, 12.2)
+            # Keep central lyric reading corridor (|X| < 4.2m, Z in 2.4..7.0m) 100% free of distracting motes!
+            if abs(mx) < 4.2 and 2.4 < mz < 7.0:
                 continue
-            sc = rng.uniform(0.014, 0.028)
+            sc = rng.uniform(0.015, 0.030)
             bmesh.ops.create_icosphere(bm_m, subdivisions=2, radius=sc, matrix=Matrix.Translation((mx, my, mz)))
             placed += 1
         mm = bpy.data.meshes.new(f"ClockDustMotesM_{gi}"); bm_m.to_mesh(mm); bm_m.free(); set_smooth(mm)
         om = bpy.data.objects.new(f"ClockDustMotes_{gi}", mm); om.data.materials.append(mt_m); om.visible_shadow = False
+        om.visible_diffuse = False
         link_obj(om, col); om.parent = root
         mote_groups.append(om)
 
@@ -787,7 +925,11 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         "ring1": ring1,
         "ring2": ring2,
         "ring3": ring3,
-        "ring3_inner": ring3_inner,
+        "rings": rings_list,
+        "ring_inlays": ring_inlays,
+        "mid_mists": mid_mists,
+        "flank_gears": flank_gears,
+        "pendulums": pendulums,
         "hand_hr": hand_hr,
         "hand_min": hand_min,
         "hand_sec": hand_sec,
@@ -795,6 +937,7 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         "scr_L": scr_L,
         "scr_R": scr_R,
         "scr_DL": scr_DL,
+        "scr_DR": scr_DR,
         "shaft_mat": shaft_mat,
         "hveil_mat": mat_hveil,
         "mat_inlay_primary": mat_inlay_primary,
@@ -805,19 +948,25 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
 
 def _clock_effective_time(t):
     """
-    Smooth time-dilation curve for S06:
-    - t <= 77.22s: normal time (t - 67.50)
-    - 77.22s..78.52s: cubic deceleration approaching zero velocity (dt_eff/dt -> 0)
-    - 78.52s..78.70s: TOTAL DEAD FREEZE (motionless suspense before live drop!)
+    V4 Fluid Time-Dilation Curve for S06 (ZERO Dead Freeze!):
+    - t <= 77.50s: normal 1.0x time (t - 67.50)
+    - 77.50s..78.38s: Slow-Breath deceleration down to 0.38x (cinematic breath, never freezes dead!)
+    - 78.38s..78.68s: Golden Portal Surge accelerating smoothly back to 1.45x through Ring 5!
     """
     t0 = 67.50
-    if t <= 77.22:
+    if t <= 77.50:
         return max(0.0, t - t0)
-    base = 77.22 - t0
-    dur  = 78.52 - 77.22  # 1.30s deceleration ramp
-    u = clamp01((t - 77.22) / dur)
-    # Integral of (1 - u)^2 from 0..u is u - u^2 + u^3/3 (max 1/3 at u=1, zero slope at u=1!)
-    return base + dur * (u - u * u + (u * u * u) / 3.0)
+    base = 77.50 - t0
+    if t <= 78.38:
+        dur = 0.88
+        u = clamp01((t - 77.50) / dur)
+        # Integral of (1.0 - 0.62 * (3u^2 - 2u^3)) = u - 0.62 * (u^3 - 0.5*u^4)
+        return base + dur * (u - 0.62 * (u ** 3 - 0.5 * (u ** 4)))
+    base_sb = base + 0.88 * (1.0 - 0.62 * 0.5)
+    dur_p = 0.30
+    u_p = clamp01((t - 78.38) / dur_p)
+    # Integral of (0.38 + 1.07 * u^2) = 0.38*u + (1.07/3)*u^3
+    return base_sb + dur_p * (0.38 * u_p + (1.07 / 3.0) * (u_p ** 3))
 
 
 def _escapement_step_angle(t_eff, tick_period=0.32, offset=0.14):
@@ -825,7 +974,6 @@ def _escapement_step_angle(t_eff, tick_period=0.32, offset=0.14):
     phase = (t_eff - offset) / tick_period
     n = math.floor(phase)
     f = phase - n
-    # Sharp damped mechanical escapement snap in first 22% of beat + micro recoil!
     if f < 0.22:
         u = f / 0.22
         step = smootherstep(u) + 0.08 * math.sin(math.pi * u)
@@ -834,34 +982,44 @@ def _escapement_step_angle(t_eff, tick_period=0.32, offset=0.14):
     return (n + step) * math.radians(6.0)
 
 
-def animate_clockwork_sanctuary(clock_info, t, bass=0.0):
+def animate_clockwork_sanctuary(clock_info, t, bass=0.0, cam_y=None):
     t_eff = _clock_effective_time(t)
-    # Escapement impulse strongest around L15a (68.28..69.56s) and steady through L17b freeze!
     sec_ang = _escapement_step_angle(t_eff, tick_period=0.32, offset=0.18)
-    # Recoil pulse at exact 68.68s ('chiku') & 69.00s ('taku')
     tick_kick = 0.0
     for tk_t in (68.68, 69.00, 69.32):
         dt_k = t - tk_t
         if 0.0 <= dt_k < 0.18:
             tick_kick = max(tick_kick, math.exp(-dt_k * 20.0) * math.sin(dt_k * 42.0))
 
-    # Clock hands framed strictly ABOVE L15a @ 68.26..69.54s (hub Z=7.60m, all 3 tips & tails stay Z >= 6.8m -> 0% text overlap!)
+    # Clock hands framed strictly ABOVE L15a @ 68.26..69.54s (hub Z=7.60m -> 0% text overlap!)
     clock_info["hand_sec"].rotation_euler = (0.0, -(math.radians(24.0) + sec_ang), 0.0)
     clock_info["hand_min"].rotation_euler = (0.0,  (math.radians(36.0) + t_eff * math.radians(3.5)), 0.0)
     clock_info["hand_hr"].rotation_euler  = (0.0, -(math.radians(28.0) + t_eff * math.radians(0.45)), 0.0)
 
-    # Counter-rotating monumental rings + escapement micro-recoil!
-    clock_info["ring1"].rotation_euler       = (0.0,  t_eff * math.radians(4.8) + math.radians(0.85 * tick_kick), 0.0)
-    clock_info["ring2"].rotation_euler       = (0.0, -t_eff * math.radians(3.6) - math.radians(0.55 * tick_kick), 0.0)
-    clock_info["ring3"].rotation_euler       = (0.0,  t_eff * math.radians(2.1), 0.0)
-    clock_info["ring3_inner"].rotation_euler = (0.0, -t_eff * math.radians(4.2), 0.0)
+    # Counter-rotating 6-ring telescoping cathedral tunnel + escapement recoil on Ring 1 & 2!
+    for r_ent in clock_info["rings"]:
+        recoil = 0.0
+        if r_ent["idx"] == 1:
+            recoil = math.radians(0.85 * tick_kick)
+        elif r_ent["idx"] == 2:
+            recoil = -math.radians(0.55 * tick_kick)
+        r_ent["obj"].rotation_euler = (0.0, t_eff * math.radians(r_ent["spd"]) + recoil, 0.0)
 
-    # Translucent parallax clock arcs gently drift around Ring 2
+    # 12 Wall-mounted counter-rotating 3D clockwork spur gears
+    for g_ent in clock_info.get("flank_gears", []):
+        g_ent["obj"].rotation_euler = (t_eff * math.radians(g_ent["spd"]) + g_ent["phase"], 0.0, 0.0)
+
+    # 2 Monumental gold pendulums swinging in Y-Z plane at exact 130 BPM half-note rhythm!
+    for p_ent in clock_info.get("pendulums", []):
+        ang_p = p_ent["side"] * math.radians(13.5) * math.sin(t_eff * (math.pi / 0.4615))
+        p_ent["pivot"].rotation_euler = (ang_p, 0.0, 0.0)
+
+    # Translucent parallax flank clock arcs gently oscillate along corridor
     for ai, oa in enumerate(clock_info["parallax_arcs"]):
         sgn = 1.0 if ai % 2 == 0 else -1.0
         oa.rotation_euler = (0.0, sgn * t_eff * math.radians(2.8 + ai * 0.7), 0.0)
 
-    # Dust motes drift smoothly and FREEZE completely during 78.52..78.65s!
+    # Dust motes drift continuously through Slow-Breath -> Golden Portal Rush!
     for gi, om in enumerate(clock_info["mote_groups"]):
         om.location = (
             0.22 * math.sin(t_eff * (0.45 + 0.18 * gi)),
@@ -872,9 +1030,11 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0):
     # Smooth Chronological Color Shift across S06:
     # 67.50..71.36 (L15): Midnight Sapphire + Electric Cyan + Gold
     # 71.36..74.70 (L16): Cool Sapphire-Cyan + Soft Lavender
-    # 74.70..78.70 (L17): High-Contrast Deep Crimson-Magenta tension!
+    # 74.70..78.38 (L17): High-Contrast Deep Crimson-Magenta tension
+    # 78.38..78.68 (Portal Rush): Ring 5 ignites to champagne-gold into Arena drop!
     u_lav = smootherstep((t - 71.15) / 0.75) * (1.0 - smootherstep((t - 74.55) / 0.65))
     u_crm = smootherstep((t - 74.55) / 0.75)
+    u_gld = smootherstep((t - 78.36) / 0.24)
 
     p_r = lerp(lerp(0.14, 0.42, u_lav), 1.00, u_crm)
     p_g = lerp(lerp(0.84, 0.72, u_lav), 0.14, u_crm)
@@ -884,7 +1044,7 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0):
     a_g = lerp(lerp(0.18, 0.44, u_lav), 0.08, u_crm)
     a_b = lerp(lerp(0.56, 1.00, u_lav), 0.34, u_crm)
 
-    bass_mul = 1.0 + 0.16 * clamp01(bass) * (1.0 - smootherstep((t - 78.10) / 0.40))
+    bass_mul = 1.0 + 0.16 * clamp01(bass) * (1.0 - 0.55 * smootherstep((t - 77.80) / 0.45))
     for mat_in, rgb, base_s in (
         (clock_info["mat_inlay_primary"], (p_r, p_g, p_b), 2.15),
         (clock_info["mat_inlay_accent"],  (a_r, a_g, a_b), 1.95),
@@ -893,6 +1053,34 @@ def animate_clockwork_sanctuary(clock_info, t, bass=0.0):
         if bs:
             bs.inputs["Emission Color"].default_value = (*rgb, 1.0)
             bs.inputs["Emission Strength"].default_value = base_s * bass_mul
+
+    # Per-ring distance emission falloff (dist <= 30m -> 1.00x, dist >= 44m -> 0.22x -> crisp white text contrast!)
+    for r_in in clock_info.get("ring_inlays", []):
+        bs = r_in["mat"].node_tree.nodes.get("Principled BSDF")
+        if not bs:
+            continue
+        rgb = (a_r, a_g, a_b) if r_in["is_accent"] else (p_r, p_g, p_b)
+        portal_boost = 1.0
+        if r_in["is_portal"] and u_gld > 0.001:
+            rgb = (lerp(rgb[0], 1.00, u_gld), lerp(rgb[1], 0.80, u_gld), lerp(rgb[2], 0.36, u_gld))
+            portal_boost = 1.0 + 0.45 * u_gld
+        dist_mul = 1.0
+        if cam_y is not None:
+            d_ring = max(0.0, r_in["y"] - float(cam_y))
+            dist_mul = lerp(1.00, 0.22, smootherstep((d_ring - 30.0) / 14.0))
+        bs.inputs["Emission Color"].default_value = (*rgb, 1.0)
+        bs.inputs["Emission Strength"].default_value = r_in["base_s"] * bass_mul * dist_mul * portal_boost
+
+    # Smoothly fade mid-tunnel atmospheric mist sheets before camera reaches them (ZERO sheet pop!)
+    for mm in clock_info.get("mid_mists", []):
+        mm["mat"]["col_node"].outputs[0].default_value = (
+            lerp(0.03, 0.16, u_crm), lerp(0.07, 0.03, u_crm), lerp(0.19, 0.11, u_crm), 1.0
+        )
+        fade_near = 1.0 if cam_y is None else (1.0 - smootherstep((float(cam_y) - (mm["y"] - 22.0)) / 11.0))
+        mm["mat"]["al_val"].outputs[0].default_value = 0.22 * fade_near
+        hide_mm = (fade_near < 0.02)
+        mm["obj"].hide_render = hide_mm
+        mm["obj"].hide_viewport = hide_mm
 
     clock_info["shaft_mat"]["col_node"].outputs[0].default_value = (
         lerp(0.20, 0.96, u_crm), lerp(0.70, 0.16, u_crm), lerp(1.00, 0.48, u_crm), 1.0
@@ -993,6 +1181,26 @@ def build_live_concert_arena(col, mv_clips_dir):
     m_se = bpy.data.meshes.new("ArenaStageEdgeM"); bm_se.to_mesh(m_se); bm_se.free()
     o_se = bpy.data.objects.new("ArenaStageEdge", m_se); o_se.data.materials.append(mat_stage_gold); o_se.visible_shadow = False
     link_obj(o_se, col); o_se.parent = root
+
+    # 1B. Low-Profile Curved Stage-Front Floor Uplight Bars (Z=0.0..0.34m -> rich foreground parallax, 0% text/Jumbo hit!)
+    bm_up_b = bmesh.new()
+    bm_up_l = bmesh.new()
+    for ui in range(18):
+        ua = lerp(math.radians(18.0), math.radians(162.0), ui / 17.0)
+        ux = 20.8 * math.cos(ua)
+        uy = 5.5 - 12.1 * math.sin(ua)
+        t_ang = math.atan2(-12.1 * math.cos(ua), -20.8 * math.sin(ua))
+        _add_box(bm_up_b, ux, uy, 0.14, 0.72, 0.34, 0.28, rot_z=t_ang)
+        _add_box(bm_up_l, ux, uy, 0.30, 0.62, 0.14, 0.06, rot_z=t_ang)
+    bmesh.ops.recalc_face_normals(bm_up_b, faces=bm_up_b.faces)
+    bmesh.ops.recalc_face_normals(bm_up_l, faces=bm_up_l.faces)
+    m_upb = bpy.data.meshes.new("ArenaStageUplightsBodyM"); bm_up_b.to_mesh(m_upb); bm_up_b.free()
+    o_upb = bpy.data.objects.new("ArenaStageUplightsBody", m_upb); o_upb.data.materials.append(mat_truss)
+    o_upb.visible_shadow = False; link_obj(o_upb, col); o_upb.parent = root
+    m_upl = bpy.data.meshes.new("ArenaStageUplightsLensM"); bm_up_l.to_mesh(m_upl); bm_up_l.free()
+    o_upl = bpy.data.objects.new("ArenaStageUplightsLens", m_upl); o_upl.data.materials.append(mat_stage_gold)
+    o_upl.visible_shadow = False; o_upl.visible_diffuse = False
+    link_obj(o_upl, col); o_upl.parent = root
 
     # EEVEE Real-time Reflection Plane probe right above glossy stage deck!
     add_reflection_plane("ArenaStageReflPlane", col, (0.0, 4.0, 0.008), 44.0, 26.0, parent=root, influence_dist=5.5)
@@ -1186,6 +1394,15 @@ def build_live_concert_arena(col, mv_clips_dir):
         grp = rng_p.choices((0, 1, 2), weights=(0.35, 0.37, 0.28))[0]
         _add_penlight(pen_bms[grp], px, py, pz, rng_p.uniform(-0.26, 0.26), rng_p.uniform(-0.24, 0.24), sc=rng_p.uniform(0.95, 1.32))
         placed_pit += 1
+
+    # 5A-FG. 36 Raised Foreground Pit Penlights hugging curved front stage apron (Z <= 0.92m -> lush jib parallax, 0% text hit!)
+    for fi_p in range(36):
+        fx_p = lerp(-11.4, 11.4, fi_p / 35.0) + rng_p.uniform(-0.18, 0.18)
+        y_edge_f = 5.5 - 13.0 * math.sqrt(max(0.0, 1.0 - (fx_p / 22.8) ** 2))
+        fy_p = y_edge_f - rng_p.uniform(1.15, 4.40)
+        fz_p = rng_p.uniform(0.05, 0.62)  # Top stays strictly <= 0.92m!
+        grp_f = fi_p % 3
+        _add_penlight(pen_bms[grp_f], fx_p, fy_p, fz_p, rng_p.uniform(-0.22, 0.22), rng_p.uniform(-0.20, 0.20), sc=rng_p.uniform(1.05, 1.24))
 
     # 5B. Curved Stadium Amphitheater Wings & Rear Seating Tiers (950 penlights rising smoothly up to Z=+10.5m!)
     for _ in range(950):

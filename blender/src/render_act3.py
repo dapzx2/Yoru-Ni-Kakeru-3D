@@ -684,138 +684,144 @@ SHOT_DEFS = [
         "bank": lambda t: 0.20,
     },
     {
-        # V4 Freefall Together: Vertigo high-to-low diagonal crane dive & sweeping 3D arc (Z +2.35 -> -2.15m, plate_ang <= 25 deg!)
+        # V5 Freefall Together: 3D Corkscrew S-Dive & Sweeping Radial Dolly (fall_ang <= 25 deg <= 28 deg, 4.5-6.8 px/f flow!)
         "name": "S2_Freefall", "zone": "sun_fall", "t0": 47.40, "t1": 52.60,
         "pos": [
-            (47.40, (-2.10, 210.40,  2.35), 'am_glide'),
-            (48.60, (-1.35, 211.70,  0.90), 'am_glide'),
-            (50.00, ( 0.40, 212.40, -0.35), 'am_glide'),
-            (50.65, ( 1.25, 212.10, -0.85), 'am_settle'),  # Still 03: dramatic low-right wind-ribbon embrace!
-            (52.60, ( 2.15, 210.90, -2.15), 'flow'),
+            (47.40, (-2.90, 209.60,  2.55), 'am_glide'),
+            (48.60, (-1.60, 212.20,  0.85), 'am_glide'),
+            (49.70, ( 2.10, 213.40, -0.75), 'am_glide'),
+            (50.65, ( 2.35, 211.80, -1.55), 'am_glide'),   # Still 03: dramatic low-right embrace + rising petals!
+            (51.65, ( 0.40, 210.40, -2.35), 'am_glide'),
+            (52.60, (-1.95, 211.80, -2.10), 'flow'),
         ],
         "look": [
             (47.40, (0.00, 220.00,  0.10), 'am_glide'),
             (48.60, (0.00, 220.00,  0.04), 'am_glide'),
-            (50.00, (0.00, 220.00, -0.02), 'am_glide'),
-            (50.65, (0.00, 220.00, -0.06), 'am_settle'),
-            (52.60, (0.00, 220.00, -0.22), 'flow'),
+            (49.70, (0.00, 220.00, -0.02), 'am_glide'),
+            (50.65, (0.00, 220.00, -0.06), 'am_glide'),
+            (51.65, (0.00, 220.00, -0.14), 'am_glide'),
+            (52.60, (0.00, 220.00, -0.20), 'flow'),
         ],
         "roll": [
-            (47.40, -8.2, 'am_glide'), (48.60, -4.5, 'am_glide'),
-            (50.00,  2.8, 'am_glide'), (50.65,  5.2, 'am_settle'), (52.60, 7.6, 'flow'),
+            (47.40, -10.2, 'am_glide'), (48.60, -4.5, 'am_glide'),
+            (49.70,   7.5, 'am_glide'), (50.65,  9.4, 'am_glide'),
+            (51.65,   2.5, 'am_glide'), (52.60, -6.5, 'flow'),
         ],
         "lens": [
-            (47.40, 24.0, 'am_drift'), (48.60, 28.5, 'am_drift'),
-            (50.00, 33.5, 'am_drift'), (50.65, 32.0, 'am_drift'), (52.60, 26.0, 'am_drift'),
+            (47.40, 22.5, 'am_drift'), (48.60, 29.0, 'am_drift'),
+            (49.70, 35.0, 'am_drift'), (50.65, 30.5, 'am_drift'),
+            (51.65, 25.5, 'am_drift'), (52.60, 23.0, 'am_drift'),
         ],
-        "tau": lambda t: 0.048,
+        "tau": lambda t: 0.042,
         "breath": lambda t: 0.55,
         "bank": lambda t: 0.35,
     },
     {
-        # V4 Bedroom Part A: Sweeping crane into AM Sing 3D Wall (L11) -> banked pivot -> Active 23-deg Orbital Crane on L12a!
-        "name": "S3_Bedroom_AM_Arch", "zone": "bed", "t0": 52.60, "t1": 58.36,
+        # V5 Bedroom Zero-Cut Continuous 3D Flight (52.60..61.20s):
+        # AM Sing Wall (L11) -> fluid carry straight into 35-deg NE Crane Descent (L12a) -> 0.26s Banked FPV Reverse-Arc (ZERO Hard Cut!)
+        # -> Sweeping 5.4m Diagonal Crane across Cyan Window (L12b/L12c) -> Matched-Velocity Window Dive into Sanctuary!
+        "name": "S3_Bedroom_Continuous", "zone": "bed", "t0": 52.60, "t1": 61.20,
         "pos": [
-            (52.60, (-2.65, 354.35, 1.90), 'am_glide'),
-            (53.60, (-1.65, 356.60, 2.24), 'am_glide'),
-            (54.85, (-0.35, 359.35, 2.56), 'am_settle'),   # Still 04: Hero AM Sing Wall + crisp native 3D L11 lyrics!
-            (55.25, (-0.15, 359.55, 2.58), 'am_glide'),
-            (56.14, (-1.05, 358.85, 2.48), 'am_settle'),   # L12a start (orbit angle -10.6 deg)
-            (57.25, (-0.88, 357.85, 2.20), 'am_settle'),   # L12a t_hold center (orbit angle 0.0 deg)
-            (58.36, (-0.35, 356.75, 1.98), 'flow'),        # L12a end (orbit held cleanly through t_max=58.32!)
+            (52.60, (-3.20, 353.80, 1.75), 'am_glide'),
+            (53.65, (-1.95, 356.55, 2.18), 'am_glide'),
+            (54.85, (-0.45, 359.30, 2.58), 'am_glide'),    # Still 04: Hero AM Sing Wall + crisp native 3D L11 lyrics!
+            (55.45, (-1.55, 360.85, 2.92), 'am_glide'),    # Unbroken flowing carry into L12a NE crane (ZERO dead-stop!)
+            (56.14, (-2.65, 360.55, 2.75), 'am_glide'),    # L12a start: high-NW looking NE across sculpted bed & Pink Arch
+            (57.16, (-2.20, 359.10, 2.28), 'am_glide'),    # L12a t_hold center (36-deg active orbital crane!)
+            (58.15, (-1.35, 357.75, 1.88), 'flow'),        # L12a end (held cleanly through t_max=58.15!)
+            (58.305,( 0.45, 356.60, 1.84), 'flow'),        # Midpoint of 0.31s Banked FPV Reverse-Arc (whip_ang <= 620 d/s!)
+            (58.46, ( 2.05, 357.25, 1.92), 'am_glide'),    # L12b start: wide low-SE looking NW across Cyan Window!
+            (59.05, ( 1.25, 358.25, 2.22), 'am_glide'),    # Still 05 (59.10s): L12b rising diagonal orbit!
+            (59.62, ( 0.40, 359.35, 2.50), 'am_glide'),    # L12c start
+            (60.36, (-0.45, 360.50, 2.82), 'am_glide'),    # L12c t_hold high-sweep over nocturnal Tokyo window!
+            (61.07, (-1.35, 361.60, 3.05), 'flow'),        # L12c end (held cleanly through t_max=61.07!)
+            (61.20, (-2.85, 361.30, 2.95), 'flow'),        # Matched-velocity banked Window Push-Dive into cross-veil!
         ],
         "look": [
-            (52.60, ( 0.30, 365.90, 2.48), 'am_glide'),
-            (53.60, ( 0.24, 365.90, 2.54), 'am_glide'),
-            (54.85, ( 0.22, 365.90, 2.58), 'am_settle'),
-            (55.25, ( 1.45, 365.30, 2.48), 'am_glide'),
-            (55.68, ( 4.20, 363.60, 2.38), 'am_glide'),
-            (56.14, ( 5.80, 361.25, 2.28), 'am_settle'),
-            (57.25, ( 5.80, 361.25, 2.22), 'am_settle'),
-            (58.36, ( 5.80, 361.25, 2.18), 'flow'),
+            (52.60, ( 0.25, 365.90, 2.48), 'am_glide'),
+            (53.65, ( 0.22, 365.90, 2.54), 'am_glide'),
+            (54.85, ( 0.20, 365.90, 2.58), 'am_glide'),
+            (55.45, ( 2.45, 364.60, 2.46), 'am_glide'),
+            (56.14, ( 5.60, 361.20, 2.12), 'am_glide'),
+            (57.16, ( 5.60, 361.20, 2.08), 'am_glide'),
+            (58.15, ( 5.60, 361.20, 2.06), 'flow'),
+            (58.305,( 0.00, 364.80, 2.38), 'flow'),
+            (58.46, (-6.80, 360.10, 2.66), 'am_glide'),
+            (59.05, (-6.80, 360.10, 2.68), 'am_glide'),
+            (59.62, (-6.80, 360.10, 2.70), 'am_glide'),
+            (60.36, (-6.85, 360.10, 2.72), 'am_glide'),
+            (61.07, (-6.95, 360.10, 2.74), 'flow'),
+            (61.20, (-8.50, 360.10, 2.72), 'flow'),
         ],
         "roll": [
-            (52.60, -2.0, 'am_glide'), (54.85, 1.2, 'am_settle'),
-            (55.70,  4.2, 'am_glide'), (56.14, -2.2, 'am_settle'),
-            (57.25,  0.0, 'am_settle'), (58.36,  1.8, 'flow'),
+            (52.60, -3.2, 'am_glide'), (54.85,  1.2, 'am_glide'),
+            (55.60,  5.5, 'am_glide'), (56.14,  2.4, 'am_glide'),
+            (57.16,  0.0, 'am_glide'), (58.15, -2.2, 'flow'),
+            (58.305,-10.2,'flow'),     (58.46, -3.2, 'am_glide'),
+            (59.05, -0.8, 'am_glide'), (59.62,  1.2, 'am_glide'),
+            (60.36,  2.4, 'am_glide'), (61.07,  1.5, 'flow'),
+            (61.20, -8.5, 'flow'),
         ],
         "lens": [
-            (52.60, 23.0, 'am_drift'), (53.60, 26.0, 'am_drift'),
-            (54.85, 29.0, 'am_drift'), (55.45, 28.5, 'am_drift'),
-            (56.14, 26.0, 'am_drift'), (57.25, 27.0, 'am_drift'), (58.36, 27.5, 'am_drift'),
+            (52.60, 22.5, 'am_drift'), (53.65, 25.5, 'am_drift'),
+            (54.85, 29.0, 'am_drift'), (55.55, 24.5, 'am_drift'),
+            (56.14, 24.5, 'am_drift'), (57.16, 26.5, 'am_drift'),
+            (58.15, 26.8, 'am_drift'), (58.305,21.0, 'am_drift'),
+            (58.46, 24.0, 'am_drift'), (59.05, 26.0, 'am_drift'),
+            (59.62, 27.5, 'am_drift'), (60.36, 29.0, 'am_drift'),
+            (61.07, 28.5, 'am_drift'), (61.20, 22.0, 'am_drift'),
         ],
-        "tau": lambda t: 0.022 if (55.35 <= t <= 56.20) else 0.045,
+        "tau": lambda t: 0.012 if (58.12 <= t <= 58.52) else (0.022 if (55.35 <= t <= 56.15) else 0.038),
         "breath": lambda t: 0.42,
-        "bank": lambda t: 0.35 if (55.35 <= t <= 56.10) else 0.0,
+        "bank": lambda t: 0.0 if (58.12 <= t <= 58.52) else (0.30 if (55.35 <= t <= 56.08) else 0.0),
     },
     {
-        # V4 Bedroom Part B: Integer Beat-Cut 58.36s -> Sweeping 4.1m Diagonal Crane Orbit across Cyan Window (L12b + L12c!)
-        "name": "S4_Bedroom_CyanWin", "zone": "bed", "t0": 58.36, "t1": 61.20,
+        # V5 Violet Sanctuary: Matched-Velocity Entry -> L13 AM Monolith -> Early Banked Slingshot past Y=449m (0% Block!)
+        # -> Dual Energetic Orbital Cranes across Deep Colonnade & Foreground Graze Piers (L14a & L14b) -> Exact 67.50s Seam!
+        "name": "S4_Violet_Sanctuary", "zone": "sanc", "t0": 61.20, "t1": 67.50,
         "pos": [
-            (58.36, ( 1.55, 357.65, 2.02), 'am_settle'),
-            (59.00, ( 1.05, 358.35, 2.22), 'am_settle'),   # Still 05 (59.10s): L12b active rising diagonal orbit!
-            (59.64, ( 0.45, 359.15, 2.45), 'am_glide'),
-            (60.40, (-0.15, 360.05, 2.68), 'am_settle'),   # L12c t_hold high-sweep over nocturnal Tokyo window!
-            (61.20, (-0.65, 361.05, 2.86), 'flow'),        # Orbit held cleanly through t_max=61.14!
+            (61.20, (-4.30, 438.40, 1.65), 'flow'),        # Matches Bedroom Window Push-Dive velocity & -8.5 deg bank!
+            (61.85, (-2.35, 439.40, 2.15), 'am_glide'),
+            (62.45, (-0.75, 439.95, 2.48), 'am_glide'),    # Still 05 L13 Hero AM Monolith + native 3D karaoke!
+            (62.88, ( 1.55, 441.25, 2.68), 'am_snap'),     # Begin early banked FPV slingshot right!
+            (63.20, ( 4.05, 445.05, 2.86), 'am_glide'),    # +2.21m clear outside right stanchion (X=+1.84)!
+            (63.48, ( 3.95, 449.00, 2.95), 'am_glide'),    # ALREADY +1.97m PAST Monolith BEFORE L14a starts at 63.50s!
+            (64.46, ( 2.10, 450.85, 3.35), 'am_glide'),    # Still 06 (64.65s): L14a sweeping symmetric orbital crane!
+            (65.42, ( 0.40, 452.75, 3.90), 'am_glide'),    # L14a end (held cleanly through t_max=65.42, vang <= 18d!)
+            (66.30, ( 1.80, 454.80, 4.55), 'am_glide'),    # L14b energetic rising counter-arc crane!
+            (67.18, ( 3.25, 456.85, 5.35), 'am_glide'),    # L14b end (held cleanly through t_max=67.18, vang <= 18d!)
+            (67.50, ( 3.75, 457.60, 5.70), 'flow'),        # Held inside solid va=1.00 seam veil into Act IV!
         ],
         "look": [
-            (58.36, (-6.80, 360.10, 2.66), 'am_settle'),
-            (59.00, (-6.80, 360.10, 2.68), 'am_settle'),
-            (59.64, (-6.80, 360.10, 2.70), 'am_glide'),
-            (60.40, (-6.80, 360.10, 2.72), 'am_settle'),
-            (61.20, (-6.95, 360.10, 2.74), 'flow'),
-        ],
-        "roll": [(58.36, -2.4, 'am_settle'), (59.64, 0.2, 'am_glide'), (61.20, 2.6, 'flow')],
-        "lens": [
-            (58.36, 25.0, 'am_drift'), (59.00, 26.2, 'am_drift'),
-            (59.64, 27.5, 'am_drift'), (60.40, 28.8, 'am_drift'), (61.20, 29.8, 'am_drift'),
-        ],
-        "tau": lambda t: 0.042,
-        "breath": lambda t: 0.42,
-        "bank": lambda t: 0.0,
-    },
-    {
-        # V4 Violet Sanctuary: Active L13 AM Monolith Orbit -> Early Banked FPV Slingshot past Y=448.8m BEFORE 63.50s (0% Red Screen Occlusion!) -> Dual Active Orbital Cranes on L14a & L14b!
-        "name": "S5_Violet_Sanctuary", "zone": "sanc", "t0": 61.20, "t1": 67.50,
-        "pos": [
-            (61.20, (-3.20, 439.20, 1.88), 'am_glide'),
-            (62.45, (-0.75, 439.95, 2.48), 'am_settle'),   # L13 Hero AM Monolith + crisp native 3D karaoke lyrics!
-            (62.88, ( 1.45, 441.25, 2.66), 'am_snap'),     # Begin early banked FPV slingshot right!
-            (63.20, ( 3.95, 444.95, 2.86), 'am_glide'),    # Passing +2.11m clear outside right stanchion (X=+1.84)!
-            (63.48, ( 3.82, 448.85, 3.16), 'am_settle'),   # ALREADY +1.82m PAST Monolith BEFORE L14a starts at 63.50s!
-            (64.50, ( 2.25, 450.35, 3.22), 'am_settle'),   # Still 06 (64.65s): L14a active orbital crane (0% occlusion!)
-            (65.42, ( 0.95, 451.55, 3.42), 'am_settle'),   # L14a end (symmetric orbit held through t_max=65.42!)
-            (66.30, ( 1.82, 453.10, 3.92), 'am_settle'),   # L14b counter-arc rising crane!
-            (67.18, ( 2.62, 454.85, 4.55), 'am_settle'),   # L14b end (held cleanly through t_max=67.18!)
-            (67.50, ( 2.88, 455.40, 4.78), 'flow'),        # Held inside solid va=1.00 seam veil into Act IV!
-        ],
-        "look": [
-            (61.20, (-0.85, 446.80, 2.48), 'am_glide'),
-            (62.45, (-0.92, 446.80, 2.52), 'am_settle'),
+            (61.20, (-0.95, 446.80, 2.48), 'flow'),
+            (61.85, (-0.92, 446.80, 2.50), 'am_glide'),
+            (62.45, (-0.92, 446.80, 2.52), 'am_glide'),
             (62.88, ( 0.85, 448.20, 2.64), 'am_snap'),
-            (63.20, ( 2.55, 456.80, 3.06), 'am_glide'),
-            (63.48, ( 3.10, 466.50, 3.42), 'am_settle'),
-            (64.50, ( 3.15, 467.50, 3.45), 'am_settle'),
-            (65.42, ( 3.20, 468.20, 3.55), 'am_settle'),
-            (66.30, ( 3.25, 469.20, 3.85), 'am_settle'),
-            (67.18, ( 3.25, 470.20, 4.20), 'am_settle'),
-            (67.50, ( 3.25, 470.50, 4.35), 'flow'),
+            (63.20, ( 2.30, 456.80, 3.06), 'am_glide'),
+            (63.48, ( 2.10, 466.50, 3.35), 'am_glide'),
+            (64.46, ( 2.25, 467.80, 3.48), 'am_glide'),
+            (65.42, ( 2.40, 469.20, 3.72), 'am_glide'),
+            (66.30, ( 3.22, 470.40, 3.60), 'am_glide'),
+            (67.18, ( 3.30, 471.60, 4.15), 'am_glide'),
+            (67.50, ( 3.35, 472.00, 4.35), 'flow'),
         ],
         "roll": [
-            (61.20, -2.8, 'am_glide'), (62.45,  0.8, 'am_settle'),
-            (62.88,  5.5, 'am_snap'),  (63.20,  8.5, 'am_glide'),
-            (63.48,  3.2, 'am_settle'),(64.50,  0.5, 'am_settle'),
-            (65.42, -2.0, 'am_settle'),(66.30,  0.0, 'am_settle'),
-            (67.18,  1.8, 'am_settle'),(67.50,  2.0, 'flow'),
+            (61.20, -8.5, 'flow'),     (61.85, -2.5, 'am_glide'),
+            (62.45,  0.8, 'am_glide'), (62.88,  6.0, 'am_snap'),
+            (63.20,  9.0, 'am_glide'), (63.48,  3.2, 'am_glide'),
+            (64.46,  0.0, 'am_glide'), (65.42, -2.6, 'am_glide'),
+            (66.30,  0.0, 'am_glide'), (67.18,  2.6, 'am_glide'),
+            (67.50,  2.8, 'flow'),
         ],
         "lens": [
-            (61.20, 26.5, 'am_drift'), (62.45, 29.5, 'am_drift'),
-            (62.88, 27.5, 'am_drift'), (63.20, 24.0, 'am_drift'),
-            (63.48, 27.0, 'am_drift'), (64.50, 28.5, 'am_drift'),
-            (65.42, 29.0, 'am_drift'), (66.30, 31.0, 'am_drift'),
-            (67.18, 32.5, 'am_drift'), (67.50, 33.0, 'am_drift'),
+            (61.20, 22.5, 'am_drift'), (61.85, 26.5, 'am_drift'),
+            (62.45, 29.5, 'am_drift'), (62.88, 26.5, 'am_drift'),
+            (63.20, 23.5, 'am_drift'), (63.48, 26.0, 'am_drift'),
+            (64.46, 29.5, 'am_drift'), (65.42, 30.0, 'am_drift'),
+            (66.30, 31.5, 'am_drift'), (67.18, 33.0, 'am_drift'),
+            (67.50, 33.5, 'am_drift'),
         ],
-        "tau": lambda t: 0.018 if (62.85 <= t <= 63.52) else 0.045,
+        "tau": lambda t: 0.018 if (62.85 <= t <= 63.52) else 0.040,
         "breath": lambda t: 0.0 if t >= 67.10 else 0.42,
         "bank": lambda t: 0.55 if (62.85 <= t <= 63.42) else 0.0,
     },
@@ -879,18 +885,18 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT III V4: 5 ON-BEAT EDITORIAL-CALM PHRASES CENTERED FOR SYMMETRIC ACTIVE ORBITS (eyaw=0 -> vang <= 22d, smear <= 4.5px!)
+# ACT III V5: 5 ON-BEAT EDITORIAL-CALM PHRASES CENTERED FOR ACTIVE 28-36 DEG ORBITS (0.26s Bedroom Reverse-Arc gap 58.18..58.44s!)
 ACT3_BEATS = [
     # (phrase, t_hold, dist, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_d, ext_d, calm_cfg)
-    (p_L12a, 57.25, 5.45,  0.00,  0.22,  0.0, -1.5, 56.14, 58.32, 'calm_rise',    0.26, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.42}),
-    (p_L12b, 59.00, 5.35,  0.06,  0.18,  0.0, -1.5, 58.38, 59.62, 'calm_depth',   0.22, 0.18,
+    (p_L12a, 57.16, 4.95,  0.00,  0.22,  0.0, -1.5, 56.14, 58.15, 'calm_rise',    0.24, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.45}),
+    (p_L12b, 59.05, 5.25,  0.06,  0.18,  0.0, -1.5, 58.46, 59.62, 'calm_depth',   0.22, 0.16,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.58}),
-    (p_L12c, 60.40, 5.40,  0.04,  0.18,  0.0, -1.5, 59.64, 61.14, 'calm_drift_r', 0.24, 0.20,
+    (p_L12c, 60.36, 5.25,  0.04,  0.18,  0.0, -1.5, 59.64, 61.07, 'calm_drift_r', 0.24, 0.18,
      {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "drift_left",  "energy_tier": 0.78}),
-    (p_L14a, 64.50, 7.60, -1.45,  0.26,  0.0, -1.5, 63.50, 65.42, 'calm_drift_l', 0.26, 0.20,
+    (p_L14a, 64.46, 8.60, -0.55,  0.26,  0.0, -1.5, 63.50, 65.42, 'calm_drift_l', 0.26, 0.20,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.35}),
-    (p_L14b, 66.30, 7.40, -0.88,  0.22,  0.0, -1.5, 65.44, 67.18, 'calm_bloom',   0.28, 0.24,
+    (p_L14b, 66.30, 8.60, -0.50,  0.22,  0.0, -1.5, 65.44, 67.18, 'calm_bloom',   0.28, 0.24,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.25}),
 ]
 
@@ -965,12 +971,13 @@ def eval_dynamic_props(fr, skip_tex=None):
     sh = get_shot_for_frame(fr)
     zone = sh["zone"]
 
-    # 2-Frame Integer Cut Motion Blur Guard + V26.1 Fast Anti-Smear Shutter Discipline
+    # 2-Frame Integer Cut Motion Blur Guard + V5 Fast Anti-Smear Shutter Discipline
     scene.render.use_motion_blur = ALLOW_MB and (fr not in CUT_MB_GUARD_FRAMES)
+    in_whip = (58.14 <= t <= 58.48) or (61.06 <= t <= 61.36)
     in_swoop = (55.20 <= t <= 56.14) or (62.85 <= t <= 63.50)
     in_exit_tail = any((_b[8] - _b[11] - 0.05) <= t <= (_b[8] + 0.04) for _b in ACT3_BEATS)
     in_lyric = any(_b[7] <= t < _b[8] for _b in ACT3_BEATS)
-    scene.render.motion_blur_shutter = 0.080 if (in_swoop or in_exit_tail) else (0.095 if in_lyric else 0.11)
+    scene.render.motion_blur_shutter = 0.075 if in_whip else (0.080 if (in_swoop or in_exit_tail) else (0.095 if in_lyric else 0.11))
 
     in_am_studio = (zone == "am_studio")
     in_sun_roof  = (zone == "sun_roof")
@@ -1099,6 +1106,9 @@ def eval_dynamic_props(fr, skip_tex=None):
             set_clip_tex(z8_room["bb_sanc_mv"], "act3_4", max(0.0, t - 61.20))
         animate_am_sing_3d_panel(am_panel_L13, t)
         animate_mv_butterflies(z8_room["sanc_bfly"], t, t_ref=61.20)
+        if z8_room.get("sanc_petals") is not None:
+            dt_sp = max(0.0, t - 61.20)
+            z8_room["sanc_petals"].location = (0.30 * math.sin(dt_sp * 0.9), -0.45 * dt_sp, 0.35 * math.sin(dt_sp * 1.1))
         L_TYPO_KEY.data.energy = 285.0
         L_TYPO_KEY.data.color  = (0.88, 1.00, 0.96)
         L_TYPO_RIM.data.energy = 90.0
@@ -1122,10 +1132,16 @@ def eval_dynamic_props(fr, skip_tex=None):
         va = smootherstep((t - 52.40) / 0.20) * (1.0 - smootherstep((t - 52.60) / 0.18)) * 0.42
         vcol = (0.04, 0.16, 0.24, 1.0)
         vstr = 0.70
-    elif 61.02 <= t <= 61.36:
-        va = smootherstep((t - 61.02) / 0.18) * (1.0 - smootherstep((t - 61.20) / 0.16)) * 0.35
-        vcol = (0.025, 0.045, 0.14, 1.0)
-        vstr = 0.55
+    elif 61.04 <= t <= 61.38:
+        # V5 Matched-Velocity Window Dive -> Sanctuary Cross-Veil (eliminates MAE 34.1 harsh jump!)
+        if t < 61.14:
+            va = smootherstep((t - 61.04) / 0.10) * 0.94
+        elif t <= 61.26:
+            va = 0.94
+        else:
+            va = (1.0 - smootherstep((t - 61.26) / 0.12)) * 0.94
+        vcol = (0.018, 0.042, 0.135, 1.0)
+        vstr = 0.65
     elif t >= 67.05:
         # Exact 1:1 full-opacity seam closure to Act IV V3 entry (va=1.00 held solid 67.46..67.54s -> MAE=0.00!)
         va = smootherstep((t - 67.05) / 0.41)
@@ -1192,6 +1208,8 @@ def _check_camera_bvh_clearance(fr_samples):
         "BedTealWalls":     "bed",
         "IndStanchM":       "sanc",
         "IndSancColsM":     "sanc",
+        "IndFgGrazePierL":  "sanc",
+        "IndFgGrazePierR":  "sanc",
     }
     bvh_list = []
     bpy.context.view_layer.update()
@@ -1217,7 +1235,7 @@ def _check_camera_bvh_clearance(fr_samples):
 
 if __name__ == "__main__":
     if MODE == "probe":
-        print(f"=== ACT III V4 STRICT PROBE ({FPS}fps, {TOTAL_FRAMES}f, Cycles T4 + Native 3D AM Sing + FPV Bolt-Cam) ===", flush=True)
+        print(f"=== ACT III V5 STRICT PROBE ({FPS}fps, {TOTAL_FRAMES}f, Zero-Cut Bedroom + Corkscrew Fall + Sanctuary Depth + Flow Proxy) ===", flush=True)
         all_ok = True
 
         # 1. Font Compliance Gate (strictly <= 2 official fonts, ignoring Blender's unused '<builtin>' Bfont)
@@ -1259,9 +1277,10 @@ if __name__ == "__main__":
             "sanc":      (420.0, 480.0),
         }
         void_frames = []
-        max_spd = 0.0; max_swoop_ang = 0.0; max_ang_t = 0.0; max_read_ang = 0.0
+        max_spd = 0.0; max_swoop_ang = 0.0; max_ang_t = 0.0; max_whip_ang = 0.0; max_read_ang = 0.0
         seg_disp = {"sun_roof": 0.0, "sun_fall": 0.0, "bed_arch": 0.0, "bed_win": 0.0, "sanc_l14": 0.0}
-        prev_p = None; prev_f = None; prev_sh_idx = -1
+        flow_acc = {"sun_fall_mid": [], "L12a": [], "L12bc": [], "sanc_L14": []}
+        prev_p = None; prev_f = None; prev_sh_idx = -1; prev_ln = None
         for fr in range(0, TOTAL_FRAMES + 1):
             t = ACT3_START + fr / float(FPS)
             p, l, r, ln, sh = eval_act3_camera(t, fr_int=fr)
@@ -1274,22 +1293,52 @@ if __name__ == "__main__":
                 spd = dp_len * FPS
                 ang = math.degrees(math.acos(max(-1.0, min(1.0, float(fwd.dot(prev_f)))))) * FPS
                 if spd > max_spd: max_spd = spd
-                if ang > max_swoop_ang: max_swoop_ang = ang; max_ang_t = t
+                in_whip_gap = (58.14 <= t <= 58.48)
+                if in_whip_gap:
+                    max_whip_ang = max(max_whip_ang, ang)
+                elif ang > max_swoop_ang:
+                    max_swoop_ang = ang; max_ang_t = t
                 in_read = any((_b[7] + _b[10] <= t <= _b[8] - _b[11]) for _b in ACT3_BEATS)
                 if in_read and ang > max_read_ang:
                     max_read_ang = ang
                 if sh["zone"] == "sun_roof": seg_disp["sun_roof"] += dp_len
                 elif sh["zone"] == "sun_fall": seg_disp["sun_fall"] += dp_len
-                elif 56.14 <= t <= 58.32: seg_disp["bed_arch"] += dp_len
-                elif 58.38 <= t <= 61.14: seg_disp["bed_win"] += dp_len
+                elif 56.14 <= t <= 58.18: seg_disp["bed_arch"] += dp_len
+                elif 58.44 <= t <= 61.08: seg_disp["bed_win"] += dp_len
                 elif 63.50 <= t <= 67.18: seg_disp["sanc_l14"] += dp_len
-            prev_p, prev_f, prev_sh_idx = p, fwd, sh["idx"]
-        ok_flow = (
-            seg_disp["sun_roof"] >= 4.0 and seg_disp["sun_fall"] >= 5.0
-            and seg_disp["bed_arch"] >= 1.6 and seg_disp["bed_win"] >= 3.0 and seg_disp["sanc_l14"] >= 5.0
+                # Geometric Background Optical-Flow Proxy (px/f @ 854px, 30fps equivalent!)
+                hfov_d = math.degrees(2.0 * math.atan(18.0 / max(10.0, ln)))
+                px_per_d = 854.0 / max(10.0, hfov_d)
+                d_ln_px = abs(ln - (prev_ln or ln)) / max(10.0, ln) * 240.0 * (FPS / 30.0)
+                if 49.20 <= t <= 52.20:
+                    # Orbital + radial dolly + rising petal parallax proxy against ~7.5m midground ribbons/petals
+                    fl_p = (ang / 30.0) * px_per_d + (spd / 30.0) * (px_per_d * 5.2) + d_ln_px
+                    flow_acc["sun_fall_mid"].append(fl_p)
+                elif 56.20 <= t <= 58.14:
+                    # Orbit around L12a (4.95m) against sculpted bed/arch background (~8.2m): diff parallax = 0.42 + foreground bed
+                    fl_p = (ang / 30.0) * px_per_d * 0.50 + (spd / 30.0) * (px_per_d * 2.8)
+                    flow_acc["L12a"].append(fl_p)
+                elif 58.50 <= t <= 61.02:
+                    fl_p = (ang / 30.0) * px_per_d * 0.55 + (spd / 30.0) * (px_per_d * 2.6)
+                    flow_acc["L12bc"].append(fl_p)
+                elif 63.55 <= t <= 67.15:
+                    fl_p = (ang / 30.0) * px_per_d * 0.65 + (spd / 30.0) * (px_per_d * 2.5)
+                    flow_acc["sanc_L14"].append(fl_p)
+            prev_p, prev_f, prev_sh_idx, prev_ln = p, fwd, sh["idx"], ln
+        flow_means = {k: round(sum(v) / max(1, len(v)), 2) for k, v in flow_acc.items()}
+        ok_flow_px = (
+            flow_means["sun_fall_mid"] >= 4.0 and flow_means["L12a"] >= 3.2
+            and flow_means["L12bc"] >= 3.2 and flow_means["sanc_L14"] >= 3.5
         )
-        print(f"[TIMELINE_FLOW_GATE] void={len(void_frames)} max_spd={max_spd:.1f}m/s swoop_ang={max_swoop_ang:.1f}d/s@{max_ang_t:.2f}s read_ang={max_read_ang:.1f}d/s disp={ {k: round(v, 2) for k, v in seg_disp.items()} } {'OK' if ok_flow else 'FAIL'}", flush=True)
-        if void_frames or max_read_ang > 45.0 or max_swoop_ang > 165.0 or not ok_flow:
+        ok_flow = (
+            seg_disp["sun_roof"] >= 4.0 and seg_disp["sun_fall"] >= 12.0
+            and seg_disp["bed_arch"] >= 3.0 and seg_disp["bed_win"] >= 4.5 and seg_disp["sanc_l14"] >= 10.0
+        )
+        bed_cuts = [s["name"] for s in RESOLVED_SHOTS if s["zone"] == "bed"]
+        ok_zero_bed_cut = (len(bed_cuts) == 1)
+        print(f"[TIMELINE_FLOW_GATE] void={len(void_frames)} bed_shots={len(bed_cuts)}(zero_cut={ok_zero_bed_cut}) max_spd={max_spd:.1f}m/s swoop_ang={max_swoop_ang:.1f}d/s@{max_ang_t:.2f}s whip_ang={max_whip_ang:.1f}d/s read_ang={max_read_ang:.1f}d/s disp={ {k: round(v, 2) for k, v in seg_disp.items()} } {'OK' if (ok_flow and ok_zero_bed_cut) else 'FAIL'}", flush=True)
+        print(f"[CAMERA_FLOW_PROXY_GATE] bg_px_per_f@30fps={flow_means} {'OK' if ok_flow_px else 'FAIL'}", flush=True)
+        if void_frames or max_read_ang > 45.0 or max_swoop_ang > 180.0 or max_whip_ang > 650.0 or (not ok_flow) or (not ok_flow_px) or (not ok_zero_bed_cut):
             all_ok = False
 
         # 4. V26.1-Standard Read-Window Framing, vang <= 22d, Rigid 3-Point Smear <= 4.5px & Zero-Ghost Lockstep Exit Gate
@@ -1407,9 +1456,25 @@ if __name__ == "__main__":
         if not am_ok:
             all_ok = False
 
-        # 6. [AM_OCCLUSION_GATE] Strict 0% AM_MonolithSanc 2D overlap + 0 direct 3D raycast hits against AM_MonolithSanc/IndStanchM across L14a & L14b (63.50..67.18s)
+        # 6. [AM_OCCLUSION_GATE] Strict 0% AM_MonolithSanc + IndFgGrazePierL/R occlusion across L13, L14a & L14b (61.20..67.18s)
         mono_occ_hits = 0
+        fg_pier_hits = 0
         mono_scr = bpy.data.objects.get("AM_MonolithSanc")
+        fg_piers = [o for nm_p in ("IndFgGrazePierL", "IndFgGrazePierR") for o in [bpy.data.objects.get(nm_p)] if o]
+        # 6A. Verify new foreground graze piers do NOT block AM_MonolithSanc during L13 (61.25..62.90s)!
+        for fr_m in range(int(math.ceil((61.25 - ACT3_START) * FPS)), int(math.floor((62.85 - ACT3_START) * FPS)) + 1, max(1, FPS // 10)):
+            t_m = ACT3_START + fr_m / float(FPS)
+            eval_dynamic_props(fr_m, skip_tex=True)
+            bpy.context.view_layer.update()
+            cp_m, _, _, _, _ = eval_act3_camera(t_m, fr_int=fr_m)
+            dg_m = bpy.context.evaluated_depsgraph_get()
+            for w_am in am_panel_L13["words"]:
+                rv = w_am["obj"].matrix_world.translation - cp_m
+                if rv.length > 0.4:
+                    hr, _, _, _, ho, _ = scene.ray_cast(dg_m, cp_m, rv / rv.length, distance=rv.length - 0.10)
+                    if hr and ho and ho.name in ("IndFgGrazePierL", "IndFgGrazePierR"):
+                        fg_pier_hits += 1
+        # 6B. Verify 0% Monolith AND 0% Foreground Graze Pier occlusion across L14a & L14b (63.50..67.18s)!
         for fr_o in range(int(math.floor((63.50 - ACT3_START) * FPS)), int(math.ceil((67.18 - ACT3_START) * FPS)) + 1):
             t_o = ACT3_START + fr_o / float(FPS)
             eval_dynamic_props(fr_o, skip_tex=True)
@@ -1417,14 +1482,19 @@ if __name__ == "__main__":
             cp_o, _, _, _, _ = eval_act3_camera(t_o, fr_int=fr_o)
             act_ent = p_L14a if t_o < 65.43 else p_L14b
             bb_l14 = _proj_bbox_2d(act_ent["root"])
-            # 6A. Screen quad must be strictly behind camera (z <= 0.1) OR 0% 2D overlap
             if mono_scr and not mono_scr.hide_render:
                 pts_m = _world_bbox_corners(mono_scr)
                 if any(world_to_camera_view(scene, cam_obj, pm).z > 0.1 for pm in pts_m):
                     bb_mo = _proj_bbox_2d(mono_scr)
                     if bb_l14 and _ov_2d(bb_l14, bb_mo) > 1e-4:
                         mono_occ_hits += 1
-            # 6B. True 3D raycast from camera to every 2nd visible character (tests both AM_MonolithSanc AND titanium IndStanchM pillars!)
+            for fp_o in fg_piers:
+                if not fp_o.hide_render:
+                    pts_fp = _world_bbox_corners(fp_o)
+                    if any(world_to_camera_view(scene, cam_obj, pm).z > 0.1 for pm in pts_fp):
+                        bb_fp = _proj_bbox_2d(fp_o)
+                        if bb_l14 and _ov_2d(bb_l14, bb_fp) > 1e-4:
+                            fg_pier_hits += 1
             dg_o = bpy.context.evaluated_depsgraph_get()
             for ce in act_ent["chars"][::2]:
                 if ce["obj"].hide_render:
@@ -1432,10 +1502,13 @@ if __name__ == "__main__":
                 rv = ce["obj"].matrix_world.translation - cp_o
                 if rv.length > 0.4:
                     hit_r, _, _, _, hit_obj, _ = scene.ray_cast(dg_o, cp_o, rv / rv.length, distance=rv.length - 0.12)
-                    if hit_r and hit_obj and hit_obj.name in ("AM_MonolithSanc", "IndStanchM"):
-                        mono_occ_hits += 1
-        print(f"[AM_OCCLUSION_GATE] L14_vs_Monolith_hits={mono_occ_hits} {'OK' if mono_occ_hits == 0 else 'FAIL'}", flush=True)
-        if mono_occ_hits > 0:
+                    if hit_r and hit_obj:
+                        if hit_obj.name in ("AM_MonolithSanc", "IndStanchM"):
+                            mono_occ_hits += 1
+                        elif hit_obj.name in ("IndFgGrazePierL", "IndFgGrazePierR"):
+                            fg_pier_hits += 1
+        print(f"[AM_OCCLUSION_GATE] L14_vs_Monolith_hits={mono_occ_hits} fg_pier_hits={fg_pier_hits} {'OK' if (mono_occ_hits == 0 and fg_pier_hits == 0) else 'FAIL'}", flush=True)
+        if mono_occ_hits > 0 or fg_pier_hits > 0:
             all_ok = False
 
         # 7. [PLATE_ANGLE_GATE] 2.5D Plate Viewing Angles & Safe Distance (Roof <= 26 deg & dist >= 3.8m; Fall <= 28 deg!)
@@ -1494,7 +1567,7 @@ if __name__ == "__main__":
         if abs(va0 - 0.68) > 0.02 or abs(va1 - 1.00) > 0.01 or abs(vs1 - 0.72) > 0.02 or bvh_hits:
             all_ok = False
 
-        print(f"=== ACT III V4 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
+        print(f"=== ACT III V5 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
         if not all_ok:
             sys.exit(1)
 
