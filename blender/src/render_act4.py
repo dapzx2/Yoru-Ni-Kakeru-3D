@@ -682,19 +682,18 @@ S06_LENS = [
     (78.38, 34.0, 'am_drift'), (78.68, 22.0, 'am_drift'),
 ]
 
-# Shot 1: S07 Live Concert Arena V4 (Portal Burst Drop -> 14.5m K-Pop Stage-Jib L18a/L18b -> C1 Smooth Pullback -> Starfield!)
+# Shot 1: S07 Live Concert Arena V4.1 (Unidirectional L->R K-Pop Stage-Jib ZERO reversal dip -> Dead-Symmetric waratta -> C1 Pullback -> Starfield!)
 S07_POS = [
-    (78.68, (-6.20, AY - 23.00,  4.20), 'am_glide'),   # Portal Burst Drop emerging from va=0.96 Golden Flare!
-    (79.00, (-5.00, AY - 18.80,  3.25), 'am_glide'),   # Still 04: Banked wide diagonal arena sweep over penlight pit!
-    (79.40, (-3.45, AY - 14.10,  2.22), 'am_settle'),  # L18a start: Low-left K-pop stage-jib arc past foreground penlights!
-    (80.42, (-0.15, AY - 11.75,  2.85), 'am_settle'),  # L18a t_hold sweeping briskly across curved stage apron!
-    (81.44, ( 3.15, AY - 12.60,  3.62), 'am_settle'),  # L18a end (wide 8.2m jib curve, vang <= 19.5d!)
-    (81.48, ( 3.05, AY - 12.45,  3.52), 'am_settle'),  # L18b start: smooth high-right turnaround into rising hero jib!
-    (82.05, ( 0.00, AY - 10.85,  3.48), 'am_settle'),  # Still 05: Dead-symmetric "waratta" + golden stage reflection!
-    (82.95, (-2.65, AY - 12.15,  4.68), 'am_glide'),   # L18b end: Rising hero jib -> C1 smooth transition to pullback!
-    (83.58, (-1.25, AY - 21.80,  7.65), 'am_glide'),   # Silky sweeping mid-pullback (pb_jerk <= 15 d/s!)
-    (84.15, ( 0.50, AY - 32.80, 10.85), 'am_glide'),   # Still 06: Panoramic 2,336 penlights + 16:9 Jumbotron!
-    (84.85, ( 0.30, AY - 33.40, 12.00), 'am_settle'),  # Smooth lyrical tilt into starry sky
+    (78.68, (-7.20, AY - 23.20,  4.30), 'am_glide'),   # Portal Burst Drop emerging from va=0.96 Golden Flare!
+    (79.00, (-6.50, AY - 19.20,  3.10), 'am_glide'),   # Still 04: Banked wide diagonal arena sweep over penlight pit!
+    (79.40, (-6.35, AY - 15.80,  2.02), 'flow'),       # L18a start: Unbroken L->R low K-pop stage-jib past foreground penlights!
+    (80.42, (-3.95, AY - 13.05,  2.55), 'flow'),       # L18a t_hold sweeping briskly L->R across curved stage apron!
+    (81.44, (-1.85, AY - 11.30,  3.05), 'flow'),       # L18a->L18b handoff: ZERO reversal dip (~2.9 m/s constant flow!)
+    (82.05, ( 0.00, AY - 10.85,  3.48), 'flow'),       # Still 05: Dead-symmetric "waratta" + golden stage reflection!
+    (82.95, ( 3.15, AY - 12.35,  4.82), 'am_glide'),   # L18b end: Rising hero jib -> C1 smooth transition to pullback!
+    (83.58, ( 1.35, AY - 21.80,  7.65), 'am_glide'),   # Silky sweeping mid-pullback (pb_jerk <= 15 d/s!)
+    (84.15, (-0.45, AY - 32.80, 10.85), 'am_glide'),   # Still 06: Panoramic 2,336 penlights + 16:9 Jumbotron!
+    (84.85, (-0.25, AY - 33.40, 12.00), 'am_settle'),  # Smooth lyrical tilt into starry sky
     (85.55, ( 0.05, AY - 33.40, 12.45), 'am_settle'),
     (86.10, ( 0.42, AY - 33.30, 12.70), 'am_settle'),  # Still 07: End Title Card in living starry sky!
     (88.00, ( 2.45, AY - 33.60, 14.20), 'flow'),       # Gentle serene orbital starfield drift to fade-out!
@@ -702,11 +701,10 @@ S07_POS = [
 S07_LOOK = [
     (78.68, ( 0.00, AY + 12.50,  3.95), 'am_glide'),
     (79.00, ( 0.00, AY + 12.50,  4.15), 'am_glide'),
-    (79.40, ( 0.00, AY + 14.80,  4.85), 'am_settle'),
-    (80.42, ( 0.00, AY + 14.80,  5.18), 'am_settle'),
-    (81.44, ( 0.00, AY + 14.80,  5.38), 'am_settle'),
-    (81.48, ( 0.00, AY + 14.80,  5.40), 'am_settle'),
-    (82.05, ( 0.00, AY + 14.80,  5.62), 'am_settle'),
+    (79.40, ( 0.00, AY + 14.80,  4.85), 'flow'),
+    (80.42, ( 0.00, AY + 14.80,  5.18), 'flow'),
+    (81.44, ( 0.00, AY + 14.80,  5.40), 'flow'),
+    (82.05, ( 0.00, AY + 14.80,  5.62), 'flow'),
     (82.95, ( 0.00, AY + 14.80,  5.72), 'am_glide'),
     (83.58, ( 0.00, AY +  8.50,  5.00), 'am_glide'),
     (84.15, ( 0.00, AY +  2.80,  3.60), 'am_glide'),
@@ -717,15 +715,15 @@ S07_LOOK = [
 ]
 S07_ROLL = [
     (78.68, -7.8, 'am_glide'), (79.00, -5.2, 'am_glide'),
-    (79.40, -2.4, 'am_settle'),(80.42,  0.0, 'am_settle'),
-    (81.44,  2.2, 'am_settle'),(82.05,  0.0, 'am_settle'),
-    (82.95, -1.8, 'am_glide'), (84.15,  0.8, 'am_glide'),
+    (79.40, -2.6, 'flow'),     (80.42, -1.2, 'flow'),
+    (81.44, -0.5, 'flow'),     (82.05,  0.0, 'flow'),
+    (82.95,  1.8, 'am_glide'), (84.15, -0.8, 'am_glide'),
     (85.55,  0.0, 'am_settle'),(88.00,  0.0, 'flow'),
 ]
 S07_LENS = [
     (78.68, 22.0, 'am_drift'), (79.00, 24.5, 'am_drift'),
     (79.40, 28.5, 'am_drift'), (80.42, 31.0, 'am_drift'),
-    (81.44, 32.5, 'am_drift'), (82.05, 34.0, 'am_drift'),
+    (81.44, 32.8, 'am_drift'), (82.05, 34.0, 'am_drift'),
     (82.95, 33.8, 'am_drift'), (84.35, 24.5, 'am_drift'),
     (85.55, 33.5, 'am_drift'), (86.10, 34.0, 'am_drift'), (88.00, 34.5, 'am_drift'),
 ]
@@ -803,7 +801,7 @@ ACT4_BEATS = [
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.65}),
     (p_L18a, 80.42,  9.60,  0.00,  0.54, 0.0, -1.5, 79.40, 81.44, 'calm_rise',    0.30, 0.20, False,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.28}),
-    (p_L18b, 82.05,  8.80,  0.00,  0.78, 0.0, -1.5, 81.48, 82.95, 'calm_bloom',   0.28, 0.22, False,
+    (p_L18b, 82.05,  8.80,  0.00,  0.86, 0.0, -1.5, 81.48, 82.95, 'calm_bloom',   0.28, 0.22, False,
      {"editorial_calm": True, "exit_style": "calm_bloom_out", "hold_drift": "still_poise", "energy_tier": 0.20}),
 ]
 
@@ -1130,7 +1128,7 @@ if __name__ == "__main__":
         max_spd = 0.0; max_portal_spd = 0.0; max_swoop_ang = 0.0; max_read_ang = 0.0
         clk_lat_z_disp = 0.0; clk_y_span = 0.0; arena_l18_disp = 0.0; end_drift_disp = 0.0
         max_pb_ang_jerk = 0.0; prev_ang_pb = None
-        flow_acc = {"clk_climax": [], "arena_L18": []}
+        flow_acc = {"clk_climax": [], "arena_L18": [], "arena_L18a_late": []}
         prev_p = None; prev_f = None; prev_clk = None; prev_ln = None
         for fr in range(0, TOTAL_FRAMES + 1):
             t = ACT4_START + fr / float(FPS)
@@ -1176,9 +1174,11 @@ if __name__ == "__main__":
                     # Sweeping K-pop stage jib parallax against foreground penlights/uplights + curved stage + Jumbotron
                     fl_p = (ang / 30.0) * px_per_d * 0.55 + (spd / 30.0) * (px_per_d * 1.95) + d_ln_px
                     flow_acc["arena_L18"].append(fl_p)
+                    if 80.50 <= t <= 81.50:
+                        flow_acc["arena_L18a_late"].append(fl_p)
             prev_p, prev_f, prev_clk, prev_ln = p, fwd, is_clk, ln
         flow_means = {k: round(sum(v) / max(1, len(v)), 2) for k, v in flow_acc.items()}
-        ok_flow_px = (flow_means["clk_climax"] >= 4.0 and flow_means["arena_L18"] >= 4.0)
+        ok_flow_px = (flow_means["clk_climax"] >= 4.0 and flow_means["arena_L18"] >= 4.0 and flow_means["arena_L18a_late"] >= 3.5)
         ok_flow = (clk_lat_z_disp >= 16.0 and clk_y_span >= 64.0 and arena_l18_disp >= 12.0 and end_drift_disp >= 2.0 and max_pb_ang_jerk <= 15.0)
         print(f"[TIMELINE_FLOW_GATE] void={len(void_frames)} max_spd={max_spd:.1f}m/s portal_spd={max_portal_spd:.1f}m/s swoop_ang={max_swoop_ang:.1f}d/s read_ang={max_read_ang:.1f}d/s clk_xz={clk_lat_z_disp:.1f}m clk_y={clk_y_span:.1f}m l18={arena_l18_disp:.1f}m end={end_drift_disp:.1f}m pb_jerk={max_pb_ang_jerk:.1f}d/s {'OK' if ok_flow else 'FAIL'}", flush=True)
         print(f"[CAMERA_FLOW_PROXY_GATE] bg_px_per_f@30fps={flow_means} {'OK' if ok_flow_px else 'FAIL'}", flush=True)
@@ -1293,7 +1293,7 @@ if __name__ == "__main__":
             ent, t0_b, t1_b, ent_d, ext_d, is_fc = _b[0], _b[7], _b[8], _b[10], _b[11], _b[12]
             nm = ent["root"].name.replace("Sculpt3D_", "")
             t_hi = (CUT_T - 0.04) if is_fc else (t1_b - ext_d)
-            for ts_c in (t0_b + ent_d + 0.05, 0.5 * (t0_b + ent_d + t_hi), t_hi - 0.02):
+            for ts_c in [lerp(t0_b + ent_d + 0.03, t_hi - 0.02, k / 4.0) for k in range(5)]:
                 fr_c = int(round((ts_c - ACT4_START) * FPS))
                 eval_dynamic_props(fr_c, skip_tex=True)
                 bpy.context.view_layer.update()

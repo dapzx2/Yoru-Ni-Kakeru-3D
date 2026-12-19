@@ -635,25 +635,25 @@ SHOT_DEFS = [
     {
         "name": "S0_XDR_Studio", "zone": "am_studio", "t0": 40.20, "t1": 44.80,
         "pos": [
-            (40.20, (-2.85, -4.85, 1.56), 'am_glide'),
-            (41.80, (-1.60, -4.10, 1.44), 'am_glide'),
-            (43.40, (-0.35, -2.50, 1.32), 'am_settle'),
+            (40.20, (-3.65, -5.85, 1.98), 'am_glide'),
+            (41.45, (-2.05, -4.25, 1.54), 'flow'),
+            (42.85, (-0.70, -2.75, 1.36), 'am_settle'),
             (44.56, (_btn_p.x, -1.58, _btn_p.z + 0.04), 'am_settle'),
             (44.80, (_btn_p.x, -1.28, _btn_p.z + 0.04), 'flow'),
         ],
         "look": [
-            (40.20, ( 0.05, 0.00, 1.24), 'am_glide'),
-            (41.80, ( 0.00, 0.00, 1.28), 'am_glide'),
-            (43.40, (_btn_p.x + 0.08, 0.00, _btn_p.z + 0.04), 'am_settle'),
+            (40.20, ( 0.15, 0.00, 1.18), 'am_glide'),
+            (41.45, ( 0.04, 0.00, 1.24), 'flow'),
+            (42.85, (_btn_p.x + 0.10, 0.00, _btn_p.z + 0.05), 'am_settle'),
             (44.56, (_btn_p.x, 0.00, _btn_p.z), 'am_settle'),
             (44.80, (_btn_p.x, 0.00, _btn_p.z), 'flow'),
         ],
-        "roll": [(40.20, -2.2, 'am_glide'), (43.40, -0.4, 'am_settle'), (44.80, 0.0, 'flow')],
+        "roll": [(40.20, -5.8, 'am_glide'), (41.45, -2.8, 'flow'), (42.85, -0.8, 'am_settle'), (44.80, 0.0, 'flow')],
         "lens": [
-            (40.20, 28.0, 'am_drift'), (41.80, 30.0, 'am_io'),
-            (43.40, 42.0, 'am_out'), (44.56, 52.0, 'am_drift'), (44.80, 54.0, 'am_drift'),
+            (40.20, 23.0, 'am_drift'), (41.45, 28.5, 'am_drift'),
+            (42.85, 38.0, 'am_out'),   (44.56, 52.0, 'am_drift'), (44.80, 54.0, 'am_drift'),
         ],
-        "tau": lambda t: 0.0 if t >= 44.20 else 0.045,
+        "tau": lambda t: 0.0 if t >= 44.20 else 0.040,
         "breath": lambda t: 0.0 if t >= 44.10 else 0.45,
         "bank": lambda t: 0.0,
     },
@@ -725,10 +725,10 @@ SHOT_DEFS = [
             (52.60, (-3.20, 353.80, 1.75), 'am_glide'),
             (53.65, (-1.95, 356.55, 2.18), 'am_glide'),
             (54.85, (-0.45, 359.30, 2.58), 'am_glide'),    # Still 04: Hero AM Sing Wall + crisp native 3D L11 lyrics!
-            (55.45, (-1.55, 360.85, 2.92), 'am_glide'),    # Unbroken flowing carry into L12a NE crane (ZERO dead-stop!)
-            (56.14, (-2.65, 360.55, 2.75), 'am_glide'),    # L12a start: high-NW looking NE across sculpted bed & Pink Arch
-            (57.16, (-2.20, 359.10, 2.28), 'am_glide'),    # L12a t_hold center (36-deg active orbital crane!)
-            (58.15, (-1.35, 357.75, 1.88), 'flow'),        # L12a end (held cleanly through t_max=58.15!)
+            (55.45, (-2.35, 361.35, 2.95), 'am_glide'),    # Round NW corner EARLY before 56.14s (eliminates hairpin dip!)
+            (56.14, (-2.70, 360.45, 2.78), 'flow'),        # L12a start: already gliding cleanly along SE crane tangent!
+            (57.16, (-2.05, 359.00, 2.26), 'flow'),        # L12a t_hold center (steady 2.2 m/s continuous orbital crane!)
+            (58.15, (-1.20, 357.60, 1.84), 'flow'),        # L12a end (held cleanly through t_max=58.15!)
             (58.305,( 0.45, 356.60, 1.84), 'flow'),        # Midpoint of 0.31s Banked FPV Reverse-Arc (whip_ang <= 620 d/s!)
             (58.46, ( 2.05, 357.25, 1.92), 'am_glide'),    # L12b start: wide low-SE looking NW across Cyan Window!
             (59.05, ( 1.25, 358.25, 2.22), 'am_glide'),    # Still 05 (59.10s): L12b rising diagonal orbit!
@@ -765,8 +765,8 @@ SHOT_DEFS = [
         "lens": [
             (52.60, 22.5, 'am_drift'), (53.65, 25.5, 'am_drift'),
             (54.85, 29.0, 'am_drift'), (55.55, 24.5, 'am_drift'),
-            (56.14, 24.5, 'am_drift'), (57.16, 26.5, 'am_drift'),
-            (58.15, 26.8, 'am_drift'), (58.305,21.0, 'am_drift'),
+            (56.14, 24.5, 'am_drift'), (57.16, 26.8, 'am_drift'),
+            (58.15, 28.5, 'am_drift'), (58.305,21.0, 'am_drift'),
             (58.46, 24.0, 'am_drift'), (59.05, 26.0, 'am_drift'),
             (59.62, 27.5, 'am_drift'), (60.36, 29.0, 'am_drift'),
             (61.07, 28.5, 'am_drift'), (61.20, 22.0, 'am_drift'),
@@ -888,7 +888,7 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
 # ACT III V5: 5 ON-BEAT EDITORIAL-CALM PHRASES CENTERED FOR ACTIVE 28-36 DEG ORBITS (0.26s Bedroom Reverse-Arc gap 58.18..58.44s!)
 ACT3_BEATS = [
     # (phrase, t_hold, dist, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_d, ext_d, calm_cfg)
-    (p_L12a, 57.16, 4.95,  0.00,  0.22,  0.0, -1.5, 56.14, 58.15, 'calm_rise',    0.24, 0.18,
+    (p_L12a, 57.16, 5.25,  0.00,  0.22,  0.0, -1.5, 56.14, 58.15, 'calm_rise',    0.24, 0.18,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.45}),
     (p_L12b, 59.05, 5.25,  0.06,  0.18,  0.0, -1.5, 58.46, 59.62, 'calm_depth',   0.22, 0.16,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.58}),
@@ -1113,13 +1113,19 @@ def eval_dynamic_props(fr, skip_tex=None):
         L_TYPO_KEY.data.color  = (0.88, 1.00, 0.96)
         L_TYPO_RIM.data.energy = 90.0
 
-    # 2. Smooth Translucent Cinematic Transition Veils (1:1 seam match @ 40.20s & 67.50s; crisp cut @ 58.36s!)
+    # 2. Smooth Translucent Cinematic Transition Veils (1:1 opaque seam match @ 40.20s & 67.50s + smooth 52.60s dusk-teal bridge!)
     va = 0.0
-    vstr = 0.90
-    vcol = (0.008, 0.012, 0.044, 1.0)
-    if t < 40.52:
-        va = lerp(0.68, 0.0, smootherstep((t - 40.20) / 0.32))
-        vstr = 0.90
+    vstr = 0.72
+    vcol = (0.006, 0.009, 0.036, 1.0)
+    if t <= 40.24:
+        # Exact 1:1 full-opacity Seam 2 match with Act II V12.2 (va=1.00 held 40.17..40.24s -> MAE ~ 0.0!)
+        va = 1.00
+        vcol = (0.006, 0.009, 0.036, 1.0)
+        vstr = 0.72
+    elif t < 40.50:
+        va = 1.0 - smootherstep((t - 40.24) / 0.26)
+        vcol = (0.006, 0.009, 0.036, 1.0)
+        vstr = 0.72
     elif 44.66 <= t <= 44.96:
         va = smootherstep((t - 44.66) / 0.14) * (1.0 - smootherstep((t - 44.80) / 0.16)) * 0.36
         vcol = (0.72, 0.24, 0.38, 1.0)
@@ -1128,10 +1134,16 @@ def eval_dynamic_props(fr, skip_tex=None):
         va = smootherstep((t - 47.24) / 0.16) * (1.0 - smootherstep((t - 47.40) / 0.16)) * 0.34
         vcol = (0.68, 0.22, 0.36, 1.0)
         vstr = 0.85
-    elif 52.40 <= t <= 52.78:
-        va = smootherstep((t - 52.40) / 0.20) * (1.0 - smootherstep((t - 52.60) / 0.18)) * 0.42
-        vcol = (0.04, 0.16, 0.24, 1.0)
-        vstr = 0.70
+    elif 52.44 <= t <= 52.78:
+        # Full dusk-teal cross-veil bridging bright Sunset Fall (Luma 137) -> Dark-Teal Bedroom (Luma 72), finishes 0.84s before L11!
+        if t < 52.56:
+            va = smootherstep((t - 52.44) / 0.12) * 0.94
+        elif t <= 52.64:
+            va = 0.94
+        else:
+            va = (1.0 - smootherstep((t - 52.64) / 0.14)) * 0.94
+        vcol = (0.055, 0.085, 0.165, 1.0)
+        vstr = 0.72
     elif 61.04 <= t <= 61.38:
         # V5 Matched-Velocity Window Dive -> Sanctuary Cross-Veil (eliminates MAE 34.1 harsh jump!)
         if t < 61.14:
@@ -1279,7 +1291,7 @@ if __name__ == "__main__":
         void_frames = []
         max_spd = 0.0; max_swoop_ang = 0.0; max_ang_t = 0.0; max_whip_ang = 0.0; max_read_ang = 0.0
         seg_disp = {"sun_roof": 0.0, "sun_fall": 0.0, "bed_arch": 0.0, "bed_win": 0.0, "sanc_l14": 0.0}
-        flow_acc = {"sun_fall_mid": [], "L12a": [], "L12bc": [], "sanc_L14": []}
+        flow_acc = {"xdr_intro": [], "sun_fall_mid": [], "L12a_early": [], "L12a": [], "L12bc": [], "sanc_L14": []}
         prev_p = None; prev_f = None; prev_sh_idx = -1; prev_ln = None
         for fr in range(0, TOTAL_FRAMES + 1):
             t = ACT3_START + fr / float(FPS)
@@ -1310,14 +1322,20 @@ if __name__ == "__main__":
                 hfov_d = math.degrees(2.0 * math.atan(18.0 / max(10.0, ln)))
                 px_per_d = 854.0 / max(10.0, hfov_d)
                 d_ln_px = abs(ln - (prev_ln or ln)) / max(10.0, ln) * 240.0 * (FPS / 30.0)
-                if 49.20 <= t <= 52.20:
+                if 40.30 <= t <= 42.20:
+                    # Active XDR studio spiral push-in & lens zoom flow proxy (against ~4.5m monitor/desk)
+                    fl_p = (ang / 30.0) * px_per_d * 0.65 + (spd / 30.0) * (px_per_d * 2.2) + d_ln_px
+                    flow_acc["xdr_intro"].append(fl_p)
+                elif 49.20 <= t <= 52.20:
                     # Orbital + radial dolly + rising petal parallax proxy against ~7.5m midground ribbons/petals
                     fl_p = (ang / 30.0) * px_per_d + (spd / 30.0) * (px_per_d * 5.2) + d_ln_px
                     flow_acc["sun_fall_mid"].append(fl_p)
                 elif 56.20 <= t <= 58.14:
-                    # Orbit around L12a (4.95m) against sculpted bed/arch background (~8.2m): diff parallax = 0.42 + foreground bed
-                    fl_p = (ang / 30.0) * px_per_d * 0.50 + (spd / 30.0) * (px_per_d * 2.8)
+                    # Orbit around L12a (5.25m) against sculpted bed/arch background (~8.2m): diff parallax + foreground bed
+                    fl_p = (ang / 30.0) * px_per_d * 0.50 + (spd / 30.0) * (px_per_d * 2.8) + d_ln_px
                     flow_acc["L12a"].append(fl_p)
+                    if t <= 57.20:
+                        flow_acc["L12a_early"].append(fl_p)
                 elif 58.50 <= t <= 61.02:
                     fl_p = (ang / 30.0) * px_per_d * 0.55 + (spd / 30.0) * (px_per_d * 2.6)
                     flow_acc["L12bc"].append(fl_p)
@@ -1327,7 +1345,8 @@ if __name__ == "__main__":
             prev_p, prev_f, prev_sh_idx, prev_ln = p, fwd, sh["idx"], ln
         flow_means = {k: round(sum(v) / max(1, len(v)), 2) for k, v in flow_acc.items()}
         ok_flow_px = (
-            flow_means["sun_fall_mid"] >= 4.0 and flow_means["L12a"] >= 3.2
+            flow_means["xdr_intro"] >= 2.5 and flow_means["sun_fall_mid"] >= 4.0
+            and flow_means["L12a_early"] >= 3.5 and flow_means["L12a"] >= 3.5
             and flow_means["L12bc"] >= 3.2 and flow_means["sanc_L14"] >= 3.5
         )
         ok_flow = (
@@ -1564,7 +1583,7 @@ if __name__ == "__main__":
         va1, vs1 = float(v_al.outputs[0].default_value), float(v_em.inputs["Strength"].default_value)
         bvh_hits = _check_camera_bvh_clearance(range(0, TOTAL_FRAMES + 1, max(1, FPS // 6)))
         print(f"[SEAM_BVH] seam40=({va0:.2f},{vs0:.2f}) seam67.5=({va1:.2f},{vs1:.2f}) bvh_hits={len(bvh_hits)} {bvh_hits[:5]}", flush=True)
-        if abs(va0 - 0.68) > 0.02 or abs(va1 - 1.00) > 0.01 or abs(vs1 - 0.72) > 0.02 or bvh_hits:
+        if abs(va0 - 1.00) > 0.01 or abs(vs0 - 0.72) > 0.02 or abs(va1 - 1.00) > 0.01 or abs(vs1 - 0.72) > 0.02 or bvh_hits:
             all_ok = False
 
         print(f"=== ACT III V5 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)

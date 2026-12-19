@@ -438,7 +438,7 @@ vr1 = v_rmp.color_ramp.elements.new(0.32);    vr1.color = (0.28, 0.08, 0.42, 1.0
 v_rmp.color_ramp.elements[-1].position = 0.95; v_rmp.color_ramp.elements[-1].color = (0.014, 0.028, 0.115, 1.0)
 
 v_cmix = vnt.nodes.new("ShaderNodeMix"); v_cmix.data_type = 'RGBA'
-v_cmix.inputs[6].default_value = (0.008, 0.012, 0.044, 1.0)
+v_cmix.inputs[6].default_value = (0.006, 0.009, 0.036, 1.0)
 vnt.links.new(v_tc.outputs["UV"], v_sub.inputs[0])
 vnt.links.new(v_sub.outputs["Vector"], v_scl.inputs[0])
 vnt.links.new(v_scl.outputs["Vector"], w_len.inputs[0])
@@ -1144,11 +1144,11 @@ def eval_dynamic_props(fr, skip_tex=None, skip_fluid=False, skip_zg=False):
         L_TYPO_RIM.data.color   = (1.0, 0.38, 0.64) if is_crim else (1.0, 0.34, 0.66)
         L_TYPO_WARM.data.energy = 0.0
 
-    # Camera Transition Veil: ZERO mid-Act cut flash! ONLY gentle nocturnal dissolve 40.08..40.20s to Act III!
-    if t >= 40.08:
-        va = smootherstep((t - 40.08) / 0.12) * 0.68
+    # Camera Transition Veil: ZERO mid-Act cut flash! Full opaque nocturnal cross-veil 39.95..40.20s (solid va=1.00 @ 40.17..40.20s) to Act III!
+    if t >= 39.95:
+        va = smootherstep((t - 39.95) / 0.22) if t < 40.17 else 1.00
         v_rad_on.outputs[0].default_value = 0.0
-        v_em.inputs["Strength"].default_value = 0.90
+        v_em.inputs["Strength"].default_value = 0.72
         v_al.outputs[0].default_value = va
         veil_quad.hide_render = (va < 0.005)
     else:
@@ -1394,9 +1394,12 @@ if __name__ == "__main__":
                     for _kp in _fc.keyframe_points:
                         if _kp.interpolation == 'CONSTANT':
                             const_kps += 1
+        eval_dynamic_props(int(round((40.17 - ACT2_START) * FPS)), skip_tex=True, skip_fluid=True, skip_zg=True)
+        act3_veil_4017 = float(v_al.outputs[0].default_value)
         eval_dynamic_props(TOTAL_FRAMES, skip_tex=True, skip_fluid=True, skip_zg=True)
         act3_veil_a = float(v_al.outputs[0].default_value)
-        act3_seam_ok = (abs(act3_veil_a - 0.68) <= 0.02)
+        act3_veil_s = float(v_em.inputs["Strength"].default_value)
+        act3_seam_ok = (act3_veil_4017 >= 0.99 and abs(act3_veil_a - 1.00) <= 0.01 and abs(act3_veil_s - 0.72) <= 0.02)
 
         ok_motion = (
             act1_seam_err <= 0.001
