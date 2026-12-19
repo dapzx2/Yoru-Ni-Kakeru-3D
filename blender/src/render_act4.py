@@ -54,7 +54,7 @@ for i, a in enumerate(argv):
     elif a == "--engine" and i + 1 < len(argv): ENGINE = argv[i + 1]
     elif a == "--preset" and i + 1 < len(argv):
         PRESET = argv[i + 1]
-        if PRESET in ("colab_preview", "colab_final", "draft", "preview", "final"):
+        if PRESET in ("motion_preview", "colab_preview", "colab_final", "draft", "preview", "final"):
             QUALITY = PRESET
     elif a == "--quality" and i + 1 < len(argv): QUALITY = argv[i + 1]
     elif a == "--fps" and i + 1 < len(argv): FPS = int(argv[i + 1])
@@ -75,7 +75,7 @@ for i, a in enumerate(argv):
         QA_OUT = argv[i + 1]
 
 if FPS is None:
-    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY == "colab_preview" else 24)
+    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY in ("colab_preview", "motion_preview") else 24)
 if SEQ_FPS is None:
     SEQ_FPS = FPS
 
@@ -110,11 +110,12 @@ scene = bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete()
 
-if str(ENGINE).strip().lower() == "cycles":
+if str(ENGINE).strip().lower() == "cycles" or str(QUALITY).strip().lower() == "motion_preview":
     RCFG = configure_cycles_colab(
         scene, quality=QUALITY, fps=FPS, res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE,
         max_bounces=6, diffuse_bounces=2, glossy_bounces=3, transmission_bounces=4,
         transparent_max_bounces=24, volume_bounces=0, sample_clamp_indirect=8.0, shutter_default=0.14,
+        motion_preview_transparent_bounces=12,
     )
 else:
     RCFG = configure_render_engine(
@@ -124,21 +125,27 @@ else:
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
 SAMPLES = RCFG["samples"]
 ALLOW_MB = RCFG["allow_motion_blur"]
+SKIP_TEX_DEFAULT = bool(RCFG.get("skip_tex", False))
+OUT_EXT = str(RCFG.get("file_ext", ".png"))
 
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = 0.16
 
-# Clean Glare-Only Compositor (ZERO 2D lower-third dark scrim bar -> full obsidian & penlight reflections!)
-scene.use_nodes = True
-cnt = scene.node_tree
-cnt.nodes.clear()
-c_rl = cnt.nodes.new("CompositorNodeRLayers")
-c_gl = cnt.nodes.new("CompositorNodeGlare")
-apply_glare_safe(c_gl, threshold=1.55, size=7, mix=-0.60)
-c_out = cnt.nodes.new("CompositorNodeComposite")
-cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
-cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+# Clean Glare-Only Compositor (bypassed in motion_preview for max speed; ZERO 2D lower-third dark scrim!)
+c_gl = None
+if RCFG.get("use_compositor", True):
+    scene.use_nodes = True
+    cnt = scene.node_tree
+    cnt.nodes.clear()
+    c_rl = cnt.nodes.new("CompositorNodeRLayers")
+    c_gl = cnt.nodes.new("CompositorNodeGlare")
+    apply_glare_safe(c_gl, threshold=1.55, size=7, mix=-0.60)
+    c_out = cnt.nodes.new("CompositorNodeComposite")
+    cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
+    cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+else:
+    scene.use_nodes = False
 
 col = scene.collection
 
@@ -824,7 +831,9 @@ def set_clip_tex(slab, clip_name, local_t_sec, clamp_end=False):
     fp = os.path.join(MV_CLIPS_DIR, clip_name, f"f_{idx:04d}.jpg")
     swap_image_node_file(slab["tex"], fp, colorspace='sRGB')
 
-def eval_dynamic_props(fr, skip_tex=False):
+def eval_dynamic_props(fr, skip_tex=None):
+    if skip_tex is None:
+        skip_tex = SKIP_TEX_DEFAULT
     t = ACT4_START + fr / float(FPS)
     scene.frame_set(fr)
 
@@ -1024,7 +1033,8 @@ if __name__ == "__main__":
         bad_fonts = [fn for fn in loaded_fonts if fn not in allowed_fonts]
         tb = int(scene.cycles.transparent_max_bounces) if scene.render.engine == 'CYCLES' else 99
         print(f"[ENGINE_FONT_GATE] engine={scene.render.engine} trans_bounces={tb} dither={len(dither_bad)} fonts={loaded_fonts}", flush=True)
-        if dither_bad or bad_fonts or (scene.render.engine == 'CYCLES' and tb < 24):
+        tb_req = 12 if str(QUALITY).strip().lower() == "motion_preview" else 24
+        if dither_bad or bad_fonts or (scene.render.engine == 'CYCLES' and tb < tb_req):
             all_ok = False
 
         # 2. Shadow-Casting Text, Camera-Visible Fill Lights, Veil & Jumbotron 16:9 Aspect Ratio Gate
@@ -1161,7 +1171,7 @@ if __name__ == "__main__":
     elif MODE in ("stills", "hero"):
         if ONLY_SET is None and not SKIP_EXISTING:
             for fn in os.listdir(HERO_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(HERO_DIR, fn))
                     except OSError: pass
         t0 = time.time()
@@ -1170,8 +1180,9 @@ if __name__ == "__main__":
             prefix = fname.split("_")[0]
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
-            out_p = os.path.join(HERO_DIR, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p):
+            out_fn = fname[:-4] + OUT_EXT if fname.endswith(".png") else fname
+            out_p = os.path.join(HERO_DIR, out_fn)
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=512 if OUT_EXT == ".jpg" else 2048):
                 continue
             fr = int(round((ts_s - ACT4_START) * FPS))
             eval_dynamic_props(fr)
@@ -1179,7 +1190,7 @@ if __name__ == "__main__":
             bpy.ops.render.render(write_still=True)
             purge_unused_images()
             rendered_n += 1
-            print(f"ACT4_V2_STILL t={ts_s:5.2f}s -> {fname} ({time.time()-t0:.1f}s elapsed)", flush=True)
+            print(f"ACT4_V2_STILL t={ts_s:5.2f}s -> {out_fn} ({time.time()-t0:.1f}s elapsed)", flush=True)
         normalize_monotonic_mtimes(HERO_DIR)
         print(f"ACT4_V2_STILLS_DONE ({rendered_n}) in {time.time()-t0:.1f}s", flush=True)
 
@@ -1187,7 +1198,7 @@ if __name__ == "__main__":
         is_chunk = (FRAME_START is not None or FRAME_END is not None)
         if ONLY_SET is None and not is_chunk and not SKIP_EXISTING:
             for fn in os.listdir(SEQ_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(SEQ_DIR, fn))
                     except OSError: pass
         step_uniform = max(1, int(round(FPS / SEQ_FPS)))
@@ -1196,7 +1207,7 @@ if __name__ == "__main__":
         rendered_n = 0
         skipped_n = 0
         chunk_lbl = f" chunk=[{FRAME_START if FRAME_START is not None else 0}..{FRAME_END if FRAME_END is not None else TOTAL_FRAMES}]" if is_chunk else ""
-        print(f"[ACT4_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f), total={len(frames)} frames{chunk_lbl} -> {SEQ_DIR}", flush=True)
+        print(f"[ACT4_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, ext={OUT_EXT}), total={len(frames)} frames{chunk_lbl} -> {SEQ_DIR}", flush=True)
         for idx_s, fr in enumerate(frames):
             if FRAME_START is not None and fr < FRAME_START:
                 continue
@@ -1206,9 +1217,9 @@ if __name__ == "__main__":
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
             ts_s = ACT4_START + fr / float(FPS)
-            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
+            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}{OUT_EXT}"
             out_p = os.path.join(SEQ_DIR, fname)
-            min_sz = 1024 if ts_s >= 87.50 else 2048
+            min_sz = 512 if (OUT_EXT == ".jpg" or ts_s >= 87.50) else 2048
             if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=min_sz):
                 skipped_n += 1
                 continue

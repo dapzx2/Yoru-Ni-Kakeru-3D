@@ -62,7 +62,7 @@ for i, a in enumerate(argv):
         ONLY_SET = set(x.strip() for x in argv[i + 1].split(",") if x.strip())
 
 if FPS is None:
-    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY == "colab_preview" else 24)
+    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY in ("colab_preview", "motion_preview") else 24)
 if SEQ_FPS is None:
     SEQ_FPS = FPS
 
@@ -106,24 +106,30 @@ RCFG = configure_cycles_colab(
     scene, quality=QUALITY, fps=FPS, res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE,
     max_bounces=6, diffuse_bounces=2, glossy_bounces=3, transmission_bounces=4,
     transparent_max_bounces=16, volume_bounces=0, sample_clamp_indirect=8.0, shutter_default=0.14,
+    motion_preview_transparent_bounces=8,
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
 SAMPLES = RCFG["samples"]
 ALLOW_MB = RCFG["allow_motion_blur"]
+SKIP_TEX_DEFAULT = bool(RCFG.get("skip_tex", False))
+OUT_EXT = str(RCFG.get("file_ext", ".png"))
 
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = 0.15
 
-scene.use_nodes = True
-cnt = scene.node_tree
-cnt.nodes.clear()
-c_rl = cnt.nodes.new("CompositorNodeRLayers")
-c_gl = cnt.nodes.new("CompositorNodeGlare")
-apply_glare_safe(c_gl, threshold=1.52, size=7, mix=-0.58)
-c_out = cnt.nodes.new("CompositorNodeComposite")
-cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
-cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+if RCFG.get("use_compositor", True):
+    scene.use_nodes = True
+    cnt = scene.node_tree
+    cnt.nodes.clear()
+    c_rl = cnt.nodes.new("CompositorNodeRLayers")
+    c_gl = cnt.nodes.new("CompositorNodeGlare")
+    apply_glare_safe(c_gl, threshold=1.52, size=7, mix=-0.58)
+    c_out = cnt.nodes.new("CompositorNodeComposite")
+    cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
+    cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+else:
+    scene.use_nodes = False
 
 col = scene.collection
 
@@ -724,7 +730,9 @@ def set_am_sing_tex(tex_node, t_sec):
     fp = os.path.join(AM_SING_DIR, f"am_{best_k:04d}.jpg")
     swap_image_node_file(tex_node, fp, colorspace='sRGB')
 
-def eval_dynamic_props(fr, skip_tex=False):
+def eval_dynamic_props(fr, skip_tex=None):
+    if skip_tex is None:
+        skip_tex = SKIP_TEX_DEFAULT
     t = ACT3_START + fr / float(FPS)
     scene.frame_set(fr)
     sh = get_shot_for_frame(fr)
@@ -1114,7 +1122,7 @@ if __name__ == "__main__":
     elif MODE in ("stills", "hero"):
         if ONLY_SET is None and not SKIP_EXISTING:
             for fn in os.listdir(HERO_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(HERO_DIR, fn))
                     except OSError: pass
         t0 = time.time()
@@ -1123,15 +1131,16 @@ if __name__ == "__main__":
             prefix = fname.split("_")[0]
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
-            out_p = os.path.join(HERO_DIR, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p):
+            out_fn = fname[:-4] + OUT_EXT if fname.endswith(".png") else fname
+            out_p = os.path.join(HERO_DIR, out_fn)
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=512 if OUT_EXT == ".jpg" else 2048):
                 continue
             fr = int(round((ts_s - ACT3_START) * FPS))
             eval_dynamic_props(fr)
             scene.render.filepath = out_p
             bpy.ops.render.render(write_still=True)
             rendered_n += 1
-            print(f"ACT3_V3_STILL t={ts_s:5.2f}s -> {fname} ({time.time()-t0:.1f}s elapsed)", flush=True)
+            print(f"ACT3_V3_STILL t={ts_s:5.2f}s -> {out_fn} ({time.time()-t0:.1f}s elapsed)", flush=True)
         normalize_monotonic_mtimes(HERO_DIR)
         print(f"ACT3_V3_STILLS_DONE ({rendered_n}) in {time.time()-t0:.1f}s", flush=True)
 
@@ -1139,7 +1148,7 @@ if __name__ == "__main__":
         is_chunk = (FRAME_START is not None) or (FRAME_END is not None)
         if ONLY_SET is None and (not is_chunk) and (not SKIP_EXISTING):
             for fn in os.listdir(SEQ_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(SEQ_DIR, fn))
                     except OSError: pass
         step_uniform = max(1, int(round(FPS / SEQ_FPS)))
@@ -1149,15 +1158,15 @@ if __name__ == "__main__":
         t0 = time.time()
         rendered_n = 0
         skipped_n = 0
-        print(f"[ACT3_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, range={f_lo}..{f_hi}), total={len(frames)} frames, out={SEQ_DIR}", flush=True)
+        print(f"[ACT3_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, range={f_lo}..{f_hi}, ext={OUT_EXT}), total={len(frames)} frames, out={SEQ_DIR}", flush=True)
         for idx_s, fr in enumerate(frames):
             prefix = f"{fr:03d}"
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
             ts_s = ACT3_START + fr / float(FPS)
-            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
+            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}{OUT_EXT}"
             out_p = os.path.join(SEQ_DIR, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p):
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=512 if OUT_EXT == ".jpg" else 2048):
                 skipped_n += 1
                 continue
             eval_dynamic_props(fr)

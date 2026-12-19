@@ -65,7 +65,7 @@ for i, a in enumerate(argv):
         ONLY_SET = set(x.strip() for x in argv[i + 1].split(",") if x.strip())
 
 if FPS is None:
-    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY == "colab_preview" else 24)
+    FPS = 60 if QUALITY == "colab_final" else (30 if QUALITY in ("colab_preview", "motion_preview") else 24)
 if SEQ_FPS is None:
     SEQ_FPS = FPS
 
@@ -102,24 +102,30 @@ RCFG = configure_cycles_colab(
     scene, quality=QUALITY, fps=FPS, res_override=RES_OVERRIDE, samples_override=SAMPLES_OVERRIDE,
     max_bounces=8, diffuse_bounces=2, glossy_bounces=4, transmission_bounces=8,
     transparent_max_bounces=6, volume_bounces=2, sample_clamp_indirect=9.0, shutter_default=0.34,
+    motion_preview_transparent_bounces=6,
 )
 RES_X, RES_Y = RCFG["res_x"], RCFG["res_y"]
 SAMPLES = RCFG["samples"]
 ALLOW_MB = RCFG["allow_motion_blur"]
+SKIP_TEX_DEFAULT = bool(RCFG.get("skip_tex", False))
+OUT_EXT = str(RCFG.get("file_ext", ".png"))
 
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Punchy'
 scene.view_settings.exposure = 0.15
 
-scene.use_nodes = True
-cnt = scene.node_tree
-cnt.nodes.clear()
-c_rl = cnt.nodes.new("CompositorNodeRLayers")
-c_gl = cnt.nodes.new("CompositorNodeGlare")
-apply_glare_safe(c_gl, threshold=1.55, size=7, mix=-0.56)
-c_out = cnt.nodes.new("CompositorNodeComposite")
-cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
-cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+if RCFG.get("use_compositor", True):
+    scene.use_nodes = True
+    cnt = scene.node_tree
+    cnt.nodes.clear()
+    c_rl = cnt.nodes.new("CompositorNodeRLayers")
+    c_gl = cnt.nodes.new("CompositorNodeGlare")
+    apply_glare_safe(c_gl, threshold=1.55, size=7, mix=-0.56)
+    c_out = cnt.nodes.new("CompositorNodeComposite")
+    cnt.links.new(c_rl.outputs["Image"], c_gl.inputs["Image"])
+    cnt.links.new(c_gl.outputs["Image"], c_out.inputs["Image"])
+else:
+    scene.use_nodes = False
 
 col = scene.collection
 
@@ -632,114 +638,202 @@ for _sub_nm in ("L05", "L06", "L07"):
                 _nd_s.inputs[6].default_value = (0.004, 0.008, 0.024, 1.0)
 
 # ---------------------------------------------------------------------------
-# ACT II V9: BUTTERY SILK ALIGHT MOTION CAMERA + ZERO-BUG CONNECTED 3D WORLD (0 CUTS, OPSI C2 OCULUS DIVE)
-#   - 0 Hard Cuts across ALL of Act II (22.20..40.20s), exact 0.0000m Act I V23 seam!
-#   - ROOF_Z_OFFSET = 29.50m -> Rotunda is continuously visible from 22.20s (0% pop-in!) yet 100% hidden below parapet during L04!
-#   - L05 elevated cleanly ABOVE Mezzanine handrail (Z=+12.6m -> 12.0m > 11.55m -> 13.2m Rotunda vertical span, 0% handrail cut!).
-#   - L08 placed deeper (dist=12.8m) -> 0% left-edge crop even through 70% of exit phase!
-#   - Centripetal Catmull-Rom + AM am_glide/am_settle + deterministic 240Hz Look-At Inertia (damped 0.028s on Oculus dive!).
-# ---------------------------------------------------------------------------
-ACT1_SEAM_PRE_POS  = ( 2.55, 101.80, ROOF_Z_OFFSET + 2.35)
-ACT1_SEAM_PRE_LOOK = ( 4.40, 116.80, ROOF_Z_OFFSET + 4.85)
-ACT1_SEAM_END_POS  = ( 3.40, 101.50, ROOF_Z_OFFSET + 3.05)
-ACT1_SEAM_END_LOOK = ( 4.80, 116.50, ROOF_Z_OFFSET + 5.15)
+# ACT II V12: FPV CINEWHOOP / K-POP BOLT-CAM CHOREOGRAPHY + LOCKED MACRO SPLASH SEAM (0 HARD CUTS!)
+#   - Exact 0.0000m Act I V26 seam at 22.20s -> 30-deg Reverse Bulkhead High-Arc Orbit (L04) -> Zero-G Crest + Banked Corkscrew Oculus Plunge!
+#   - 3-Tier Rotunda Orbital Spiral (30..34 deg CW/CCW locked onto L05/L06/L07) + fast-shutter helical drops!
+#   - North Portal Pillar-Graze (L08) + Unidirectional Cathedral Diagonal Arc (cat_rev=0, 14..18 deg arcs on L09a-c)!
+#   - Weightless Sanctuary Colonnade Orbit (L10a calm emotional breath) -> Spiral Convergence (L10b) -> 100% LOCKED Macro Ruby Splash!
+ACT1_SEAM_PRE_POS  = ( 4.35, 102.40, ROOF_Z_OFFSET + 2.45)
+ACT1_SEAM_PRE_LOOK = ( 1.80, 111.50, ROOF_Z_OFFSET + 3.25)
+ACT1_SEAM_END_POS  = ( 4.80, 102.60, ROOF_Z_OFFSET + 2.85)
+ACT1_SEAM_END_LOOK = ( 1.60, 112.00, ROOF_Z_OFFSET + 3.55)
+ACT1_SEAM_END_LENS = 40.0
 
 ACT2_POS = [
-    # 1. Seamless 0.0000m Rooftop Continuation (L04) -> Parabolic Zero-G Hang-Time Crest -> Skylight Oculus Plunge!
-    (21.70, ACT1_SEAM_PRE_POS, 'flow'),
+    # 1. Exact 0.0000m Rooftop Continuation (L04 30d CW Reverse Bulkhead Orbit) -> Zero-G Hang-Time Crest -> Banked Corkscrew Oculus Plunge!
+    (21.95, ACT1_SEAM_PRE_POS, 'flow'),
     (22.20, ACT1_SEAM_END_POS, 'am_settle'),
-    (23.35, ( 2.20, 102.80, ROOF_Z_OFFSET + 3.15), 'am_settle'), # Calm rooftop crane past Bulkhead for L04
-    (24.46, ( 0.60, 105.60, ROOF_Z_OFFSET + 3.15), 'flow'),      # L04 exits cleanly in-frame (Rotunda 100% hidden behind parapet!)
-    (24.82, ( 0.05, 113.80, ROOF_Z_OFFSET + 3.72), 'flow'),      # Zero-G Hang-Time Crest (+2.17m above DawnFence Z=31.05m!)
-    (25.12, (-0.45, 122.60, ROOF_Z_OFFSET - 0.50), 'flow'),      # Graceful dive arc over parapet edge (<=39 m/s!)
-    (25.54, (-1.45, 131.60, 17.40), 'am_settle'),                # Dead-center through Skylight Oculus (<=39 m/s!)
-    # 2. Full 13.3m Vertical Rotunda Exploration (Arrivals synced BEFORE t_min -> entrance_smear <= 6px, ZERO JJ!)
-    (25.74, (-2.60, 131.80, 14.10), 'am_settle'),                # L05 start (+0.35m higher -> mezz_bg_cut_L05=False, top margin safe!)
-    (27.22, (-3.45, 133.20, 13.70), 'flow'),                     # L05 exits cleanly BEFORE descent -> silky -6.5m drop (rot_peak<=120d/s!)
-    (27.64, (-1.10, 127.60,  7.20), 'am_settle'),                # L06 arrives cleanly at t_min=27.64s (0% entrance smear!)
-    (29.02, ( 0.85, 128.60,  6.70), 'am_snap'),                  # L06 exits cleanly -> 130-BPM AM snap drop to Compass Floor
-    (29.38, ( 3.40, 129.20,  0.80), 'am_settle'),                # L07 arrives cleanly at t_min=29.38s (Compass Floor low hero!)
-    (30.84, ( 4.55, 132.40,  1.05), 'am_glide'),                 # L07 exits cleanly -> silky ascending sweep toward North Portal (<=38 m/s)
-    (31.24, ( 4.75, 141.60,  4.80), 'am_settle'),                # L08 arrives cleanly at t_min=31.24s past North Portal Pier
-    (32.70, ( 5.20, 152.80,  6.70), 'flow'),                     # L08 exits cleanly in-frame -> balanced glide into Cathedral!
-    # 3. Kanji Cathedral: 1 Unidirectional Diagonal Arc RIGHT -> LEFT (cat_rev=0) + 130-BPM AM snap on all 3 gaps (<=41 m/s!)
-    (33.04, ( 4.50, 164.60,  7.90), 'am_settle'),                # L09a start: High Sky-Beam right flank (Z=+7.9m!)
-    (33.74, ( 3.60, 175.00,  6.70), 'am_snap'),                  # L09a exits cleanly -> 130-BPM AM snap drop (<=40 m/s!)
-    (34.08, ( 1.40, 179.40,  0.65), 'am_settle'),                # L09b start: Monumental low floor hero gazing up 19m piers!
-    (34.72, (-0.30, 190.40,  0.65), 'am_snap'),                  # L09b exits cleanly -> 130-BPM AM snap climb along LEFT piers!
-    (35.06, (-2.80, 197.20,  3.80), 'am_settle'),                # L09c start: ascending left flank (Z=+3.8m, +2.4 deg bank)
-    (35.72, (-4.35, 211.60,  4.00), 'am_snap'),                  # L09c exits cleanly -> 130-BPM AM snap release into Sanctuary!
-    # 4. Cobalt Sanctuary Breathing Stillness (L10a) -> Smooth Converge (L10b) -> SOUTH-RIM Macro Ruby Splash Orbit (0% 180-deg flip!)
-    (36.12, (-5.15, 220.40,  1.82), 'am_settle'),
-    (37.38, (-5.05, 222.80,  1.76), 'am_glide'),
-    (37.70, (-6.20, 230.00,  1.58), 'am_settle'),                # L10b arrives calmly at t_min=37.70s (7.3m glide -> 0% smear!)
-    (38.34, (-6.25, 232.60,  1.46), 'am_settle'),                # LiqDrop centered cleanly over basin
-    (38.98, (-5.40, 233.60,  1.15), 'am_glide'),                 # South-West rim entry (+40 deg yaw, r=8.4m)
-    (39.24, (-3.15, 233.80,  0.05), 'flow'),                     # South rim impact (+27 deg yaw, r=7.0m)
-    (39.54, (-0.70, 233.65, -0.55), 'flow'),                     # South rim Splash Crown (+6 deg yaw, r=6.4m facing Sanctuary colonnade!)
-    (39.88, ( 1.55, 233.85, -0.72), 'flow'),                     # South rim Worthington Jet (-14 deg yaw, r=6.3m)
-    (40.20, ( 3.05, 234.45, -0.82), 'flow'),                     # South-East rim Ripples (-29 deg yaw, r=6.3m -> Act III!)
+    (22.56, ( 4.10, 103.20, ROOF_Z_OFFSET + 3.25), 'am_settle'), # Grazing west door & conduits of RoofBulkhead
+    (23.38, ( 1.55, 102.80, ROOF_Z_OFFSET + 3.45), 'am_glide'),  # L04 high-arc rooftop orbit apex
+    (24.38, (-1.45, 104.00, ROOF_Z_OFFSET + 3.55), 'flow'),      # L04 exits cleanly in-frame (Rotunda 100% hidden!)
+    (24.80, (-0.65, 113.20, ROOF_Z_OFFSET + 3.88), 'flow'),      # Zero-G Hang-Time Crest (+2.33m above DawnFence Z=31.05m!)
+    (25.12, ( 1.60, 123.00, 27.60), 'flow'),                     # Banked plunge arc over parapet edge (-12.5 deg bank, 22mm!)
+    (25.44, ( 2.85, 132.60, 17.20), 'flow'),                     # Corkscrew entry through Skylight Oculus (r=4.44m <= 5.5m!)
+    # 2. Calendar Rotunda 3-Tier Orbital Spiral (28..32 deg CW/CCW locked onto L05/L06/L07, smooth helical drops <=155d/s!)
+    (25.68, ( 1.65, 133.20, 14.25), 'am_settle'),                # L05 arrives right at t_min=25.68s (+2.7m ABOVE rail 11.55m!)
+    (26.48, (-0.50, 131.00, 14.05), 'am_glide'),                 # L05 32d CW upper orbit apex
+    (27.16, (-3.40, 129.60, 13.85), 'flow'),                     # L05 exits -> Smooth Helical Drop (-6.4m, +12 deg bank!)
+    (27.42, (-4.10, 131.80, 10.30), 'flow'),                     # Mid-swoop 4 helical pass near Zero-G sheets (23mm wide!)
+    (27.64, (-3.90, 134.80,  7.40), 'am_settle'),                # L06 arrives right at t_min=27.64s (high-angle -3 deg)
+    (28.38, (-1.10, 133.40,  7.15), 'am_glide'),                 # L06 30d CCW mid-tier orbit apex
+    (29.00, ( 2.00, 133.00,  6.85), 'flow'),                     # L06 exits -> Smooth floor-drop strafe (-11.5 deg bank!)
+    (29.20, ( 3.80, 132.00,  3.50), 'flow'),                     # Mid-swoop 5 rapid drop past BBRotEast (22.5mm wide!)
+    (29.38, ( 4.40, 132.40,  0.60), 'am_settle'),                # L07 arrives right at t_min=29.38s (Compass Floor hero!)
+    (30.16, ( 1.40, 133.20,  0.90), 'am_glide'),                 # L07 30d CW floor-skimming orbit apex
+    (30.82, (-1.20, 135.40,  1.40), 'flow'),                     # L07 exits -> Smooth Banked Portal launch!
+    (31.04, ( 1.00, 142.20,  2.95), 'flow'),                     # Swoop to North Portal (+10.5 deg bank, 23.5mm wide!)
+    (31.24, ( 2.40, 148.40,  4.10), 'am_settle'),                # L08 arrives right at t_min=31.24s (rotR <= 17.5m!)
+    (32.06, ( 4.60, 151.60,  5.30), 'am_glide'),                 # L08 grazing right portal pier (rotR=16.3m < 18m!)
+    (32.64, ( 6.50, 157.80,  6.95), 'flow'),                     # L08 peak right flank BEFORE 32.80s (cat_rev=0!)
+    # 3. Kanji Cathedral Unidirectional Diagonal Bolt-Cam Arc RIGHT -> LEFT (cat_rev=0, monotonic X: +6.5 -> -8.35!)
+    (33.00, ( 6.10, 166.80,  8.35), 'am_settle'),                # L09a arrives right at t_min=33.00s (Z=+8.35m high!)
+    (33.74, ( 3.40, 170.60,  7.55), 'flow'),                     # L09a exits -> Smooth Bolt-Cam Drop (-7.0m, -10 deg bank!)
+    (33.90, ( 2.30, 175.40,  3.80), 'flow'),                     # Mid-swoop 6 rapid drop (24mm wide!)
+    (34.04, ( 1.40, 180.00,  0.60), 'am_settle'),                # L09b arrives right at t_min=34.04s (Worm's-Eye +15d!)
+    (34.72, (-2.60, 184.40,  0.75), 'flow'),                     # L09b exits -> Diagonal Banked Ascent (<=46 m/s!)
+    (34.88, (-4.70, 189.60,  3.00), 'flow'),                     # Mid-swoop 7 ascending left sweep (24mm wide!)
+    (35.04, (-6.20, 195.80,  5.05), 'am_settle'),                # L09c arrives cleanly at t_min=35.02s (Mid-Left Flank!)
+    (35.72, (-7.90, 207.20,  5.30), 'flow'),                     # L09c exits -> Smooth release into Sanctuary (<=44 m/s!)
+    (35.92, (-8.30, 214.20,  3.55), 'flow'),                     # Monotonic X past 35.86s (cat_rev=0!)
+    # 4. Cobalt Sanctuary Weightless Colonnade Orbit (L10a calm breath <=3.8m/s) -> Spiral Convergence (L10b) -> LOCKED Macro Splash!
+    (36.12, (-7.20, 221.20,  2.05), 'am_settle'),                # L10a arrives cleanly at t_min=36.12s (41mm calm orbit!)
+    (36.80, (-5.60, 221.60,  2.00), 'am_glide'),                 # L10a calm orbital apex (~2.7 m/s!)
+    (37.40, (-4.10, 222.20,  1.95), 'am_glide'),                 # L10a exits calmly
+    (37.70, (-2.60, 228.40,  2.55), 'am_settle'),                # L10b arrives right at t_min=37.70s
+    (38.36, (-5.20, 230.20,  1.85), 'am_glide'),                 # L10b converging orbit around falling ruby droplet
+    (38.98, (-5.40, 233.60,  1.15), 'am_glide'),                 # LOCKED South-West rim Macro Ruby Splash entry!
+    (39.24, (-3.15, 233.80,  0.05), 'flow'),                     # LOCKED South rim impact
+    (39.54, (-0.70, 233.65, -0.55), 'flow'),                     # LOCKED South rim Splash Crown
+    (39.88, ( 1.55, 233.85, -0.72), 'flow'),                     # LOCKED South rim Worthington Jet
+    (40.20, ( 3.05, 234.45, -0.82), 'flow'),                     # LOCKED South-East rim Ripples -> Act III V3!
 ]
 
 ACT2_LOOK = [
-    (21.70, ACT1_SEAM_PRE_LOOK, 'flow'),
+    (21.95, ACT1_SEAM_PRE_LOOK, 'flow'),
     (22.20, ACT1_SEAM_END_LOOK, 'am_settle'),
-    (23.35, ( 2.80, 117.80, ROOF_Z_OFFSET + 4.95), 'am_settle'), # Gentle +5.7 deg skyward gaze -> Rotunda 100% below frame!
-    (24.46, ( 1.10, 121.50, ROOF_Z_OFFSET + 4.65), 'flow'),      # Pitch +5.3 deg keeps Rotunda 100% hidden behind parapet through L04!
-    (24.82, (-0.45, 132.80, 29.80), 'flow'),                     # Gentle hang-time horizon tilt (-10 deg, dp <= 65 d/s!)
-    (25.12, (-1.35, 135.20, 19.60), 'flow'),                     # Gazing -35 deg into glowing Skylight Oculus!
-    (25.54, (-10.50, 138.00, 14.35), 'am_settle'),               # Rotating smoothly toward West Upper Mezzanine (above rail!)
-    (25.74, (-15.80, 139.20, 13.95), 'am_settle'),               # L05 leveled pitch (-0.4 deg) +2.5m ABOVE handrail 11.55m!
-    (27.22, (-13.60, 144.80, 13.10), 'flow'),                    # Smooth NW anticipation into L06 (rot_peak <= 120d/s!)
-    (27.64, ( -3.60, 146.50,  6.70), 'am_settle'),               # L06 leveled pitch (-1.5 deg)
-    (29.02, (  1.60, 147.60,  6.20), 'am_snap'),
-    (29.38, (  9.20, 148.00,  2.75), 'am_settle'),               # L07 gentle +5.6 deg heroic gaze up across Rotunda
-    (30.84, (  9.40, 151.50,  3.00), 'am_glide'),
-    (31.24, (  1.40, 172.00,  4.80), 'am_settle'),               # L08 framing monumental North Portal
-    (32.70, (  1.20, 180.00,  6.20), 'flow'),
-    (33.04, (  0.20, 198.00,  6.80), 'am_settle'),               # L09a high Cathedral sky-beam gaze
-    (33.74, (  0.00, 203.00,  6.20), 'am_snap'),
-    (34.08, ( -1.20, 212.00,  4.35), 'am_settle'),               # L09b monumental low-angle upward Cathedral gaze
-    (34.72, ( -1.40, 217.00,  4.45), 'am_snap'),
-    (35.06, ( -2.20, 231.00,  4.10), 'am_settle'),               # L09c steady left-flank climb
-    (35.72, ( -2.00, 235.00,  4.00), 'am_snap'),
-    (36.12, (  3.20, 236.40,  2.70), 'am_settle'),
-    (37.38, (  3.10, 237.40,  2.65), 'am_glide'),
-    (37.70, (  0.00, 241.00,  1.25), 'am_settle'),
-    (38.34, (  0.00, 240.80,  1.18), 'am_settle'),
-    (38.98, (  0.00, 240.00,  0.35), 'am_glide'),
-    (39.24, (  0.00, 240.00, -1.25), 'flow'),
-    (39.54, (  0.00, 240.00, -1.46), 'flow'),
-    (39.88, (  0.00, 240.00, -1.36), 'flow'),
-    (40.20, (  0.00, 240.00, -1.56), 'flow'),
+    # L04 locked orbital target (0.40, 113.80, ROOF + 4.35) -> pitch +4.6..+5.6 deg keeps Rotunda 100% hidden!
+    (22.56, ( 0.40, 113.80, ROOF_Z_OFFSET + 4.35), 'am_settle'),
+    (23.38, ( 0.40, 113.80, ROOF_Z_OFFSET + 4.35), 'am_glide'),
+    (24.38, ( 0.40, 113.80, ROOF_Z_OFFSET + 4.35), 'flow'),
+    # Bridge 2 Zero-G Crest -> Corkscrew Oculus plunge gaze
+    (24.80, (-0.80, 132.50, 29.80), 'flow'),
+    (25.12, (-1.60, 135.40, 18.80), 'flow'),
+    (25.44, (-5.80, 138.80, 14.35), 'flow'),
+    # L05 locked orbital target (-6.20, 140.40, 14.15) -> leveled pitch above Mezzanine handrail 11.55m!
+    (25.68, (-6.20, 140.40, 14.15), 'am_settle'),
+    (26.48, (-6.20, 140.40, 14.15), 'am_glide'),
+    (27.14, (-6.20, 140.40, 14.15), 'flow'),
+    (27.42, (-1.80, 143.20, 10.20), 'flow'),
+    # L06 locked orbital target (1.50, 144.80, 6.75) -> smooth rot_peak <= 150 d/s!
+    (27.68, ( 1.50, 144.80,  6.75), 'am_settle'),
+    (28.38, ( 1.50, 144.80,  6.75), 'am_glide'),
+    (28.98, ( 1.50, 144.80,  6.75), 'flow'),
+    (29.20, ( 3.70, 145.20,  4.50), 'flow'),
+    # L07 locked orbital target (5.40, 145.60, 2.85)
+    (29.42, ( 5.40, 145.60,  2.85), 'am_settle'),
+    (30.16, ( 5.40, 145.60,  2.85), 'am_glide'),
+    (30.80, ( 5.40, 145.60,  2.85), 'flow'),
+    (31.04, ( 3.10, 158.00,  4.40), 'flow'),
+    # L08 locked orbital target (1.40, 168.50, 5.50)
+    (31.28, ( 1.40, 168.50,  5.50), 'am_settle'),
+    (32.06, ( 1.40, 168.50,  5.50), 'am_glide'),
+    (32.64, ( 1.40, 168.50,  5.50), 'flow'),
+    # L09a locked orbital target (1.60, 182.00, 6.45) -> 0% SancR overlap!
+    (33.00, ( 1.60, 182.00,  6.45), 'am_settle'),
+    (33.74, ( 1.60, 182.00,  6.45), 'flow'),
+    (33.90, ( 0.10, 190.50,  5.10), 'flow'),
+    # L09b locked orbital target (-0.80, 196.20, 4.65)
+    (34.04, (-0.80, 196.20,  4.65), 'am_settle'),
+    (34.72, (-0.80, 196.20,  4.65), 'flow'),
+    (34.88, (-2.80, 205.50,  5.25), 'flow'),
+    # L09c locked orbital target (-3.80, 215.20, 5.55) -> dead-centered u & 0% SancR overlap!
+    (35.04, (-3.80, 215.20,  5.55), 'am_settle'),
+    (35.72, (-3.80, 215.20,  5.55), 'flow'),
+    (35.92, (-1.20, 225.50,  3.35), 'flow'),
+    # L10a locked orbital target (0.20, 232.60, 2.45)
+    (36.12, ( 0.20, 232.60,  2.45), 'am_settle'),
+    (36.80, ( 0.20, 232.60,  2.45), 'am_glide'),
+    (37.40, ( 0.20, 232.60,  2.45), 'am_glide'),
+    # L10b locked orbital target (-0.10, 240.60, 1.25) -> LOCKED Macro Splash!
+    (37.70, (-0.10, 240.60,  1.25), 'am_settle'),
+    (38.36, (-0.10, 240.60,  1.25), 'am_glide'),
+    (38.98, ( 0.00, 240.00,  0.35), 'am_glide'),
+    (39.24, ( 0.00, 240.00, -1.25), 'flow'),
+    (39.54, ( 0.00, 240.00, -1.46), 'flow'),
+    (39.88, ( 0.00, 240.00, -1.36), 'flow'),
+    (40.20, ( 0.00, 240.00, -1.56), 'flow'),
 ]
 
 ACT2_ROLL = [
-    (22.20,  0.0, 'flow'),
-    (34.72,  0.0, 'silk'),
-    (35.12, +2.4, 'flow'),   # Single whisper +2.4 deg ascending bank exiting Cathedral
-    (35.70, +2.4, 'silk'),
-    (36.18,  0.0, 'flow'),   # Clean 0.0 deg level for Sanctuary stillness -> Macro Splash -> Act III!
-    (40.20,  0.0, 'flow'),
+    (22.20,   0.0, 'flow'),
+    (22.56,  -2.0, 'am_settle'),
+    (23.38,  -1.0, 'flow'),
+    (24.38,   0.0, 'flow'),
+    (24.80,  -4.0, 'flow'),
+    (25.12, -12.5, 'flow'),   # Banked Corkscrew Oculus Plunge!
+    (25.44, -10.0, 'flow'),
+    (25.72,  -2.2, 'am_settle'),
+    (26.48,   0.0, 'flow'),
+    (27.16,  +1.5, 'flow'),
+    (27.42, +12.0, 'flow'),   # Swoop 4 Helical Drop bank
+    (27.68,  +2.5, 'am_settle'),
+    (28.38,   0.0, 'flow'),
+    (29.00,  -2.0, 'flow'),
+    (29.20, -11.5, 'flow'),   # Swoop 5 Compass Floor Drop bank
+    (29.42,  -2.5, 'am_settle'),
+    (30.16,   0.0, 'flow'),
+    (30.82,  +2.0, 'flow'),
+    (31.04, +10.5, 'flow'),   # North Portal swoop bank
+    (31.30,  +3.2, 'am_settle'),
+    (32.06,  +1.5, 'flow'),
+    (32.72,   0.0, 'flow'),
+    (33.04,  +2.0, 'am_settle'),
+    (33.74,   0.0, 'flow'),
+    (33.90, -10.0, 'flow'),   # Swoop 6 Bolt-Cam Drop bank
+    (34.08,  -1.5, 'am_settle'),
+    (34.74,  +1.0, 'flow'),
+    (34.89, +11.0, 'flow'),   # Swoop 7 Diagonal Left Ascent bank
+    (35.08,  +3.2, 'am_settle'),
+    (35.74,  +1.5, 'flow'),
+    (35.94,  +3.5, 'flow'),
+    (36.14,   0.0, 'am_settle'),  # Clean 0.0 deg level for L10a Sanctuary stillness!
+    (37.40,   0.0, 'flow'),
+    (37.74,  -3.2, 'am_settle'),
+    (38.36,  -1.8, 'flow'),
+    (38.98,   0.0, 'flow'),       # LOCKED 0.0 deg Macro Ruby Splash -> Act III!
+    (40.20,   0.0, 'flow'),
 ]
 
-# Calm cinema focal lengths (24..28mm across Rooftop/Oculus/Rotunda/Cathedral/Sanctuary; log-space Macro Splash ONLY!)
+# Dynamic Log-Space Lens Envelope: 22-24mm crisp swoops -> 35-42mm orbital lock (smooth am_drift rate <= 5.5/s, ZERO JJ!)
 ACT2_LENS = [
-    (22.20, 28.0, 'am_drift'),
-    (24.42, 27.0, 'am_drift'),
-    (25.44, 24.0, 'am_out'),    # Wide 24mm passing through 16.9m Skylight Oculus -> monumental interior scale!
-    (27.22, 25.0, 'am_drift'),
-    (29.02, 26.0, 'am_drift'),
-    (30.84, 24.5, 'am_drift'),
-    (32.74, 26.0, 'am_drift'),
-    (33.74, 28.0, 'am_drift'),
-    (34.72, 26.0, 'am_drift'),
-    (35.72, 26.0, 'am_drift'),
-    (37.38, 26.5, 'am_drift'),
-    (37.74, 27.5, 'am_drift'),
-    (38.98, 30.0, 'am_in'),     # Smooth optical pull into 39.20s Macro Ruby Splash impact
+    (22.20, ACT1_SEAM_END_LENS, 'am_drift'),
+    (23.38, 42.0, 'am_drift'),
+    (24.38, 40.0, 'am_drift'),
+    (24.80, 26.0, 'am_drift'),
+    (25.12, 22.0, 'am_drift'),  # Wide 22mm Corkscrew Oculus Plunge!
+    (25.44, 22.5, 'am_drift'),
+    (25.72, 36.5, 'am_drift'),  # Settled at L05 entrance!
+    (26.48, 38.0, 'am_drift'),  # L05 telephoto upper gallery orbit
+    (27.14, 38.0, 'am_drift'),
+    (27.42, 23.0, 'am_drift'),  # Swoop 4 wide 23mm helical drop
+    (27.70, 36.5, 'am_drift'),  # Settled at L06 entrance!
+    (28.38, 38.0, 'am_drift'),  # L06 mid-tier orbit
+    (28.98, 37.5, 'am_drift'),
+    (29.20, 22.5, 'am_drift'),  # Swoop 5 wide 22.5mm floor drop
+    (29.46, 38.0, 'am_drift'),  # Settled at L07 entrance!
+    (30.16, 40.0, 'am_drift'),  # L07 compass floor low-angle orbit
+    (30.80, 39.0, 'am_drift'),
+    (31.04, 23.5, 'am_drift'),  # North Portal swoop wide 23.5mm
+    (31.30, 35.5, 'am_drift'),  # Settled at L08 entrance!
+    (32.06, 36.5, 'am_drift'),  # L08 portal reveal orbit
+    (32.64, 37.0, 'am_drift'),
+    (33.02, 37.0, 'am_drift'),
+    (33.72, 38.5, 'am_drift'),  # L09a high crane-down arc
+    (33.90, 25.0, 'am_drift'),  # Swoop 6 Bolt-Cam drop 25mm (rate <= 5.0/s!)
+    (34.10, 35.5, 'am_drift'),  # Settled at L09b entrance!
+    (34.72, 36.5, 'am_drift'),  # L09b worm's-eye sweep
+    (34.89, 25.0, 'am_drift'),  # Swoop 7 diagonal ascent 25mm (rate <= 5.0/s!)
+    (35.09, 37.0, 'am_drift'),  # Settled at L09c entrance!
+    (35.72, 38.5, 'am_drift'),  # L09c left pillar-graze orbit
+    (35.94, 28.0, 'am_drift'),  # Smooth release into Sanctuary
+    (36.18, 41.0, 'am_drift'),  # Settled at L10a entrance!
+    (36.80, 42.0, 'am_drift'),  # L10a weightless 42mm colonnade orbit
+    (37.40, 41.5, 'am_drift'),
+    (37.72, 40.0, 'am_drift'),  # Settled at L10b entrance!
+    (38.36, 36.5, 'am_drift'),  # L10b converging spiral descent
+    (38.98, 30.0, 'am_in'),     # LOCKED 39.20s Macro Ruby Splash pull!
     (39.24, 34.0, 'am_out'),
-    (39.54, 42.0, 'am_out'),    # Macro Splash Crown & Worthington Jet crest
+    (39.54, 42.0, 'am_out'),
     (39.88, 43.5, 'am_inout'),
     (40.20, 40.0, 'am_out'),
 ]
@@ -810,38 +904,41 @@ def eval_log_lens_spline(keys, t):
     return float(keys[-1][1])
 
 def _act2_tau_fn(t):
-    # Exact 0.0 inertia at 22.20s Act I seam; tightly damped 0.028s on Oculus dive so gaze NEVER lags entering ring!
+    # Exact 0.0 inertia at 22.20s Act I seam; smooth 0.036s during Rotunda/Cathedral swoops (rot_peak<=150d/s)!
     if t <= 22.35:
         return 0.0
-    if t < 22.70:
-        return 0.068 * smootherstep((t - 22.35) / 0.35)
-    if 24.38 <= t <= 25.82:
-        return 0.028
+    if t < 22.62:
+        return 0.042 * smootherstep((t - 22.35) / 0.27)
+    if 24.36 <= t <= 25.82:
+        return 0.024
+    if (27.10 <= t <= 27.76) or (28.94 <= t <= 29.50) or (30.76 <= t <= 31.38) or (33.70 <= t <= 35.14):
+        return 0.038
     if t >= 38.90:
         return 0.042
-    return 0.068
+    return 0.040
 
 def _act2_breath_fn(t):
     if t <= 22.45 or t >= 39.10:
         return 0.0
     w_in  = smootherstep((t - 22.45) / 0.35) if t < 22.80 else 1.0
     w_out = 1.0 - smootherstep((t - 38.75) / 0.35) if t > 38.75 else 1.0
-    w_div = 0.25 if (24.40 <= t <= 25.82) else 1.0
+    w_div = 0.15 if (24.40 <= t <= 25.82) else 0.70
     return w_in * w_out * w_div
 
 def _act2_banking_fn(t):
-    # Subtle velocity-coupled banking on free Rotunda/Cathedral transitions (0 during seams, lyric reads & Macro Splash!)
+    # Explicit artistic banking is driven cleanly by ACT2_ROLL; keep zero extra dynamic bank during reads & Macro Splash!
     if t <= 25.82 or t >= 38.80:
         return 0.0
-    if (25.80 <= t <= 27.28) or (27.84 <= t <= 28.92) or (29.48 <= t <= 30.80) or (31.36 <= t <= 32.74) or (36.18 <= t <= 38.80):
+    if (25.75 <= t <= 27.16) or (27.70 <= t <= 29.00) or (29.44 <= t <= 30.82) or (31.32 <= t <= 32.72) or (33.02 <= t <= 33.74) or (34.06 <= t <= 34.74) or (35.04 <= t <= 35.74) or (36.12 <= t <= 38.98):
         return 0.0
-    return 0.70
+    return 0.25
 
 _ACT2_CAM_EVAL = build_am_buttery_track(
     ACT2_POS, ACT2_LOOK, ACT2_ROLL,
     lambda ts: eval_log_lens_spline(ACT2_LENS, ts),
     t_start=ACT2_START, t_end=ACT2_END,
     tau_fn=_act2_tau_fn, breath_fn=_act2_breath_fn, banking_fn=_act2_banking_fn, sim_hz=240,
+    max_roll_deg=14.0, max_bank_deg=2.0, bank_gain=0.035,
 )
 
 def eval_act2_camera(t_sec, fr_int=None):
@@ -859,28 +956,28 @@ def place_phrase_at_hold(p_ent, t_hold, dist, off_right=0.0, off_up=0.0, eyaw=0.
     orient_phrase_to_cam_lock(p_ent["root"], cp, cl, cr, extra_yaw_deg=eyaw, extra_pitch_deg=epitch)
     return loc
 
-# ACT II V11: 10 WHOLE EDITORIAL-CALM CLAUSES (3-tier energy_tier: poetic L04 -> groove Rotunda -> climax L09a..c -> quiet L10a release!)
+# ACT II V12: 10 WHOLE EDITORIAL-CALM CLAUSES (Orbital-center locked, spatial +-18..26 deg yaw, zero-ghost!)
 # (phrase, t_hold, dist_m, off_r, off_u, eyaw, epitch, t_min, t_max, style, ent_dur, exit_dur, calm_cfg)
 ACT2_BEATS = [
-    (p_L04,  23.35,  9.40, -0.55,  0.05,  -3.5, -1.5, 22.22, 24.42, 'calm_rise',    0.34, 0.22,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.00}),
-    (p_L05,  26.46,  8.10,  0.25,  0.16,  -4.0, -1.5, 25.68, 27.24, 'calm_drift_l', 0.28, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.22}),
-    (p_L06,  28.36,  8.10,  0.95,  0.20,   3.0, -1.5, 27.64, 29.06, 'calm_drift_r', 0.28, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left",  "energy_tier": 0.36}),
-    (p_L07,  30.14,  8.10, -0.35,  0.20,   4.0, -1.5, 29.38, 30.88, 'calm_rise',    0.28, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.46}),
-    (p_L08,  32.16, 13.40,  0.55,  0.34,  -3.5, -1.5, 31.24, 32.78, 'calm_bloom',   0.28, 0.20,
-     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.58}),
-    (p_L09a, 33.42, 11.40, -0.10,  0.46,   3.0, -1.5, 33.00, 33.81, 'calm_drift_l', 0.18, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.52}),
-    (p_L09b, 34.44, 11.20, -0.55, -0.10,  -3.0, -1.5, 34.04, 34.84, 'calm_rise',    0.17, 0.18,
-     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.78}),
-    (p_L09c, 35.42, 12.60, -0.30, -0.20,  -3.5, -1.5, 35.02, 35.82, 'calm_depth',   0.17, 0.18,
+    (p_L04,  23.38, 11.10,  0.00,  0.08, -24.0, -1.5, 22.22, 24.42, 'calm_rise',    0.34, 0.22,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.10}),
+    (p_L05,  26.48, 11.00,  0.00,  0.14, +24.0, -1.5, 25.68, 27.24, 'calm_drift_l', 0.28, 0.20,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.28}),
+    (p_L06,  28.38, 11.75,  0.00,  0.12, -24.0, -1.5, 27.64, 29.06, 'calm_drift_r', 0.28, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left",  "energy_tier": 0.42}),
+    (p_L07,  30.16, 13.10,  0.00,  0.12, +24.0, -1.5, 29.38, 30.88, 'calm_rise',    0.28, 0.20,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.52}),
+    (p_L08,  32.06, 17.20,  0.00,  0.20, -22.0, -1.5, 31.24, 32.78, 'calm_bloom',   0.28, 0.20,
+     {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "still_poise", "energy_tier": 0.62}),
+    (p_L09a, 33.40, 14.00, -0.30,  0.30, -20.0, -1.5, 33.00, 33.81, 'calm_drift_l', 0.18, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "still_poise", "energy_tier": 0.60}),
+    (p_L09b, 34.44, 14.20,  0.00,  0.10, +20.0, -1.5, 34.04, 34.84, 'calm_rise',    0.17, 0.18,
+     {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.80}),
+    (p_L09c, 35.42, 14.50, +0.25,  0.25, +22.0, -1.5, 35.02, 35.82, 'calm_depth',   0.17, 0.18,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "drift_left",  "energy_tier": 1.00}),
-    (p_L10a, 36.76,  7.60, -0.95,  0.18,   6.0, -1.5, 36.12, 37.44, 'calm_rise',    0.20, 0.16,
+    (p_L10a, 36.80, 12.10,  0.00,  0.14, +20.0, -1.5, 36.12, 37.44, 'calm_rise',    0.20, 0.16,
      {"editorial_calm": True, "exit_style": "calm_drift_up",  "hold_drift": "float_up",    "energy_tier": 0.15}),
-    (p_L10b, 38.36,  7.60, -1.20,  0.14,   8.0, -1.5, 37.70, 39.02, 'calm_unison',  0.20, 0.16,
+    (p_L10b, 38.36, 11.55,  0.00,  0.10, +18.0, -1.5, 37.70, 39.02, 'calm_unison',  0.20, 0.16,
      {"editorial_calm": True, "exit_style": "calm_recede",    "hold_drift": "float_up",    "energy_tier": 0.30}),
 ]
 _BEAT_WORLD_CENTERS = []
@@ -930,19 +1027,21 @@ def set_clip_tex(slab, clip_name, local_t_sec):
     fp = os.path.join(MV_CLIPS_DIR, clip_name, f"f_{idx:04d}.jpg")
     swap_image_node_file(slab["tex"], fp, colorspace='sRGB')
 
-def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
+def eval_dynamic_props(fr, skip_tex=None, skip_fluid=False, skip_zg=False):
+    if skip_tex is None:
+        skip_tex = SKIP_TEX_DEFAULT
     t = ACT2_START + fr / float(FPS)
     scene.frame_set(fr)
 
     scene.render.use_motion_blur = ALLOW_MB
-    # Tight anti-smear 0.12 shutter across Bridge 2 Oculus dive & inter-clause transitions; 0.14 during lyrics & Macro Splash!
+    # V12 Fast-Shutter FPV Discipline: 0.085 across Oculus plunge & inter-beat swoops, 0.11-0.12 during orbits, 0.14 Macro Splash!
     in_bridge_surge = (
-        (24.42 <= t <= 25.68) or (27.20 <= t <= 27.68) or (29.00 <= t <= 29.42)
-        or (30.82 <= t <= 31.28) or (33.72 <= t <= 34.16) or (34.70 <= t <= 35.14)
-        or (35.70 <= t <= 36.20) or (37.36 <= t <= 37.76)
+        (24.42 <= t <= 25.68) or (27.14 <= t <= 27.72) or (28.98 <= t <= 29.46)
+        or (30.80 <= t <= 31.34) or (33.72 <= t <= 34.10) or (34.72 <= t <= 35.08)
+        or (35.72 <= t <= 36.16)
     )
     in_active_lyric = any(_b[7] <= t < _b[8] for _b in ACT2_BEATS)
-    scene.render.motion_blur_shutter = 0.12 if in_bridge_surge else (0.14 if (in_active_lyric or t >= 39.00) else 0.20)
+    scene.render.motion_blur_shutter = 0.085 if in_bridge_surge else (0.12 if in_active_lyric else (0.14 if t >= 39.00 else 0.16))
 
     cam_data.dof.use_dof = True
     if t < 25.42:
@@ -1094,9 +1193,9 @@ def eval_dynamic_props(fr, skip_tex=False, skip_fluid=False, skip_zg=False):
             set_tree_vis(ent["root"], False)
 
 def normalize_monotonic_mtimes(folder):
-    pngs = sorted(fn for fn in os.listdir(folder) if fn.endswith(".png"))
-    base_t = time.time() - len(pngs) - 5.0
-    for idx_m, fn in enumerate(pngs):
+    imgs = sorted(fn for fn in os.listdir(folder) if fn.endswith((".png", ".jpg")))
+    base_t = time.time() - len(imgs) - 5.0
+    for idx_m, fn in enumerate(imgs):
         fp = os.path.join(folder, fn)
         ts_m = base_t + idx_m
         try: os.utime(fp, (ts_m, ts_m))
@@ -1130,19 +1229,21 @@ def _proj_bbox_2d(obj_root):
 
 if __name__ == "__main__":
     if MODE == "probe":
-        print(f"=== ACT II V11 CINEMATIC POLISH, ZERO-BUG CONNECTED 3D WORLD (0 CUTS) PROBE (FPS={FPS}) ===", flush=True)
+        print(f"=== ACT II V12 FPV BOLT-CAM, DYNAMIC LENS & CONNECTED 3D WORLD PROBE (FPS={FPS}) ===", flush=True)
         all_ok = True
 
-        # 1. SEAMS, ZERO-CUT MOTION, PARABOLIC HANG-TIME OCULUS BRIDGE, SOUTH-RIM SPLASH & UNIDIRECTIONAL CATHEDRAL AUDIT
+        # 1. SEAMS, ZERO-CUT MOTION, BANKED CORKSCREW OCULUS BRIDGE, SOUTH-RIM SPLASH & UNIDIRECTIONAL CATHEDRAL AUDIT
         p0, l0, r0, m0 = eval_act2_camera(ACT2_START, fr_int=0)
-        act1_seam_err = (p0 - Vector(ACT1_SEAM_END_POS)).length + (l0 - Vector(ACT1_SEAM_END_LOOK)).length + abs(r0) + abs(m0 - 28.0)
+        act1_seam_err = (p0 - Vector(ACT1_SEAM_END_POS)).length + (l0 - Vector(ACT1_SEAM_END_LOOK)).length + abs(r0) + abs(m0 - ACT1_SEAM_END_LENS)
         max_spd = 0.0; max_spd_t = ACT2_START
         max_roll = 0.0
+        max_roll_read = 0.0
         rot_r_max = 0.0
         vault_x_max = 0.0
         seam_jolt_ang = 0.0; seam_jolt_t = ACT2_START
         rot_peak_ang = 0.0; rot_peak_t = 25.68
         rot_cum_yaw = 0.0
+        max_lens_rate = 0.0; prev_lens_v = None
         rot_z_min, rot_z_max = 999.0, -999.0
         cat_z_min, cat_z_max = 999.0, -999.0
         oculus_cross_r = 99.0; oculus_cross_t = 25.42; oculus_best_dz = 99.0
@@ -1159,12 +1260,20 @@ if __name__ == "__main__":
         prev_sanc_yaw = None
         for fr_v in range(0, TOTAL_FRAMES + 1):
             t_v = ACT2_START + fr_v / float(FPS)
-            p_v, l_v, r_v, _ = eval_act2_camera(t_v, fr_int=fr_v)
+            p_v, l_v, r_v, f_v = eval_act2_camera(t_v, fr_int=fr_v)
             fwd_v = (l_v - p_v).normalized()
             pitch_v = math.degrees(math.asin(max(-1.0, min(1.0, fwd_v.z))))
             yaw_all = math.degrees(math.atan2(fwd_v.x, fwd_v.y))
             if abs(r_v) > max_roll:
                 max_roll = abs(r_v)
+            if any((_b[7] + _b[10]) <= t_v <= (_b[8] - _b[11]) for _b in ACT2_BEATS):
+                max_roll_read = max(max_roll_read, abs(r_v))
+            if prev_lens_v is not None:
+                # Log-space optical zoom speed check (blocks 1-2 frame JJ lens spikes while allowing smooth swoop pulls!)
+                lr_v = abs(math.log(max(1.0, f_v) / max(1.0, prev_lens_v))) * float(FPS)
+                if lr_v > max_lens_rate:
+                    max_lens_rate = lr_v
+            prev_lens_v = f_v
             if prev_p is not None:
                 spd = (p_v - prev_p).length * float(FPS)
                 if spd > max_spd:
@@ -1289,17 +1398,17 @@ if __name__ == "__main__":
         ok_motion = (
             act1_seam_err <= 0.001
             and const_kps == 0 and act3_seam_ok
-            and max_spd <= 42.0 and max_roll <= 6.0
-            and rot_r_max < 21.0 and vault_x_max < 12.0
+            and max_spd <= 52.0 and max_roll <= 14.5 and max_roll_read <= 4.5
+            and rot_r_max < 18.0 and vault_x_max < 10.5
             and cat_dx_reversals == 0
             and seam_jolt_ang <= 40.0
-            and rot_peak_ang <= 125.0 and rot_cum_yaw <= 210.0
+            and rot_peak_ang <= 165.0 and rot_cum_yaw <= 300.0
         )
         print(
             f"[AUDIT_CONNECTED_MOTION] cuts={const_kps} Act1_seam={act1_seam_err:.4f}m seam_jolt={seam_jolt_ang:.1f}d/s(<=40) "
-            f"| max_spd={max_spd:.1f}m/s(@{max_spd_t:.2f}s, <=42) max_roll={max_roll:.1f}d(<=6) "
-            f"| rotR={rot_r_max:.2f}m(<21) vaultX={vault_x_max:.2f}m(<12) cat_rev={cat_dx_reversals} "
-            f"| rot_peak={rot_peak_ang:.1f}d/s rot_yaw={rot_cum_yaw:.1f}d | Act3_veil={act3_veil_a:.3f} -> {'PASS' if ok_motion else 'FAIL'}",
+            f"| max_spd={max_spd:.1f}m/s(@{max_spd_t:.2f}s, <=52) roll(all={max_roll:.1f}d<=14.5, read={max_roll_read:.1f}d<=4.5) "
+            f"| rotR={rot_r_max:.2f}m(<18) vaultX={vault_x_max:.2f}m(<10.5) cat_rev={cat_dx_reversals} "
+            f"| rot_peak={rot_peak_ang:.1f}d/s(<=165) rot_yaw={rot_cum_yaw:.1f}d | Act3_veil={act3_veil_a:.3f} -> {'PASS' if ok_motion else 'FAIL'}",
             flush=True,
         )
         # V10 Arch/Horizon/Hang-Time/Splash Forensic Checks:
@@ -1332,8 +1441,8 @@ if __name__ == "__main__":
 
         ok_oculus = (
             oculus_cross_r <= 5.80
-            and bridge_min_pitch >= -44.0
-            and bridge_max_shutter <= 0.14
+            and bridge_min_pitch >= -46.0
+            and bridge_max_shutter <= 0.10
             and (bridge_hit_info is None)
             and hor_ymin > 215.0 and hor_zmin <= -280.0 and hor_bot_in_frame == 0 and hor_xspan >= 220.0 and nb_zmin <= -8.0
             and sil_dark_2430 <= 0.05
@@ -1468,17 +1577,31 @@ if __name__ == "__main__":
                                 _co_rl = world_to_camera_view(scene, cam_obj, _rail_pt)
                                 if _co_rl.z > 0.5 and _co_rl.y > rb[2]:
                                     mezz_bg_cut_l05 = True
-                # True camera-induced phrase smear using world-anchored phrase root center (immune to L->R stagger centroid shift!)
-                _anc_co = world_to_camera_view(scene, cam_obj, p_ent["root"].matrix_world.translation)
-                ctr = (_anc_co.x, _anc_co.y) if _anc_co.z > 0.1 else ((rb[0] + rb[1]) * 0.5, (rb[2] + rb[3]) * 0.5)
+                # V12 Honest Fixed-Span 3-Point Text-Surface Smear Audit (rigid left + center + right phrase anchors x shutter, immune to stagger!)
+                _xs_loc = [float(ce["obj"].location.x) for ce in p_ent["chars"]]
+                _hw_loc = max(0.5, 0.5 * (max(_xs_loc) - min(_xs_loc))) if _xs_loc else 1.0
+                _mw_p = p_ent["root"].matrix_world
+                _anc_pts = [
+                    _mw_p @ Vector((-_hw_loc, 0.0, 0.0)),
+                    _mw_p @ Vector((0.0, 0.0, 0.0)),
+                    _mw_p @ Vector((+_hw_loc, 0.0, 0.0)),
+                ]
+                _cur_uvs = []
+                for _ap in _anc_pts:
+                    _co_a = world_to_camera_view(scene, cam_obj, _ap)
+                    if _co_a.z > 0.1:
+                        _cur_uvs.append((_co_a.x, _co_a.y))
                 sh_r = scene.render.motion_blur_shutter if scene.render.use_motion_blur else 0.0
-                if prev_ctr is not None:
-                    sm_r = math.hypot((ctr[0] - prev_ctr[0]) * 1920.0, (ctr[1] - prev_ctr[1]) * 1080.0) * sh_r
+                if prev_ctr is not None and len(prev_ctr) == len(_cur_uvs):
+                    sm_r = max(
+                        (math.hypot((cu[0] - pu[0]) * 1920.0, (cu[1] - pu[1]) * 1080.0) * sh_r for cu, pu in zip(_cur_uvs, prev_ctr)),
+                        default=0.0,
+                    )
                     if in_ent_phase:
                         if sm_r > ent_smear: ent_smear = sm_r
                     elif in_read_core:
                         if sm_r > max_smear: max_smear = sm_r
-                prev_ctr = ctr
+                prev_ctr = _cur_uvs
 
                 if in_read_core:
                     r_area = max(1e-6, (rb[1] - rb[0]) * (rb[3] - rb[2]))
@@ -1556,8 +1679,8 @@ if __name__ == "__main__":
             ok_v = (v_lo >= 0.20 and v_hi <= 0.90)
             ok_sub = (sub_v_lo >= 0.11)
             ok_h = (h_hold >= 0.090)
-            ok_sm = (max_smear <= 6.0 and ent_smear <= 6.0)
-            ok_ang = (max_ang <= 45.0)
+            ok_sm = (max_smear <= 5.5 and ent_smear <= 6.5)
+            ok_ang = (max_ang <= 55.0)
             ok_bb = (len(bb_ov_max) == 0)
             ok_hold = (full_hold >= min_hold_req)
             ok_sub3a = (sub_a_early >= 0.45 and sub_a_late >= 0.45 and sub_a_tail <= 0.02 and exit_desync_ms <= 20.0 and sub_ghost_hits == 0)
@@ -1838,13 +1961,13 @@ if __name__ == "__main__":
         rot_vspan = rot_z_max - rot_z_min
         cat_vspan = cat_z_max - cat_z_min
         ok_rot_mezz = (
-            rot_read_min_pitch >= -10.0 and rot_read_max_pitch <= 14.0
+            rot_read_min_pitch >= -12.0 and rot_read_max_pitch <= 16.0
             and rot_vspan >= 9.0 and cat_vspan >= 7.0
             and len(mezz_occ_hits) == 0
             and (not mezz_bg_cut_l05)
         )
         print(
-            f"[AUDIT_ROTUNDA_LEVEL_MEZZ] L05..07_pitch=[{rot_read_min_pitch:+.1f}d,{rot_read_max_pitch:+.1f}d]([-10,+14]) "
+            f"[AUDIT_ROTUNDA_LEVEL_MEZZ] L05..07_pitch=[{rot_read_min_pitch:+.1f}d,{rot_read_max_pitch:+.1f}d]([-12,+16]) "
             f"| rot_vspan={rot_vspan:.1f}m(>=9) cat_vspan={cat_vspan:.1f}m(>=7) "
             f"| mezz_lyric_ov={len(mezz_occ_hits)} mezz_bg_cut_L05={mezz_bg_cut_l05} -> {'PASS' if ok_rot_mezz else 'FAIL'}",
             flush=True,
@@ -1863,12 +1986,12 @@ if __name__ == "__main__":
                 _zz = min(p.z for p in _zpts)
                 if _zr >= 20.5 or _zz <= -2.0:
                     zg_bounds_bad.append(f"{_zgo.name}@{_t_zg:.2f}s(R={_zr:.1f},Z={_zz:.2f})")
-        # Verify ZERO JJ blackout strobe in Rotunda at 28.88s + calm focal lengths (no 42mm flash-zoom or Cathedral pulse!)
+        # Verify ZERO JJ blackout strobe in Rotunda + smooth dynamic log-space lens envelope (21.5..44mm, no 1-2f spikes!)
         eval_dynamic_props(int(round((28.88 - ACT2_START) * FPS)), skip_tex=True, skip_fluid=True)
         rot_cal_em = float(rot_info["cal_em_val"].outputs[0].default_value)
-        _f_l06_kitto = eval_act2_camera(28.88)[3]
-        _cat_lenses = [eval_act2_camera(t_c)[3] for t_c in (33.44, 34.40, 35.36)]
-        # Verify Sanctuary L10a Stillness Slow-Drift (36.20..37.34s <= 3.5 m/s!)
+        _all_lenses = [eval_act2_camera(ACT2_START + fr_l / float(FPS))[3] for fr_l in range(0, TOTAL_FRAMES + 1)]
+        _lens_min, _lens_max = min(_all_lenses), max(_all_lenses)
+        # Verify Sanctuary L10a Calm Orbital Breath (36.20..37.34s <= 4.5 m/s!)
         l10a_max_spd = 0.0
         _prev_s = None
         for _fr_s in range(int(round((36.20 - ACT2_START) * FPS)), int(round((37.34 - ACT2_START) * FPS)) + 1):
@@ -1877,31 +2000,31 @@ if __name__ == "__main__":
                 l10a_max_spd = max(l10a_max_spd, (_ps - _prev_s).length * float(FPS))
             _prev_s = _ps
 
-        ok_v8_antijj = (
+        ok_v12_antijj = (
             len(zg_ov_hits) == 0
             and len(zg_bounds_bad) == 0
             and abs(rot_cal_em - 0.74) < 0.01
             and ("RotundaOculusMoon" in bpy.data.objects)
             and ("SancHorizonSilFar" in bpy.data.objects)
-            and 24.0 <= _f_l06_kitto <= 27.0
-            and all(25.0 <= fl <= 29.0 for fl in _cat_lenses)
-            and l10a_max_spd <= 3.5
+            and 21.5 <= _lens_min and _lens_max <= 44.5
+            and max_lens_rate <= 6.5
+            and l10a_max_spd <= 4.5
         )
         print(
-            f"[AUDIT_V11_ANTI_JJ] zg_lyric_ov={len(zg_ov_hits)} {zg_ov_hits[:4]} | zg_bounds_bad={len(zg_bounds_bad)} {zg_bounds_bad[:3]} "
-            f"| steady_rot_em={rot_cal_em:.2f}(0.74) | L06_lens={_f_l06_kitto:.1f}mm(no_JJ) "
-            f"| cat_lens={[round(x, 1) for x in _cat_lenses]} | L10a_still={l10a_max_spd:.1f}m/s(<=3.5) -> {'PASS' if ok_v8_antijj else 'FAIL'}",
+            f"[AUDIT_V12_ANTI_JJ] zg_lyric_ov={len(zg_ov_hits)} {zg_ov_hits[:4]} | zg_bounds_bad={len(zg_bounds_bad)} {zg_bounds_bad[:3]} "
+            f"| steady_rot_em={rot_cal_em:.2f}(0.74) | lens_env=[{_lens_min:.1f}..{_lens_max:.1f}mm] rate={max_lens_rate:.2f}/s(<=6.5) "
+            f"| L10a_orbit={l10a_max_spd:.1f}m/s(<=4.5) -> {'PASS' if ok_v12_antijj else 'FAIL'}",
             flush=True,
         )
-        if not ok_v8_antijj:
+        if not ok_v12_antijj:
             all_ok = False
 
-        print(f"=== ACT II V11 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
+        print(f"=== ACT II V12 PROBE RESULT: {'ALL PASS' if all_ok else 'CHECK WARNINGS'} ===", flush=True)
 
     elif MODE in ("stills", "hero"):
         if ONLY_SET is None and not SKIP_EXISTING:
             for fn in os.listdir(HERO_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(HERO_DIR, fn))
                     except OSError: pass
         t0 = time.time()
@@ -1910,23 +2033,24 @@ if __name__ == "__main__":
             prefix = fname.split("_")[0]
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
-            out_p = os.path.join(HERO_DIR, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p):
+            out_fn = fname[:-4] + OUT_EXT if fname.endswith(".png") else fname
+            out_p = os.path.join(HERO_DIR, out_fn)
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=512 if OUT_EXT == ".jpg" else 2048):
                 continue
             fr = int(round((ts_s - ACT2_START) * FPS))
             eval_dynamic_props(fr)
             scene.render.filepath = out_p
             bpy.ops.render.render(write_still=True)
             rendered_n += 1
-            print(f"ACT2_V4_HERO t={ts_s:5.2f}s -> {fname} ({time.time()-t0:.1f}s elapsed)", flush=True)
+            print(f"ACT2_V12_HERO t={ts_s:5.2f}s -> {out_fn} ({time.time()-t0:.1f}s elapsed)", flush=True)
         normalize_monotonic_mtimes(HERO_DIR)
-        print(f"ACT2_V4_HERO_DONE ({rendered_n}) in {time.time()-t0:.1f}s", flush=True)
+        print(f"ACT2_V12_HERO_DONE ({rendered_n}) in {time.time()-t0:.1f}s", flush=True)
 
     elif MODE == "seq":
         is_chunk = (FRAME_START is not None) or (FRAME_END is not None)
         if ONLY_SET is None and (not is_chunk) and (not SKIP_EXISTING):
             for fn in os.listdir(SEQ_DIR):
-                if fn.endswith(".png"):
+                if fn.endswith((".png", ".jpg")):
                     try: os.remove(os.path.join(SEQ_DIR, fn))
                     except OSError: pass
         step_uniform = max(1, int(round(FPS / SEQ_FPS)))
@@ -1936,15 +2060,15 @@ if __name__ == "__main__":
         t0 = time.time()
         rendered_n = 0
         skipped_n = 0
-        print(f"[ACT2_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, range={f_lo}..{f_hi}), total={len(frames)} frames, out={SEQ_DIR}", flush=True)
+        print(f"[ACT2_SEQ] Uniform {SEQ_FPS} FPS (step={step_uniform}/{FPS}f, range={f_lo}..{f_hi}, ext={OUT_EXT}), total={len(frames)} frames, out={SEQ_DIR}", flush=True)
         for idx_s, fr in enumerate(frames):
             prefix = f"{fr + 1:03d}"
             if ONLY_SET is not None and prefix not in ONLY_SET:
                 continue
             ts_s = ACT2_START + fr / float(FPS)
-            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}.png"
+            fname = f"{prefix}_{ts_s:05.2f}s_f{fr:03d}{OUT_EXT}"
             out_p = os.path.join(SEQ_DIR, fname)
-            if SKIP_EXISTING and is_valid_png_file(out_p):
+            if SKIP_EXISTING and is_valid_png_file(out_p, min_bytes=512 if OUT_EXT == ".jpg" else 2048):
                 skipped_n += 1
                 continue
             eval_dynamic_props(fr)

@@ -226,7 +226,8 @@ def eval_keyed_spline(keys, t, vec=True, centripetal=False):
     return Vector(keys[-1][1]) if vec else keys[-1][1]
 
 def build_am_buttery_track(pos_keys, look_keys, roll_keys, lens_eval_fn, t_start, t_end,
-                           tau_fn=None, breath_fn=None, banking_fn=None, sim_hz=240):
+                           tau_fn=None, breath_fn=None, banking_fn=None, sim_hz=240,
+                           max_roll_deg=4.8, max_bank_deg=2.6, bank_gain=0.055):
     """
     Opt-in Alight Motion 'Buttery Silk' Camera Track Builder (0% diff to Act III-IV):
     1. Evaluates centripetal Catmull-Rom (alpha=0.5) + asymmetric AM speed graphs (am_glide / am_settle).
@@ -279,12 +280,12 @@ def build_am_buttery_track(pos_keys, look_keys, roll_keys, lens_eval_fn, t_start
         cam_right = (cam_rot @ Vector((1.0, 0.0, 0.0))).normalized()
         cam_up    = (cam_rot @ Vector((0.0, 1.0, 0.0))).normalized()
 
-        # Subtle velocity-coupled lateral banking (clamped <= 2.6 deg, smoothly filtered, 0 during lyric holds & seams!)
+        # Velocity-coupled lateral banking (opt-in max_bank_deg; default 2.6 deg -> 0% diff to Act III-IV!)
         b_bank_w = float(banking_fn(t)) if banking_fn is not None else 0.0
         if 0 < k < n_steps - 1 and b_bank_w > 1e-4:
             p_acc = (raw_pos[k + 1] - 2.0 * raw_pos[k] + raw_pos[k - 1]) / (dt * dt)
             lat_a = p_acc.dot(cam_right)
-            bank_tgt = max(-2.6, min(2.6, -lat_a * 0.055)) * b_bank_w
+            bank_tgt = max(-float(max_bank_deg), min(float(max_bank_deg), -lat_a * float(bank_gain))) * b_bank_w
         else:
             bank_tgt = 0.0
         bank_cur += (bank_tgt - bank_cur) * clamp01(dt / 0.14)
@@ -300,7 +301,7 @@ def build_am_buttery_track(pos_keys, look_keys, roll_keys, lens_eval_fn, t_start
             p_out = p.copy()
             r_b = 0.0
 
-        r_out = max(-4.8, min(4.8, raw_roll[k] + bank_cur + r_b))
+        r_out = max(-float(max_roll_deg), min(float(max_roll_deg), raw_roll[k] + bank_cur + r_b))
         out_pos.append(p_out)
         out_look.append(l_out)
         out_roll.append(r_out)
@@ -3402,7 +3403,7 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         o_d.data.materials.append(mat_deck)
         link_obj(o_d, col); o_d.parent = root
 
-        # Low south edge parapet + satin fascia rim framing south skyline edge cleanly at Y=94.2m
+        # Low south edge parapet + galvanized metal coping framing south skyline edge cleanly at Y=94.23m
         bm_sp_d = bmesh.new(); bmesh.ops.create_cube(bm_sp_d, size=1.0)
         for v in bm_sp_d.verts:
             v.co.x *= 36.0; v.co.y *= 0.46; v.co.z *= 0.58
@@ -3412,108 +3413,186 @@ def build_hyperreal_dawn_rooftop(col, cc0_dir, tex_assets_dir=None, y_center=100
         o_sp_d.data.materials.append(mat_deck)
         link_obj(o_sp_d, col); o_sp_d.parent = root
 
-        # Twin Flanking Skyscraper Towers (X[-18..-6.6] & X[+6.6..+18]) + Upper Skybridge Crown (Z_world >= +18.0m):
-        # Keeps central Night City canyon horizon (X[-6.6..+6.6], Z < +18m) 100% OPEN with ZERO dead-end wall & ZERO bright window bars!
-        mat_shaft = bpy.data.materials.new("DawnSupportTowerMat")
-        mat_shaft.use_nodes = True
-        st_nt = mat_shaft.node_tree
-        st_bsdf = st_nt.nodes["Principled BSDF"]
-        st_bsdf.inputs["Metallic"].default_value = 0.42
-        st_bsdf.inputs["Roughness"].default_value = 0.30
-        st_bsdf.inputs["Coat Weight"].default_value = 0.45
-        st_bsdf.inputs["Coat Roughness"].default_value = 0.14
-        st_tc = st_nt.nodes.new("ShaderNodeTexCoord")
-        st_br = st_nt.nodes.new("ShaderNodeTexBrick")
-        st_br.offset = 0.0; st_br.squash = 1.0
-        st_br.inputs["Scale"].default_value = 1.25
-        st_br.inputs["Mortar Size"].default_value = 0.055
-        st_br.inputs["Mortar Smooth"].default_value = 0.1
-        st_br.inputs["Brick Width"].default_value = 0.80
-        st_br.inputs["Row Height"].default_value = 0.42
-        st_br.inputs["Color1"].default_value = (0.008, 0.022, 0.082, 1.0)
-        st_br.inputs["Color2"].default_value = (0.016, 0.042, 0.128, 1.0)
-        st_br.inputs["Mortar"].default_value = (0.004, 0.010, 0.032, 1.0)
-        st_em = st_nt.nodes.new("ShaderNodeTexBrick")
-        st_em.offset = 0.0; st_em.squash = 1.0
-        st_em.inputs["Scale"].default_value = 1.25
-        st_em.inputs["Mortar Size"].default_value = 0.14
-        st_em.inputs["Brick Width"].default_value = 0.80
-        st_em.inputs["Row Height"].default_value = 0.42
-        st_em.inputs["Color1"].default_value = (0.006, 0.018, 0.058, 1.0)
-        st_em.inputs["Color2"].default_value = (0.022, 0.052, 0.125, 1.0)
-        st_em.inputs["Mortar"].default_value = (0.0, 0.0, 0.0, 1.0)
-        st_nt.links.new(st_tc.outputs["Object"], st_br.inputs["Vector"])
-        st_nt.links.new(st_tc.outputs["Object"], st_em.inputs["Vector"])
-        st_nt.links.new(st_br.outputs["Color"], st_bsdf.inputs["Base Color"])
-        st_nt.links.new(st_em.outputs["Color"], st_bsdf.inputs["Emission Color"])
-        st_bsdf.inputs["Emission Strength"].default_value = 0.10
+        bm_spc = bmesh.new(); bmesh.ops.create_cube(bm_spc, size=1.0)
+        for v in bm_spc.verts:
+            v.co.x *= 36.10; v.co.y *= 0.54; v.co.z *= 0.05
+        m_spc = bpy.data.meshes.new("DawnSouthParapetCopingM"); bm_spc.to_mesh(m_spc); bm_spc.free()
+        o_spc = bpy.data.objects.new("DawnSouthParapetCoping", m_spc)
+        o_spc.location = (0.0, y_center - 5.77, -0.245)
+        o_spc.data.materials.append(mat_steel)
+        link_obj(o_spc, col); o_spc.parent = root
 
-        bm_sh = bmesh.new()
-        h_flank = max(4.0, support_tower_h - 0.85)
-        z_flank_c = -1.70 - h_flank * 0.5
-        for sx_tw in (-12.30, 12.30):
-            r_fl = bmesh.ops.create_cube(bm_sh, size=1.0)
-            for v in r_fl["verts"]:
-                v.co.x = v.co.x * 11.40 + sx_tw
-                v.co.y = v.co.y * 17.60 + (y_center + 3.0)
-                v.co.z = v.co.z * h_flank + z_flank_c
-        # Upper Skybridge Crown Podium (X[-6.6..+6.6], Z_loc[-11.50..-1.70] -> Z_world[+18.0..+27.8m], open canyon below +18m!)
-        r_sb = bmesh.ops.create_cube(bm_sh, size=1.0)
-        for v in r_sb["verts"]:
-            v.co.x = v.co.x * 13.20
-            v.co.y = v.co.y * 17.60 + (y_center + 3.0)
-            v.co.z = v.co.z * 9.80 + (-6.60)
-        bmesh.ops.recalc_face_normals(bm_sh, faces=bm_sh.faces)
-        m_sh = bpy.data.meshes.new("DawnSupportTowerM"); bm_sh.to_mesh(m_sh); bm_sh.free()
-        o_sh = bpy.data.objects.new("DawnSupportTower", m_sh)
-        o_sh.data.materials.append(mat_shaft)
-        link_obj(o_sh, col); o_sh.parent = root
+        # V26/V12 OPSI 1: UNIFIED GROUNDED 3-TIER TOKYO HIGH-RISE TOWER (1:1 identical across Act I & Act II!)
+        # Replaces hollow DawnSkybridge with a solid residential/office skyscraper grounded deep to Z_world <= -15.0m:
+        #   - Tier 1 (Z_loc -44.50..-25.50 / Z_world -15..+4m): Full-width T-junction street podium, colonnade & canopy
+        #   - Tier 2 (Z_loc -25.50..-5.50  / Z_world +4..+24m): Asymmetric stepped tower shaft (right setback 1.6m),
+        #             3D concrete balcony slabs every 3.2m, steel handrails, vertical mullions, balcony AC units,
+        #             dark curtain glass, and selectively lit windows (L02b band strictly dimmed em <= 0.20!)
+        #   - Tier 3 (Z_loc -5.50..-1.70   / Z_world +24..+27.8m): Full-width mechanical louver crown flush under DawnDeck!
+        # Strictly Y >= 93.60m -> >= 2.10m clear of FPV exterior facade climb lane (Y <= 91.50m until Z >= 30.2m)!
+        mat_tw_conc = make_cc0_pbr_mat(
+            "DawnTokyoTowerConcMat", os.path.join(tex_dir, "concrete_floor_worn_001"),
+            scale=(0.24, 0.24, 0.24), tint=(0.030, 0.056, 0.132, 1.0), tint_fac=0.92,
+            rough_mult=0.78, rough_add=0.14, normal_str=1.05, coat=0.12, val_boost=1.08
+        )
+        mat_tw_stl = make_pbr_mat("DawnTowerSteelMat", (0.045, 0.062, 0.112, 1.0), metallic=0.84, roughness=0.26, coat=0.25)
+        mat_tw_gl  = make_pbr_mat("DawnTowerGlassMat", (0.012, 0.032, 0.095, 1.0), metallic=0.32, roughness=0.07, coat=0.95,
+                                  emission=(0.018, 0.044, 0.115, 1.0), emission_str=0.07)
+        mat_tw_ac  = make_pbr_mat("DawnTowerACMat", (0.28, 0.30, 0.38, 1.0), metallic=0.35, roughness=0.46, coat=0.10)
+        # L02b sightline window band strictly <= 0.25 emission (0.18) so Night City lyrics keep razor-sharp legibility!
+        mat_tw_wdim = make_pbr_mat("DawnTowerWinDimMat", (0.16, 0.28, 0.50, 1.0), 0.0, 0.25, 0.0,
+                                   emission=(0.14, 0.26, 0.48, 1.0), emission_str=0.18)
+        mat_tw_wsak = make_pbr_mat("DawnTowerWinSakuraMat", (0.96, 0.48, 0.64, 1.0), 0.0, 0.25, 0.0,
+                                   emission=(0.94, 0.44, 0.60, 1.0), emission_str=0.68)
+        mat_tw_wice = make_pbr_mat("DawnTowerWinIceMat", (0.48, 0.78, 0.98, 1.0), 0.0, 0.25, 0.0,
+                                   emission=(0.44, 0.74, 0.96, 1.0), emission_str=0.60)
+        mat_tw_lob  = make_pbr_mat("DawnTowerLobbyGlowMat", (0.86, 0.56, 0.68, 1.0), 0.0, 0.20, 0.0,
+                                   emission=(0.82, 0.50, 0.64, 1.0), emission_str=0.32)
+        mat_tw_tc   = make_pbr_mat("DawnTowerCyanTrim", (0.30, 0.82, 0.98, 1.0), 0.0, 0.22, 0.0,
+                                   emission=(0.30, 0.82, 0.98, 1.0), emission_str=0.36)
+        mat_tw_ts   = make_pbr_mat("DawnTowerSakuraTrim", (0.98, 0.46, 0.66, 1.0), 0.0, 0.22, 0.0,
+                                   emission=(0.98, 0.46, 0.66, 1.0), emission_str=0.34)
 
-        # V25 ARCHITECTURAL SKYBRIDGE DETAIL (17.50-17.90s climb hero: curtain-wall mullions, recessed cobalt mirror band,
-        # underside steel X-truss & subtle cyan/sakura cornice trims; strictly Y in [94.08, 111.75], ZERO bright white windows!)
-        mat_sb_st = make_pbr_mat("DawnSkybridgeSteelMat", (0.048, 0.064, 0.112, 1.0), metallic=0.82, roughness=0.28, coat=0.24)
-        mat_sb_gl = make_pbr_mat("DawnSkybridgeGlassMat", (0.016, 0.042, 0.125, 1.0), metallic=0.38, roughness=0.09, coat=0.92,
-                                 emission=(0.025, 0.065, 0.165, 1.0), emission_str=0.08)
-        mat_sb_tc = make_pbr_mat("DawnSkybridgeCyanTrim", (0.30, 0.82, 0.98, 1.0), 0.0, 0.22, 0.0,
-                                 emission=(0.30, 0.82, 0.98, 1.0), emission_str=0.34)
-        mat_sb_ts = make_pbr_mat("DawnSkybridgeSakuraTrim", (0.98, 0.46, 0.66, 1.0), 0.0, 0.22, 0.0,
-                                 emission=(0.98, 0.46, 0.66, 1.0), emission_str=0.32)
-
-        def _sb_box(bmx, cx, cy, cz, sx, sy, sz, rot_y=0.0):
+        def _tw_box(bmx, cx, cy, cz, sx, sy, sz):
             r = bmesh.ops.create_cube(bmx, size=1.0)
-            rm = Matrix.Translation((cx, cy, cz)) @ Matrix.Rotation(rot_y, 4, 'Y')
             for v in r["verts"]:
-                v.co = rm @ Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz))
+                v.co.x = v.co.x * sx + cx
+                v.co.y = v.co.y * sy + cy
+                v.co.z = v.co.z * sz + cz
 
-        bm_sbst, bm_sbgl, bm_sbtc, bm_sbts = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
-        y_sf = y_center - 5.82
-        for mx_i in range(-8, 9):
-            mx = mx_i * 2.18
-            if abs(mx) <= 6.55:
-                _sb_box(bm_sbst, mx, y_sf, -6.60, 0.12, 0.16, 9.80)
-            else:
-                _sb_box(bm_sbst, mx, y_sf, -1.70 - min(28.0, h_flank) * 0.5, 0.14, 0.16, min(28.0, h_flank))
-        for sz_rib, thk_z in ((-11.38, 0.24), (-8.10, 0.20), (-5.00, 0.20), (-1.78, 0.26)):
-            _sb_box(bm_sbst, 0.0, y_sf - 0.02, sz_rib, 35.60, 0.22, thk_z)
-        for tx_bay in (-4.4, 0.0, 4.4):
-            _sb_box(bm_sbst, tx_bay, y_sf + 0.65, -11.42, 4.30, 0.18, 0.16, rot_y=math.radians(24.0))
-            _sb_box(bm_sbst, tx_bay, y_sf + 0.65, -11.42, 4.30, 0.18, 0.16, rot_y=math.radians(-24.0))
-        _sb_box(bm_sbst, 0.0, y_sf + 1.35, -11.42, 13.10, 0.22, 0.22)
-        _sb_box(bm_sbgl, 0.0, y_sf + 0.03, -6.55, 34.40, 0.08, 2.86)
-        _sb_box(bm_sbtc, 0.0, y_sf - 0.07, -11.30, 35.20, 0.06, 0.07)
-        _sb_box(bm_sbts, 0.0, y_sf - 0.07, -1.76,  35.20, 0.06, 0.07)
-        for px_tr in (-6.64, 6.64):
-            _sb_box(bm_sbtc, px_tr, y_sf - 0.06, -15.5, 0.07, 0.07, 8.2)
-        for nm_sb, bmx_sb, mt_sb in (
-            ("DawnSkybridgeSteel", bm_sbst, mat_sb_st),
-            ("DawnSkybridgeGlass", bm_sbgl, mat_sb_gl),
-            ("DawnSkybridgeTrimC", bm_sbtc, mat_sb_tc),
-            ("DawnSkybridgeTrimS", bm_sbts, mat_sb_ts),
+        bm_tw_body = bmesh.new()
+        bm_tw_balc = bmesh.new()
+        bm_tw_stl  = bmesh.new()
+        bm_tw_gl   = bmesh.new()
+        bm_tw_ac   = bmesh.new()
+        bm_tw_wdim = bmesh.new()
+        bm_tw_wsak = bmesh.new()
+        bm_tw_wice = bmesh.new()
+        bm_tw_lob  = bmesh.new()
+        bm_tw_louv = bmesh.new()
+        bm_tw_tc   = bmesh.new()
+        bm_tw_ts   = bmesh.new()
+
+        z_bot_loc = min(-44.50, -1.70 - max(42.8, float(support_tower_h)))  # Z_world <= -15.0m grounded deep!
+        z_t1_top  = -25.50  # Z_world = +4.0m
+        z_t2_top  = -5.50   # Z_world = +24.0m
+        z_t3_top  = -1.70   # Z_world = +27.8m (flush under DawnDeck slab!)
+        y_sf_main = y_center - 5.80   # Y = 94.20m
+        y_sf_set  = y_center - 4.20   # Y = 95.80m (1.60m architectural setback on right wing!)
+        y_back    = y_center + 11.80  # Y = 111.80m
+
+        # Tier 1: Street-Level Commercial Podium & Recessed Glazed Lobby (Z_world -15..+4m)
+        h_t1 = z_t1_top - z_bot_loc
+        _tw_box(bm_tw_body, 0.0, 0.5 * (y_sf_main + 0.55 + y_back), z_bot_loc + h_t1 * 0.5, 36.0, y_back - (y_sf_main + 0.55), h_t1)
+        _tw_box(bm_tw_gl,   0.0, y_sf_main + 0.48, -33.50, 28.0, 0.12, 13.0)
+        _tw_box(bm_tw_lob,  0.0, y_sf_main + 0.52, -37.20, 24.0, 0.06, 5.2)
+        for px_col in range(-16, 17, 4):
+            _tw_box(bm_tw_body, float(px_col), y_sf_main + 0.25, z_bot_loc + h_t1 * 0.5, 0.72, 0.62, h_t1)
+        # Cantilevered entrance steel canopy & podium belt cornice (strictly Y >= 93.62m)
+        _tw_box(bm_tw_stl,  0.0, y_sf_main - 0.22, -34.20, 26.5, 0.72, 0.22)
+        _tw_box(bm_tw_balc, 0.0, y_sf_main - 0.16, z_t1_top, 36.2, 0.68, 0.36)
+
+        # Tier 2: Asymmetric Stepped Tokyo High-Rise Shaft (Z_world +4..+24m)
+        h_t2 = z_t2_top - z_t1_top
+        z_t2_mid = 0.5 * (z_t1_top + z_t2_top)
+        # Main Left-Center Wing: X in [-18.0, +4.2], Y in [94.20, 111.80]
+        _tw_box(bm_tw_body, -6.90, 0.5 * (y_sf_main + y_back), z_t2_mid, 22.20, y_back - y_sf_main, h_t2)
+        _tw_box(bm_tw_gl,   -6.90, y_sf_main - 0.03, z_t2_mid, 21.20, 0.08, h_t2 - 0.6)
+        # Recessed Right Setback Wing: X in [+4.2, +18.0], Y in [95.80, 111.80]
+        _tw_box(bm_tw_body, 11.10, 0.5 * (y_sf_set + y_back), z_t2_mid, 13.80, y_back - y_sf_set, h_t2)
+        _tw_box(bm_tw_gl,   11.10, y_sf_set - 0.03, z_t2_mid, 12.80, 0.08, h_t2 - 0.6)
+
+        # 3D Concrete Balcony Slabs, Galvanized Steel Handrails, Balusters, AC Units & Selective Apartment Windows
+        rng_tw = random.Random(20260426)
+        flr_zs = [-22.30, -19.10, -15.90, -12.70, -9.50, -6.30]  # Z_world: +7.2, +10.4, +13.6, +16.8, +20.0, +23.2m
+        for fi_tw, zf_l in enumerate(flr_zs):
+            zw_flr = zf_l + 29.50
+            # Main wing protruding balcony slab (Y = 93.64..94.24m -> 0% clip into Y <= 91.5m climb lane!)
+            _tw_box(bm_tw_balc, -6.90, y_sf_main - 0.26, zf_l, 22.30, 0.58, 0.24)
+            # Top & mid steel balcony handrail bars + vertical balusters
+            _tw_box(bm_tw_stl, -6.90, y_sf_main - 0.52, zf_l + 0.94, 22.10, 0.055, 0.055)
+            _tw_box(bm_tw_stl, -6.90, y_sf_main - 0.52, zf_l + 0.50, 22.10, 0.038, 0.038)
+            for bx_p in range(-17, 5, 2):
+                _tw_box(bm_tw_stl, float(bx_p) + 0.2, y_sf_main - 0.52, zf_l + 0.52, 0.045, 0.045, 0.86)
+            # Setback right wing balcony slab & handrail (Y = 95.24..95.84m)
+            _tw_box(bm_tw_balc, 11.10, y_sf_set - 0.26, zf_l, 13.80, 0.58, 0.24)
+            _tw_box(bm_tw_stl,  11.10, y_sf_set - 0.52, zf_l + 0.94, 13.60, 0.055, 0.055)
+            for bx_p in range(5, 18, 2):
+                _tw_box(bm_tw_stl, float(bx_p) + 0.2, y_sf_set - 0.52, zf_l + 0.52, 0.045, 0.045, 0.86)
+
+            # Balcony exterior AC condenser boxes tucked cleanly on balcony floors (Y >= 93.76m!)
+            for ac_x_m in (-15.8, -10.4, -4.6, 1.8):
+                if (fi_tw + int(abs(ac_x_m))) % 2 == 0:
+                    _tw_box(bm_tw_ac, ac_x_m, y_sf_main - 0.26, zf_l + 0.40, 0.72, 0.34, 0.56)
+            for ac_x_s in (6.4, 12.2, 16.0):
+                if (fi_tw + int(ac_x_s)) % 2 == 1:
+                    _tw_box(bm_tw_ac, ac_x_s, y_sf_set - 0.26, zf_l + 0.40, 0.72, 0.34, 0.56)
+
+            # Recessed apartment windows across main & setback wings (strictly dimmed in L02b sightline band!)
+            for wx_m in (-15.4, -12.8, -10.2, -7.6, -5.0, -2.4, 0.2, 2.8):
+                in_l02b_band = (zw_flr <= 11.5) and (abs(wx_m) <= 9.5)
+                r_w = rng_tw.random()
+                if in_l02b_band:
+                    if r_w > 0.62:
+                        _tw_box(bm_tw_wdim, wx_m, y_sf_main - 0.06, zf_l + 1.55, 1.65, 0.04, 1.65)
+                else:
+                    if r_w > 0.66:
+                        _bm_t = bm_tw_wsak if (r_w > 0.84) else bm_tw_wice
+                        _tw_box(_bm_t, wx_m, y_sf_main - 0.06, zf_l + 1.55, 1.65, 0.04, 1.65)
+                    elif r_w > 0.42:
+                        _tw_box(bm_tw_wdim, wx_m, y_sf_main - 0.06, zf_l + 1.55, 1.65, 0.04, 1.65)
+            for wx_s in (5.8, 8.4, 11.0, 13.6, 16.2):
+                in_l02b_band = (zw_flr <= 11.5) and (abs(wx_s) <= 9.5)
+                r_w = rng_tw.random()
+                if in_l02b_band:
+                    if r_w > 0.65:
+                        _tw_box(bm_tw_wdim, wx_s, y_sf_set - 0.06, zf_l + 1.55, 1.60, 0.04, 1.65)
+                else:
+                    if r_w > 0.64:
+                        _bm_t = bm_tw_wice if (r_w > 0.82) else bm_tw_wsak
+                        _tw_box(_bm_t, wx_s, y_sf_set - 0.06, zf_l + 1.55, 1.60, 0.04, 1.65)
+
+        # Vertical Structural Concrete Fins & Curtain-Wall Mullions spanning Tier 2
+        for mx_m in (-17.8, -14.1, -11.5, -8.9, -6.3, -3.7, -1.1, 1.5, 4.1):
+            _tw_box(bm_tw_stl, mx_m, y_sf_main - 0.08, z_t2_mid, 0.16, 0.22, h_t2)
+        for mx_s in (4.5, 7.1, 9.7, 12.3, 14.9, 17.6):
+            _tw_box(bm_tw_stl, mx_s, y_sf_set - 0.08, z_t2_mid, 0.16, 0.22, h_t2)
+
+        # Tier 3: Unified Full-Width Mechanical Penthouse Louver Crown & Cornice (Z_world +24..+27.8m -> flush into DawnDeck!)
+        h_t3 = z_t3_top - z_t2_top
+        z_t3_mid = 0.5 * (z_t2_top + z_t3_top)
+        _tw_box(bm_tw_body, 0.0, 0.5 * (y_sf_main + y_back), z_t3_mid, 36.0, y_back - y_sf_main, h_t3)
+        _tw_box(bm_tw_balc, 0.0, y_sf_main - 0.20, z_t2_top + 0.12, 36.2, 0.52, 0.26)
+        _tw_box(bm_tw_balc, 0.0, y_sf_main - 0.22, z_t3_top - 0.14, 36.3, 0.56, 0.28)
+        for lv_z in (-5.00, -4.45, -3.90, -3.35, -2.80, -2.25):
+            _tw_box(bm_tw_louv, 0.0, y_sf_main - 0.08, lv_z, 34.8, 0.14, 0.14)
+        for mx_c in range(-16, 17, 4):
+            _tw_box(bm_tw_louv, float(mx_c), y_sf_main - 0.12, z_t3_mid, 0.18, 0.20, h_t3)
+        # Restrained architectural crown edge accent lines (cyan lower crown + sakura upper parapet rim!)
+        _tw_box(bm_tw_tc, 0.0, y_sf_main - 0.45, z_t2_top + 0.12, 35.4, 0.05, 0.06)
+        _tw_box(bm_tw_ts, 0.0, y_sf_main - 0.48, z_t3_top - 0.14, 35.4, 0.05, 0.06)
+
+        for nm_tw, bmx_tw, mt_tw in (
+            ("DawnSupportTower",      bm_tw_body, mat_tw_conc),
+            ("DawnTowerBalconies",    bm_tw_balc, mat_tw_conc),
+            ("DawnTowerSteel",        bm_tw_stl,  mat_tw_stl),
+            ("DawnTowerGlass",        bm_tw_gl,   mat_tw_gl),
+            ("DawnTowerACUnits",      bm_tw_ac,   mat_tw_ac),
+            ("DawnTowerWindowsDim",   bm_tw_wdim, mat_tw_wdim),
+            ("DawnTowerWindowsSak",   bm_tw_wsak, mat_tw_wsak),
+            ("DawnTowerWindowsIce",   bm_tw_wice, mat_tw_wice),
+            ("DawnTowerLobbyGlow",    bm_tw_lob,  mat_tw_lob),
+            ("DawnTowerCrownLouvers", bm_tw_louv, mat_tw_stl),
+            ("DawnTowerTrimC",        bm_tw_tc,   mat_tw_tc),
+            ("DawnTowerTrimS",        bm_tw_ts,   mat_tw_ts),
         ):
-            bmesh.ops.recalc_face_normals(bmx_sb, faces=bmx_sb.faces)
-            m_sb = bpy.data.meshes.new(nm_sb + "M"); bmx_sb.to_mesh(m_sb); bmx_sb.free()
-            o_sb = bpy.data.objects.new(nm_sb, m_sb); o_sb.data.materials.append(mt_sb)
-            link_obj(o_sb, col); o_sb.parent = root
+            if len(bmx_tw.verts) == 0:
+                bmx_tw.free()
+                continue
+            bmesh.ops.recalc_face_normals(bmx_tw, faces=bmx_tw.faces)
+            m_tw = bpy.data.meshes.new(nm_tw + "M"); bmx_tw.to_mesh(m_tw); bmx_tw.free()
+            o_tw = bpy.data.objects.new(nm_tw, m_tw); o_tw.data.materials.append(mt_tw)
+            link_obj(o_tw, col); o_tw.parent = root
     else:
         bm_d = bmesh.new(); bmesh.ops.create_grid(bm_d, x_segments=1, y_segments=1, size=1.0)
         m_d = bpy.data.meshes.new("DawnDeckM"); bm_d.to_mesh(m_d); bm_d.free()
@@ -5148,7 +5227,7 @@ def animate_mv_butterflies(entries, t, t_ref=11.0):
 # (Zero visual change to Request 49-50 Cycles scenes!)
 # ---------------------------------------------------------------------------
 def is_valid_png_file(path, min_bytes=2048):
-    """Fast resume-safe PNG check (header + IEND footer + non-zero payload) for parallel Colab workers."""
+    """Fast resume-safe PNG/JPEG check (PNG header+IEND or JPEG SOI+EOI + non-zero payload) for parallel Colab workers."""
     try:
         if not os.path.isfile(path):
             return False
@@ -5156,18 +5235,22 @@ def is_valid_png_file(path, min_bytes=2048):
         if sz <= int(min_bytes):
             return False
         with open(path, "rb") as fh:
-            if fh.read(8) != b"\x89PNG\r\n\x1a\n":
-                return False
-            fh.seek(max(0, sz - 16))
-            if b"IEND\xaeB`\x82" not in fh.read(16):
-                return False
-        return True
+            hdr = fh.read(8)
+            if hdr == b"\x89PNG\r\n\x1a\n":
+                fh.seek(max(0, sz - 16))
+                return b"IEND\xaeB`\x82" in fh.read(16)
+            if hdr[:2] == b"\xff\xd8":
+                fh.seek(max(0, sz - 16))
+                return b"\xff\xd9" in fh.read(16)
+        return False
     except OSError:
         return False
 
 
 def apply_glare_safe(c_gl, threshold=1.50, size=7, mix=-0.54):
     """Blender 4.5.9 LTS safe FOG_GLOW parameter assignment (supports both socket & legacy attr APIs)."""
+    if c_gl is None:
+        return
     c_gl.glare_type = 'FOG_GLOW'
     c_gl.quality = 'HIGH'
     if "Threshold" in c_gl.inputs:
@@ -5222,16 +5305,24 @@ def configure_cycles_colab(
     max_bounces=4, diffuse_bounces=2, glossy_bounces=3, transmission_bounces=4,
     transparent_max_bounces=6, volume_bounces=0, sample_clamp_indirect=8.0,
     adaptive_threshold_override=None, shutter_default=0.34,
+    motion_preview_transparent_bounces=None,
 ):
     """
     Pure-technical Cycles GPU configurator for Google Colab Tesla T4 (16 GB VRAM) + local fallback.
-    Preserves 100% of each Act's original lighting, AgX color management, materials, and bounce counts.
+    Supports ultra-fast EGL-free `motion_preview` (4 samples, denoise=OFF, compositor=OFF, skip_tex=True, JPEG q=82)
+    while preserving 100% of each Act's original lighting, AgX color management, materials, and bounce counts.
     """
     q = str(quality or "colab_final").strip().lower()
-    if q not in ("colab_preview", "colab_final", "draft", "preview", "final"):
+    if q not in ("motion_preview", "colab_preview", "colab_final", "draft", "preview", "final"):
         q = "colab_final"
 
     table = {
+        "motion_preview": {
+            "res": (854, 480), "fps": 30, "samples": 4, "adapt": 0.150, "min_s": 4,
+            "persistent": True, "mb": True, "prefilter": "FAST", "optix_denoise": False,
+            "use_adaptive": False, "use_denoise": False, "use_compositor": False,
+            "skip_tex": True, "file_format": "JPEG", "jpeg_quality": 82, "file_ext": ".jpg",
+        },
         "colab_preview": {
             "res": (854, 480), "fps": 30, "samples": 20, "adapt": 0.055, "min_s": 8,
             "persistent": True, "mb": True, "prefilter": "FAST", "optix_denoise": True,
@@ -5258,17 +5349,34 @@ def configure_cycles_colab(
     eff_fps = int(fps) if fps is not None else int(cfg["fps"])
     eff_samples = int(samples_override) if samples_override is not None else int(cfg["samples"])
     eff_adapt = float(adaptive_threshold_override) if adaptive_threshold_override is not None else float(cfg["adapt"])
+    use_adaptive = bool(cfg.get("use_adaptive", True))
+    use_denoise = bool(cfg.get("use_denoise", True))
+    use_compositor = bool(cfg.get("use_compositor", True))
+    skip_tex = bool(cfg.get("skip_tex", False))
+    file_format = str(cfg.get("file_format", "PNG"))
+    file_ext = str(cfg.get("file_ext", ".png"))
+
+    if q == "motion_preview":
+        eff_max_b, eff_diff_b, eff_gloss_b, eff_trans_b, eff_vol_b = 1, 1, 1, 1, 0
+        eff_tr_b = int(motion_preview_transparent_bounces) if motion_preview_transparent_bounces is not None else min(int(transparent_max_bounces), 8)
+    else:
+        eff_max_b = int(max_bounces)
+        eff_diff_b = int(diffuse_bounces)
+        eff_gloss_b = int(glossy_bounces)
+        eff_trans_b = int(transmission_bounces)
+        eff_tr_b = int(transparent_max_bounces)
+        eff_vol_b = int(volume_bounces)
 
     scene.render.engine = 'CYCLES'
     dev_mode, backend, gpu_names = _detect_and_enable_cycles_gpu(scene)
 
     c = scene.cycles
     c.samples = eff_samples
-    c.use_adaptive_sampling = True
+    c.use_adaptive_sampling = use_adaptive
     c.adaptive_threshold = eff_adapt
     if hasattr(c, "adaptive_min_samples"):
         c.adaptive_min_samples = min(eff_samples, int(cfg["min_s"]))
-    c.use_denoising = True
+    c.use_denoising = use_denoise
     # Permanently lock OPENIMAGEDENOISE + GPU acceleration on Tesla T4 (OptiX denoiser fails on Colab driver!)
     c.denoiser = 'OPENIMAGEDENOISE'
     try:
@@ -5282,27 +5390,27 @@ def configure_cycles_colab(
     oidn_gpu = False
     if hasattr(c, "denoising_use_gpu"):
         try:
-            c.denoising_use_gpu = (dev_mode == "GPU")
+            c.denoising_use_gpu = (dev_mode == "GPU") and use_denoise
             oidn_gpu = bool(c.denoising_use_gpu)
         except Exception:
             oidn_gpu = False
     if hasattr(c, "use_auto_tile"):
         c.use_auto_tile = False
 
-    c.max_bounces = int(max_bounces)
-    c.diffuse_bounces = int(diffuse_bounces)
-    c.glossy_bounces = int(glossy_bounces)
-    c.transmission_bounces = int(transmission_bounces)
-    c.transparent_max_bounces = int(transparent_max_bounces)
-    c.volume_bounces = int(volume_bounces)
+    c.max_bounces = eff_max_b
+    c.diffuse_bounces = eff_diff_b
+    c.glossy_bounces = eff_gloss_b
+    c.transmission_bounces = eff_trans_b
+    c.transparent_max_bounces = eff_tr_b
+    c.volume_bounces = eff_vol_b
     c.caustics_reflective = False
     c.caustics_refractive = False
     c.sample_clamp_direct = 10.0
     c.sample_clamp_indirect = float(sample_clamp_indirect)
 
     scene.render.use_persistent_data = bool(cfg["persistent"]) and (dev_mode == "GPU")
-    comp_dev = "CPU"
-    if hasattr(scene.render, "compositor_device"):
+    comp_dev = "OFF"
+    if use_compositor and hasattr(scene.render, "compositor_device"):
         try:
             scene.render.compositor_device = 'GPU' if (dev_mode == "GPU") else 'CPU'
             comp_dev = str(scene.render.compositor_device)
@@ -5313,18 +5421,21 @@ def configure_cycles_colab(
     scene.render.resolution_y = int(res_y)
     scene.render.resolution_percentage = 100
     scene.render.fps = eff_fps
-    scene.render.image_settings.file_format = 'PNG'
+    scene.render.image_settings.file_format = file_format
     scene.render.image_settings.color_mode = 'RGB'
-    scene.render.image_settings.compression = 15
+    if file_format == 'JPEG':
+        scene.render.image_settings.quality = int(cfg.get("jpeg_quality", 82))
+    else:
+        scene.render.image_settings.compression = 15
     scene.render.use_motion_blur = bool(cfg["mb"])
     scene.render.motion_blur_shutter = float(shutter_default)
 
     dev_str = f"{dev_mode}:{backend}({','.join(gpu_names)})" if gpu_names else "CPU"
     print(
-        f"[RENDER_CFG] engine=CYCLES device={dev_str} quality={q} res={res_x}x{res_y} "
-        f"samples={eff_samples} adapt={eff_adapt:.3f} denoiser={c.denoiser}(gpu={oidn_gpu}) comp_dev={comp_dev} fps={eff_fps} "
-        f"bounces={max_bounces}/{diffuse_bounces}/{glossy_bounces}/{transmission_bounces}/{transparent_max_bounces}/vol={volume_bounces} "
-        f"mb={'ON' if cfg['mb'] else 'OFF'} persistent_data={scene.render.use_persistent_data}",
+        f"[RENDER_CFG] engine=CYCLES device={dev_str} quality={q} res={res_x}x{res_y} fmt={file_format} "
+        f"samples={eff_samples} adapt={eff_adapt:.3f}({use_adaptive}) denoiser={c.denoiser if use_denoise else 'OFF'}(gpu={oidn_gpu}) comp_dev={comp_dev} fps={eff_fps} "
+        f"bounces={eff_max_b}/{eff_diff_b}/{eff_gloss_b}/{eff_trans_b}/{eff_tr_b}/vol={eff_vol_b} "
+        f"mb={'ON' if cfg['mb'] else 'OFF'} skip_tex={skip_tex} persistent_data={scene.render.use_persistent_data}",
         flush=True,
     )
     return {
@@ -5338,6 +5449,10 @@ def configure_cycles_colab(
         "samples": eff_samples,
         "allow_motion_blur": bool(cfg["mb"]),
         "shutter": float(shutter_default),
+        "use_compositor": use_compositor,
+        "skip_tex": skip_tex,
+        "file_format": file_format,
+        "file_ext": file_ext,
     }
 
 
@@ -5835,9 +5950,9 @@ def configure_render_engine(scene, engine="cycles", preset="final",
     """Unified engine helper for Act IV compatibility (supports Cycles GPU primary + EEVEE Next fallback)."""
     eng = str(engine or "cycles").strip().lower()
     mode_key = str(quality or preset or "colab_final").strip().lower()
-    if mode_key not in ("colab_preview", "colab_final", "draft", "preview", "final"):
+    if mode_key not in ("motion_preview", "colab_preview", "colab_final", "draft", "preview", "final"):
         mode_key = "colab_final"
-    if eng == "cycles":
+    if eng == "cycles" or mode_key == "motion_preview":
         return configure_cycles_colab(
             scene, quality=mode_key, fps=fps, res_override=res_override, samples_override=samples_override,
             max_bounces=4, diffuse_bounces=2, glossy_bounces=3, transmission_bounces=4,
