@@ -184,10 +184,14 @@ def make_light_beam_mat(name, col_rgb=(0.18, 0.78, 1.0), emit_str=1.35, max_alph
     nt.links.new(trans.outputs["BSDF"], add_vis.inputs[0])
     nt.links.new(em.outputs["Emission"], add_vis.inputs[1])
 
+    # Cycles T4 optimization: emit strictly on Camera + Glossy rays (bypass Shadow/Diffuse/Transmission -> 0 fireflies!)
+    ray_ok = nt.nodes.new("ShaderNodeMath"); ray_ok.operation = 'MAXIMUM'
+    nt.links.new(lp.outputs["Is Camera Ray"], ray_ok.inputs[0])
+    nt.links.new(lp.outputs["Is Glossy Ray"], ray_ok.inputs[1])
     mx_sh = nt.nodes.new("ShaderNodeMixShader")
-    nt.links.new(lp.outputs["Is Shadow Ray"], mx_sh.inputs["Fac"])
-    nt.links.new(add_vis.outputs["Shader"], mx_sh.inputs[1])
-    nt.links.new(trans.outputs["BSDF"], mx_sh.inputs[2])
+    nt.links.new(ray_ok.outputs["Value"], mx_sh.inputs["Fac"])
+    nt.links.new(trans.outputs["BSDF"], mx_sh.inputs[1])
+    nt.links.new(add_vis.outputs["Shader"], mx_sh.inputs[2])
     nt.links.new(mx_sh.outputs["Shader"], out.inputs["Surface"])
     return {"mat": mat, "em": em, "col_node": col_node, "al_val": al_val}
 
@@ -444,7 +448,7 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     fnt = mat_floor.node_tree; fnt.nodes.clear()
     f_out  = fnt.nodes.new("ShaderNodeOutputMaterial")
     f_bsdf = fnt.nodes.new("ShaderNodeBsdfPrincipled")
-    f_bsdf.inputs["Base Color"].default_value = (0.006, 0.009, 0.022, 1.0)
+    f_bsdf.inputs["Base Color"].default_value = (0.012, 0.017, 0.038, 1.0)
     f_bsdf.inputs["Metallic"].default_value = 0.24
     f_bsdf.inputs["Specular IOR Level"].default_value = 0.62
     f_bsdf.inputs["Coat Weight"].default_value = 0.82
@@ -574,19 +578,23 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
         center_xy=True, ground_z=True
     )
 
-    # Dedicated hero museum lighting for Mantel Clock & Pedestal (soft rim + warm dial key -> gleaming brass & wood!)
-    for l_nm, l_loc, l_rot, l_sx, l_sy, l_en, l_col, l_sh in (
-        ("ClockPedKey",   (-1.6, 10.6, 3.8), (math.radians(52), 0.0, math.radians(-28)), 1.6, 1.2, 165.0, (1.00, 0.84, 0.62), True),
-        ("ClockPedRimC",  ( 2.4, 15.2, 3.6), (math.radians(62), 0.0, math.radians(142)), 1.8, 1.4, 240.0, (0.16, 0.82, 1.00), False),
-        ("ClockPedRimM",  (-2.6, 15.0, 3.2), (math.radians(66), 0.0, math.radians(-140)),1.8, 1.4, 185.0, (1.00, 0.20, 0.58), False),
-        ("ClockNaveKey",  ( 0.0, 19.0, 16.5),(math.radians(18), 0.0, 0.0),               9.0, 9.0, 2600.0,(0.48, 0.72, 1.00), False),
-        ("ClockDeepWash", ( 0.0, 44.0, 15.0),(math.radians(24), 0.0, 0.0),              12.0,10.0, 3800.0,(0.52, 0.34, 0.96), False),
+    # Dedicated hero museum & architectural Cycles lighting (visible_camera=False; fill Area lights visible_glossy=False!)
+    for l_nm, l_loc, l_rot, l_sx, l_sy, l_en, l_col, l_sh, l_vg in (
+        ("ClockPedKey",   (-1.6, 10.6, 3.8), (math.radians(52), 0.0, math.radians(-28)),  1.6,  1.2,  175.0, (1.00, 0.84, 0.62), True,  True),
+        ("ClockPedRimC",  ( 2.4, 15.2, 3.6), (math.radians(62), 0.0, math.radians(142)),  1.8,  1.4,  250.0, (0.16, 0.82, 1.00), False, False),
+        ("ClockPedRimM",  (-2.6, 15.0, 3.2), (math.radians(66), 0.0, math.radians(-140)), 1.8,  1.4,  195.0, (1.00, 0.20, 0.58), False, False),
+        ("ClockNaveKey",  ( 0.0, 19.0, 16.5),(math.radians(18), 0.0, 0.0),                9.0,  9.0, 2900.0, (0.48, 0.72, 1.00), False, False),
+        ("ClockDeepWash", ( 0.0, 44.0, 15.0),(math.radians(24), 0.0, 0.0),               12.0, 10.0, 4200.0, (0.52, 0.34, 0.96), False, False),
+        ("ClockColRimL",  (-11.2, 26.0, 8.2),(math.radians(58), 0.0, math.radians(-78)),  8.0,  4.0, 1650.0, (0.20, 0.72, 1.00), False, False),
+        ("ClockColRimR",  ( 11.2, 44.0, 8.2),(math.radians(58), 0.0, math.radians( 78)),  8.0,  4.0, 1850.0, (0.78, 0.28, 0.92), False, False),
     ):
         ld = bpy.data.lights.new(l_nm, type='AREA')
         ld.shape = 'RECTANGLE'; ld.size = l_sx; ld.size_y = l_sy
         ld.energy = l_en; ld.color = l_col; ld.use_shadow = l_sh
         lo = bpy.data.objects.new(l_nm, ld)
         lo.location = l_loc; lo.rotation_euler = l_rot
+        lo.visible_camera = False
+        lo.visible_glossy = l_vg
         link_obj(lo, col); lo.parent = root
 
     # 5. THREE CONCENTRIC GIANT 3D CLOCK RINGS (ANTI-ALIASED >= 0.05m THICK GEOMETRY!)
@@ -714,22 +722,22 @@ def build_clockwork_sanctuary(col, cc0_dir, mv_clips_dir):
     o_ce = bpy.data.objects.new("ClockColStrips", m_ce); o_ce.data.materials.append(mat_inlay_accent); o_ce.visible_shadow = False
     link_obj(o_ce, col); o_ce.parent = root
 
-    # 7. THREE ANGLED 3D CHAMFERED-GLASS MV SCREENS PLAYING UNUSED `act3_1/` & `act3_2/` (cleanly flanking text, ZERO tangent slivers!)
+    # 7. THREE ANGLED 3D CHAMFERED-GLASS MV SCREENS PLAYING `act3_1/` & `act3_2/` (cleanly in front of camera at hero beats!)
     init_c1 = os.path.join(mv_clips_dir, "act3_1", "f_0001.jpg")
     init_c2 = os.path.join(mv_clips_dir, "act3_2", "f_0001.jpg")
-    scr_L = build_chamfered_mv_screen("ClockMVScreen_L", col, root, 4.60, 2.58, 0.14, init_c1, emit_str=0.98, rim_col=(0.14, 0.84, 1.00))
-    scr_L["root"].location = (-7.25, 22.4, 3.85)
-    scr_L["root"].rotation_euler = (0.0, 0.0, math.radians(28.0))
+    scr_L = build_chamfered_mv_screen("ClockMVScreen_L", col, root, 4.60, 2.5875, 0.14, init_c1, emit_str=0.98, rim_col=(0.14, 0.84, 1.00))
+    scr_L["root"].location = (-7.85, 22.8, 4.10)
+    scr_L["root"].rotation_euler = (0.0, 0.0, math.radians(26.0))
 
-    scr_R = build_chamfered_mv_screen("ClockMVScreen_R", col, root, 4.60, 2.58, 0.14, init_c2, emit_str=0.98, rim_col=(1.00, 0.18, 0.56))
-    # Placed IN FRONT OF ClockRing1 (Y=22.4m mirroring scr_L -> ZERO ring/tick slicing across face on Frames 41 & 42!)
-    scr_R["root"].location = ( 7.25, 22.4, 3.85)
-    scr_R["root"].rotation_euler = (0.0, 0.0, math.radians(-28.0))
+    scr_R = build_chamfered_mv_screen("ClockMVScreen_R", col, root, 4.60, 2.5875, 0.14, init_c2, emit_str=0.98, rim_col=(1.00, 0.18, 0.56))
+    # Positioned cleanly in right flank of 70.85s L15b frame (z ~ +12m, u ~ [0.76..1.18], ZERO overlap with L15b!)
+    scr_R["root"].location = ( 5.75, 34.0, 4.60)
+    scr_R["root"].rotation_euler = (0.0, 0.0, math.radians(-24.0))
 
-    scr_DL = build_chamfered_mv_screen("ClockMVScreen_DL", col, root, 4.40, 2.48, 0.15, init_c1, emit_str=0.88, rim_col=(0.86, 0.16, 0.48))
-    # Tucked behind scr_L on 41-42 (ZERO ClockRing1 tick overlap!), emerges cleanly on left flank during 43-44, clear on 46-47!
-    scr_DL["root"].location = (-12.20, 35.8, 4.45)
-    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(26.0))
+    scr_DL = build_chamfered_mv_screen("ClockMVScreen_DL", col, root, 4.40, 2.475, 0.15, init_c1, emit_str=0.88, rim_col=(0.86, 0.16, 0.48))
+    # Positioned cleanly in left flank of 75.85s L17a frame (z ~ +13m, u ~ [-0.15..0.24], ZERO overlap with L17a!)
+    scr_DL["root"].location = (-6.00, 49.0, 4.95)
+    scr_DL["root"].rotation_euler = (0.0, 0.0, math.radians(22.0))
 
     # 8. SIX PURE-ADDITIVE DIAGONAL LIGHT SHAFTS (BLENDED Cones + Is Shadow Ray bypass, fading before floor!)
     shaft_mat = make_light_beam_mat("ClockShaftBeamMat", (0.20, 0.72, 1.00), emit_str=1.35, max_alpha=0.22, edge_pow=3.0)
@@ -992,14 +1000,92 @@ def build_live_concert_arena(col, mv_clips_dir):
     # EEVEE Real-time Reflection Plane probe right above glossy stage deck!
     add_reflection_plane("ArenaStageReflPlane", col, (0.0, 4.0, 0.008), 44.0, 26.0, parent=root, influence_dist=5.5)
 
-    # 2. CURVED GIANT LED JUMBOTRON PLAYING UNUSED `act3_3/` WITH CALIBRATED DARK CENTER VIGNETTE!
+    # 2. EXACT 16:9 CURVED GIANT LED JUMBOTRON (20.2667x11.40m = 0.00% stretch!) + 2 CONCERT SIDE-WING LED PANELS!
     init_c3 = os.path.join(mv_clips_dir, "act3_3", "f_0001.jpg")
+    jumbo_w = 11.40 * (16.0 / 9.0)  # 20.2667m -> exact 1.7778:1 matching act3_3 (960x540)!
+    jumbo_h = 11.40
+    jumbo_curve = 18.0
     jumbotron = build_chamfered_mv_screen(
-        "ArenaJumbotronLED", col, root, w=27.5, h=11.4, depth=0.65,
-        init_img_path=init_c3, emit_str=0.96, center_vignette=0.62,
-        grid_strength=0.10, curve_deg=24.0, rim_col=(1.00, 0.78, 0.40)
+        "ArenaJumbotronLED", col, root, w=jumbo_w, h=jumbo_h, depth=0.65,
+        init_img_path=init_c3, emit_str=0.96, center_vignette=0.60,
+        grid_strength=0.10, curve_deg=jumbo_curve, rim_col=(1.00, 0.78, 0.40)
     )
-    jumbotron["root"].location = (0.0, 14.8, 7.2)
+    jumbotron["root"].location = (0.0, 14.8, 7.30)
+
+    # 2B. Flanking Curved Concert Side-Wing LED Equalizer Panels seamlessly continuing curvature to +-14.1m!
+    mat_wing = bpy.data.materials.new("ArenaJumboWingMat")
+    mat_wing.use_nodes = True
+    wnt_w = mat_wing.node_tree; wnt_w.nodes.clear()
+    ww_out = wnt_w.nodes.new("ShaderNodeOutputMaterial")
+    ww_tc  = wnt_w.nodes.new("ShaderNodeTexCoord")
+    ww_sep = wnt_w.nodes.new("ShaderNodeSeparateXYZ")
+    wnt_w.links.new(ww_tc.outputs["UV"], ww_sep.inputs["Vector"])
+    # Horizontal LED louver stripes + vertical gold/magenta/cyan concert gradient
+    ww_wv = wnt_w.nodes.new("ShaderNodeTexWave")
+    ww_wv.wave_type = 'BANDS'; ww_wv.bands_direction = 'Y'
+    ww_wv.inputs["Scale"].default_value = 18.0; ww_wv.inputs["Detail"].default_value = 0.0
+    wnt_w.links.new(ww_tc.outputs["UV"], ww_wv.inputs["Vector"])
+    ww_rmp = wnt_w.nodes.new("ShaderNodeValToRGB"); ww_rmp.color_ramp.interpolation = 'EASE'
+    ww_rmp.color_ramp.elements[0].position = 0.05; ww_rmp.color_ramp.elements[0].color = (0.08, 0.32, 0.65, 1.0)
+    wwe1 = ww_rmp.color_ramp.elements.new(0.50);   wwe1.color = (0.92, 0.22, 0.54, 1.0)
+    ww_rmp.color_ramp.elements[-1].position = 0.95; ww_rmp.color_ramp.elements[-1].color = (1.00, 0.74, 0.34, 1.0)
+    wnt_w.links.new(ww_sep.outputs["Y"], ww_rmp.inputs["Fac"])
+    ww_bar = wnt_w.nodes.new("ShaderNodeMapRange"); ww_bar.clamp = True
+    ww_bar.inputs["From Min"].default_value = 0.25; ww_bar.inputs["From Max"].default_value = 0.85
+    ww_bar.inputs["To Min"].default_value = 0.14;   ww_bar.inputs["To Max"].default_value = 1.00
+    wnt_w.links.new(ww_wv.outputs["Fac"], ww_bar.inputs["Value"])
+    ww_mul = wnt_w.nodes.new("ShaderNodeMix"); ww_mul.data_type = 'RGBA'; ww_mul.blend_type = 'MULTIPLY'
+    ww_mul.inputs[0].default_value = 1.0
+    wnt_w.links.new(ww_rmp.outputs["Color"], ww_mul.inputs[6])
+    wnt_w.links.new(ww_bar.outputs["Result"], ww_mul.inputs[7])
+    wing_emit_v = wnt_w.nodes.new("ShaderNodeValue"); wing_emit_v.outputs[0].default_value = 0.78
+    ww_em = wnt_w.nodes.new("ShaderNodeEmission")
+    wnt_w.links.new(ww_mul.outputs[2], ww_em.inputs["Color"])
+    wnt_w.links.new(wing_emit_v.outputs[0], ww_em.inputs["Strength"])
+    wnt_w.links.new(ww_em.outputs["Emission"], ww_out.inputs["Surface"])
+
+    ang_j = math.radians(jumbo_curve)
+    rad_j = jumbo_w / ang_j
+    wing_arc = math.radians(3.45)  # ~3.88m curved wing per side -> spans seamlessly from 16:9 screen to truss towers!
+    wing_gap = math.radians(0.18)
+    for w_side, w_nm in ((-1.0, "ArenaJumboWing_L"), (1.0, "ArenaJumboWing_R")):
+        bm_wg = bmesh.new(); uv_wg = bm_wg.loops.layers.uv.new("UVMap")
+        bm_wb = bmesh.new()
+        w_segs = 8
+        a_start = w_side * (ang_j * 0.5 + wing_gap)
+        a_end   = w_side * (ang_j * 0.5 + wing_gap + wing_arc)
+        if a_start > a_end:
+            a_start, a_end = a_end, a_start
+        w_cols = []
+        w_bf, w_bk = [], []
+        for wi in range(w_segs + 1):
+            uw = wi / float(w_segs)
+            aa = lerp(a_start, a_end, uw)
+            px = rad_j * math.sin(aa)
+            py = -rad_j * (1.0 - math.cos(aa))
+            w_cols.append((uw, bm_wg.verts.new((px, py, -jumbo_h * 0.5)), bm_wg.verts.new((px, py, jumbo_h * 0.5))))
+            hp = jumbo_h * 0.5 + 0.24
+            w_bf.append((bm_wb.verts.new((px, py + 0.05, -hp)), bm_wb.verts.new((px, py + 0.05, hp))))
+            w_bk.append((bm_wb.verts.new((px, py + 0.65, -hp)), bm_wb.verts.new((px, py + 0.65, hp))))
+        for wi in range(w_segs):
+            u0, b0, t0 = w_cols[wi]; u1, b1, t1 = w_cols[wi + 1]
+            fc = bm_wg.faces.new((b0, b1, t1, t0))
+            for lp_w, uv_w in zip(fc.loops, ((u0, 0.0), (u1, 0.0), (u1, 1.0), (u0, 1.0))):
+                lp_w[uv_wg].uv = uv_w
+            bf0, tf0 = w_bf[wi]; bf1, tf1 = w_bf[wi + 1]
+            bk0, tk0 = w_bk[wi]; bk1, tk1 = w_bk[wi + 1]
+            bm_wb.faces.new((bf0, bf1, tf1, tf0)); bm_wb.faces.new((bk1, bk0, tk0, tk1))
+            bm_wb.faces.new((tf0, tf1, tk1, tk0)); bm_wb.faces.new((bf1, bf0, bk0, bk1))
+        bmesh.ops.recalc_face_normals(bm_wg, faces=bm_wg.faces)
+        bmesh.ops.recalc_face_normals(bm_wb, faces=bm_wb.faces)
+        mwg = bpy.data.meshes.new(w_nm + "M"); bm_wg.to_mesh(mwg); bm_wg.free(); set_smooth(mwg)
+        owg = bpy.data.objects.new(w_nm, mwg); owg.data.materials.append(mat_wing)
+        owg.visible_shadow = False; owg.visible_diffuse = False
+        link_obj(owg, col); owg.parent = jumbotron["root"]
+        mwb = bpy.data.meshes.new(w_nm + "_BackM"); bm_wb.to_mesh(mwb); bm_wb.free(); set_smooth(mwb)
+        owb = bpy.data.objects.new(w_nm + "_Back", mwb); owb.data.materials.append(mat_truss)
+        owb.visible_shadow = False
+        link_obj(owb, col); owb.parent = jumbotron["root"]
 
     # 3. THICK ANTI-ALIASED ARENA TRUSS RIGS & SPEAKER LINE ARRAYS (minimum member >= 0.14m -> ZERO 720p moire!)
     bm_tr = bmesh.new()
@@ -1125,6 +1211,7 @@ def build_live_concert_arena(col, mv_clips_dir):
         op = bpy.data.objects.new(f"ArenaPenlights_{gi}", mp)
         op.data.materials.append(pen_mats[gi])
         op.visible_shadow = False
+        op.visible_diffuse = False  # Cycles T4 fast: glossy stage reflection ON, 0 MIS diffuse fireflies!
         link_obj(op, col); op.parent = root
         penlight_groups.append(op)
 
@@ -1148,28 +1235,33 @@ def build_live_concert_arena(col, mv_clips_dir):
             bmesh.ops.create_icosphere(bm_cf, subdivisions=2, radius=sc, matrix=Matrix.Translation((cx, cy, cz)))
             placed_cf += 1
         mcf = bpy.data.meshes.new(f"ArenaConfettiM_{ci}"); bm_cf.to_mesh(mcf); bm_cf.free(); set_smooth(mcf)
-        ocf = bpy.data.objects.new(f"ArenaConfetti_{ci}", mcf); ocf.data.materials.append(mt_c); ocf.visible_shadow = False
+        ocf = bpy.data.objects.new(f"ArenaConfetti_{ci}", mcf); ocf.data.materials.append(mt_c)
+        ocf.visible_shadow = False
+        ocf.visible_diffuse = False
         link_obj(ocf, col); ocf.parent = root
         confetti_groups.append(ocf)
 
-    # 7. ARENA STAGE LIGHTING (dynamically mirrors to warm gold on L18b 'waratta' for dead-symmetric floor reflection!)
+    # 7. ARENA STAGE LIGHTING (Cycles-safe: visible_camera=False, visible_glossy=False -> ZERO sky softboxes!)
     rim_lights = {}
     for l_nm, l_loc, l_rot, l_sx, l_sy, l_en, l_col in (
-        ("ArenaWarmKey",   (  0.0, -3.5, 13.5), (math.radians(12), 0.0, 0.0),               14.0, 6.0, 1450.0, (1.00, 0.84, 0.60)),
-        ("ArenaRimMagL",   (-16.0,  5.0,  9.5), (math.radians(42), 0.0, math.radians(-58)), 10.0, 6.0, 1550.0, (1.00, 0.36, 0.68)),
-        ("ArenaRimCyanR",  ( 16.0,  5.0,  9.5), (math.radians(42), 0.0, math.radians( 58)), 10.0, 6.0, 1050.0, (0.42, 0.72, 1.00)),
+        ("ArenaWarmKey",   (  0.0, -3.5, 13.5), (math.radians(12), 0.0, 0.0),               14.0, 6.0, 1550.0, (1.00, 0.84, 0.60)),
+        ("ArenaRimMagL",   (-16.0,  5.0,  9.5), (math.radians(42), 0.0, math.radians(-58)), 10.0, 6.0, 1650.0, (1.00, 0.36, 0.68)),
+        ("ArenaRimCyanR",  ( 16.0,  5.0,  9.5), (math.radians(42), 0.0, math.radians( 58)), 10.0, 6.0, 1150.0, (0.42, 0.72, 1.00)),
     ):
         ld = bpy.data.lights.new(l_nm, type='AREA')
         ld.shape = 'RECTANGLE'; ld.size = l_sx; ld.size_y = l_sy
         ld.energy = l_en; ld.color = l_col; ld.use_shadow = False
         lo = bpy.data.objects.new(l_nm, ld)
         lo.location = l_loc; lo.rotation_euler = l_rot
+        lo.visible_camera = False
+        lo.visible_glossy = False
         link_obj(lo, col); lo.parent = root
         rim_lights[l_nm] = ld
 
     return {
         "root": root,
         "jumbotron": jumbotron,
+        "wing_emit_val": wing_emit_v,
         "stage_beams": stage_beams,
         "beam_mats": [bm_gold, bm_mag, bm_cyn],
         "penlight_groups": penlight_groups,
@@ -1215,10 +1307,12 @@ def animate_live_concert_arena(arena_info, t, bass=0.0):
         bmt["em"].inputs["Strength"].default_value = base_s * beam_str_mul
         bmt["al_val"].outputs[0].default_value = base_a * beam_al_mul
 
-    # Matte LED Jumbotron: vivid (0.94) on drop 48 & pullback 51, deep center dark vignette (0.84, emit 0.66) behind L18a/L18b!
-    u_txt = smootherstep((t - 79.30) / 0.25) * (1.0 - smootherstep((t - 82.65) / 0.40))
-    arena_info["jumbotron"]["vig_val"].outputs[0].default_value = lerp(0.26, 0.84, u_txt)
-    arena_info["jumbotron"]["emit_val"].outputs[0].default_value = lerp(0.94, 0.66, u_txt) * lerp(1.0, 0.25, u_out) * (0.94 + 0.08 * clamp01(bass))
+    # Matte LED Jumbotron: vivid (0.94) on drop & pullback, subtle center vignette (0.72, emit 0.70) behind L18a/L18b!
+    u_txt = smootherstep((t - 79.30) / 0.25) * (1.0 - smootherstep((t - 82.95) / 0.40))
+    arena_info["jumbotron"]["vig_val"].outputs[0].default_value = lerp(0.24, 0.72, u_txt)
+    arena_info["jumbotron"]["emit_val"].outputs[0].default_value = lerp(0.94, 0.70, u_txt) * lerp(1.0, 0.25, u_out) * (0.94 + 0.08 * clamp01(bass))
+    if arena_info.get("wing_emit_val") is not None:
+        arena_info["wing_emit_val"].outputs[0].default_value = lerp(0.86, 0.62, u_txt) * lerp(1.0, 0.18, u_out) * (0.92 + 0.14 * clamp01(bass))
 
     # Mirror L/R rim lights identically to warm champagne-gold during symmetric 'waratta' centerpiece (u_sym -> 1.0 @ 82.05s)!
     rl = arena_info.get("rim_lights", {})

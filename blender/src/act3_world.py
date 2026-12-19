@@ -103,16 +103,18 @@ def _make_lathe(name, profile, loc, mat, col, parent, segs=32):
     return o
 
 
-def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit_str=0.92, rim_tint=(1.0, 0.65, 0.75)):
+def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit_str=0.92, rim_tint=(1.0, 0.65, 0.75),
+                          subdiv_xy=None):
     """
     2.5D High-Craft Official MV Anime Cel Plate with razor-clean Cycles Alpha transparency,
     subtle cylindrical curve for natural parallax, and delicate warm sunset edge integration.
-    ZERO boxy bounding-rect, ZERO plastic specular glare!
+    Supports optional (nx, nz) subdivision for locked-core outer-edge wind flutter.
     """
     mat = bpy.data.materials.new(name + "_Mat")
     mat.use_nodes = True
     nt = mat.node_tree; nt.nodes.clear()
     out   = nt.nodes.new("ShaderNodeOutputMaterial")
+    lp    = nt.nodes.new("ShaderNodeLightPath")
     trans = nt.nodes.new("ShaderNodeBsdfTransparent")
     bsdf  = nt.nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.inputs["Roughness"].default_value = 0.86
@@ -125,7 +127,6 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
     img.colorspace_settings.name = 'sRGB'
     tex.image = img
 
-    # Clean anti-aliased alpha cutoff + subtle rim tint mix
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
     bsdf.inputs["Emission Strength"].default_value = emit_str
@@ -134,30 +135,48 @@ def _make_anime_cel_plate(name, img_path, w, h, col, parent, curve_deg=0.0, emit
     nt.links.new(tex.outputs["Alpha"], mx.inputs["Fac"])
     nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
     nt.links.new(bsdf.outputs["BSDF"], mx.inputs[2])
-    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
 
-    # Subdivided slightly curved quad (facing -Y toward camera; center bottom at Z=0 or center at (0,0,0)?)
-    # Center cleanly at (0, 0, 0) spanning X in [-w/2, +w/2], Z in [-h/2, +h/2]
+    mx_sh = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Shadow Ray"], mx_sh.inputs["Fac"])
+    nt.links.new(mx.outputs["Shader"], mx_sh.inputs[1])
+    nt.links.new(trans.outputs["BSDF"], mx_sh.inputs[2])
+    nt.links.new(mx_sh.outputs["Shader"], out.inputs["Surface"])
+
     bm = bmesh.new()
     uv_l = bm.loops.layers.uv.new("UVMap")
-    nx = 12 if abs(curve_deg) > 0.5 else 1
+    if subdiv_xy is not None:
+        nx, nz = int(subdiv_xy[0]), int(subdiv_xy[1])
+    else:
+        nx = 12 if abs(curve_deg) > 0.5 else 1
+        nz = 1
     ang_tot = math.radians(curve_deg)
     rad_c = (w / ang_tot) if abs(ang_tot) > 1e-4 else 0.0
-    for ix in range(nx):
-        u0, u1 = ix / float(nx), (ix + 1) / float(nx)
-        if abs(ang_tot) > 1e-4:
-            a0 = (u0 - 0.5) * ang_tot
-            a1 = (u1 - 0.5) * ang_tot
-            x0, y0 = rad_c * math.sin(a0), rad_c * (1.0 - math.cos(a0))
-            x1, y1 = rad_c * math.sin(a1), rad_c * (1.0 - math.cos(a1))
-        else:
-            x0, y0 = (u0 - 0.5) * w, 0.0
-            x1, y1 = (u1 - 0.5) * w, 0.0
-        _add_uv_quad(
-            bm, uv_l,
-            [(x0, y0, -h * 0.5), (x1, y1, -h * 0.5), (x1, y1, h * 0.5), (x0, y0, h * 0.5)],
-            u_range=(u0, u1), v_range=(0.0, 1.0)
-        )
+    grid = []
+    for iz in range(nz + 1):
+        vz = iz / float(nz)
+        pz = (vz - 0.5) * h
+        row = []
+        for ix in range(nx + 1):
+            ux = ix / float(nx)
+            if abs(ang_tot) > 1e-4:
+                a = (ux - 0.5) * ang_tot
+                px = rad_c * math.sin(a)
+                py = rad_c * (1.0 - math.cos(a))
+            else:
+                px = (ux - 0.5) * w
+                py = 0.0
+            row.append((ux, vz, bm.verts.new((px, py, pz))))
+        grid.append(row)
+    for iz in range(nz):
+        for ix in range(nx):
+            u0, v0, b0 = grid[iz][ix]
+            u1, _,  b1 = grid[iz][ix + 1]
+            _,  v1, t1 = grid[iz + 1][ix + 1]
+            _,  _,  t0 = grid[iz + 1][ix]
+            fc = bm.faces.new((b0, b1, t1, t0))
+            for lp_uv, uv in zip(fc.loops, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]):
+                lp_uv[uv_l].uv = uv
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     m = bpy.data.meshes.new(name + "M"); bm.to_mesh(m); bm.free(); set_smooth(m)
     o = bpy.data.objects.new(name, m)
     o.data.materials.append(mat)
@@ -425,7 +444,17 @@ def _make_silky_wind_ribbon_mat(name, col_rgb, emit_str=0.82, max_alpha=0.88):
     nt.links.new(mul2.outputs["Value"], mx.inputs["Fac"])
     nt.links.new(trans.outputs["BSDF"], mx.inputs[1])
     nt.links.new(bsdf.outputs["BSDF"], mx.inputs[2])
-    nt.links.new(mx.outputs["Shader"], out.inputs["Surface"])
+
+    # Cycles T4 optimization: render silky ribbons in Camera + Glossy rays only (0 shadow/diffuse fireflies!)
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    ray_ok = nt.nodes.new("ShaderNodeMath"); ray_ok.operation = 'MAXIMUM'
+    nt.links.new(lp.outputs["Is Camera Ray"], ray_ok.inputs[0])
+    nt.links.new(lp.outputs["Is Glossy Ray"], ray_ok.inputs[1])
+    mx_ray = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(ray_ok.outputs["Value"], mx_ray.inputs["Fac"])
+    nt.links.new(trans.outputs["BSDF"], mx_ray.inputs[1])
+    nt.links.new(mx.outputs["Shader"], mx_ray.inputs[2])
+    nt.links.new(mx_ray.outputs["Shader"], out.inputs["Surface"])
     return mat
 
 
@@ -559,11 +588,69 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     ], prefix="SunRoofBfly")
 
     ld_ss = bpy.data.lights.new("SunsetHeroSun", type='SUN')
-    ld_ss.energy = 3.8; ld_ss.color = (1.0, 0.64, 0.58); ld_ss.angle = math.radians(3.8)
+    ld_ss.energy = 3.8; ld_ss.color = (1.0, 0.66, 0.56); ld_ss.angle = math.radians(9.0)
     lo_ss = bpy.data.objects.new("SunsetHeroSun", ld_ss)
     lo_ss.rotation_euler = Vector((-0.55, 0.65, -0.52)).normalized().to_track_quat('-Z', 'Y').to_euler()
     lo_ss.visible_glossy = False
     link_obj(lo_ss, col); lo_ss.parent = roof_root
+
+    # Warm coral-gold sunset coping bounce fill (Cycles-safe: invisible to camera & glossy)
+    ld_srim = bpy.data.lights.new("SunsetCopingRim", type='AREA')
+    ld_srim.shape = 'RECTANGLE'; ld_srim.size = 10.0; ld_srim.size_y = 4.0
+    ld_srim.energy = 420.0; ld_srim.color = (1.00, 0.52, 0.48); ld_srim.use_shadow = False
+    lo_srim = bpy.data.objects.new("SunsetCopingRim", ld_srim)
+    lo_srim.location = (0.0, 7.0, 4.5); lo_srim.rotation_euler = _aim_euler((0.0, 7.0, 4.5), (0.0, -2.0, 0.6))
+    lo_srim.visible_camera = False; lo_srim.visible_glossy = False
+    link_obj(lo_srim, col); lo_srim.parent = ledge_grp
+
+    # Distant Sunset Tokyo Skyline Silhouettes (2 depth rings grounded to Z=-45m -> ZERO floating skyline!)
+    mat_sky_near = make_pbr_mat(
+        "SunSkylineNear", (0.13, 0.055, 0.13, 1.0), metallic=0.10, roughness=0.78, coat=0.0,
+        emission=(0.24, 0.08, 0.14, 1.0), emission_str=0.22
+    )
+    mat_sky_far = make_pbr_mat(
+        "SunSkylineFar", (0.28, 0.11, 0.18, 1.0), metallic=0.05, roughness=0.86, coat=0.0,
+        emission=(0.48, 0.17, 0.24, 1.0), emission_str=0.42
+    )
+    mat_sky_glw = make_pbr_mat(
+        "SunSkylineWin", (1.00, 0.72, 0.54, 1.0), 0.0, 0.2, 0.0,
+        emission=(1.00, 0.68, 0.46, 1.0), emission_str=1.25
+    )
+    bm_sn, bm_sf, bm_sw = bmesh.new(), bmesh.new(), bmesh.new()
+    rng_ss = random.Random(3071)
+    for ix in range(-18, 19):
+        sx = ix * 4.2 + rng_ss.uniform(-0.9, 0.9)
+        sy = rng_ss.uniform(28.0, 42.0)
+        sw = rng_ss.uniform(2.8, 5.2)
+        sd = rng_ss.uniform(2.6, 4.4)
+        z_top = rng_ss.uniform(-1.5, 4.8) if abs(sx) > 10.0 else rng_ss.uniform(-3.0, 2.2)
+        z_bot = -45.0
+        _add_box(bm_sn, sx, sy, 0.5 * (z_top + z_bot), sw, sd, z_top - z_bot)
+        if rng_ss.random() < 0.35:
+            _add_box(bm_sn, sx, sy, z_top + 0.55, sw * 0.58, sd * 0.58, 1.10)
+        if z_top > 0.2 and abs(sx) > 6.0:
+            for wk in range(3):
+                wx = sx + rng_ss.uniform(-sw * 0.32, sw * 0.32)
+                wz = z_top - rng_ss.uniform(0.6, 2.6)
+                _add_box(bm_sw, wx, sy - sd * 0.51, wz, 0.38, 0.06, 0.20)
+    for ix in range(-22, 23):
+        sx = ix * 5.0 + rng_ss.uniform(-1.2, 1.2)
+        sy = rng_ss.uniform(54.0, 78.0)
+        sw = rng_ss.uniform(3.8, 7.2)
+        sd = rng_ss.uniform(3.6, 6.0)
+        z_top = rng_ss.uniform(-1.0, 7.5) if abs(sx) > 14.0 else rng_ss.uniform(-2.0, 3.6)
+        z_bot = -48.0
+        _add_box(bm_sf, sx, sy, 0.5 * (z_top + z_bot), sw, sd, z_top - z_bot)
+    for nm, bmx, mt in (
+        ("SunSkylineNearObj", bm_sn, mat_sky_near),
+        ("SunSkylineFarObj",  bm_sf, mat_sky_far),
+        ("SunSkylineWinObj",  bm_sw, mat_sky_glw),
+    ):
+        bmesh.ops.recalc_face_normals(bmx, faces=bmx.faces)
+        m = bpy.data.meshes.new(nm + "M"); bmx.to_mesh(m); bmx.free()
+        o = bpy.data.objects.new(nm, m); o.data.materials.append(mt)
+        o.visible_shadow = False
+        link_obj(o, col); o.parent = roof_root
 
     # -----------------------------------------------------------------------
     # PART 7B: ICONIC 3D FREEFALL TOGETHER + SILKY WIDE TRANSLUCENT SATIN WIND BANNERS (Y = 220m)
@@ -572,15 +659,25 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
     fall_root.location = (0.0, 220.0, 0.0)
     link_obj(fall_root, col)
 
-    # Razor-Clean 9.9/10 Official MV Embracing Couple ('mv_fall_couple_hd.png', aspect=1.301)!
+    # Razor-Clean 9.9/10 Official MV Embracing Couple ('mv_fall_couple_hd.png', aspect=1.301)
+    # Subdivided 24x24 mesh with 100% locked central face/body oval + delicate outer-edge hair/cloth breeze flutter!
     fc_h = 3.20; fc_w = fc_h * 1.301
     fall_couple = _make_anime_cel_plate(
         "MV_FallCouplePlate", os.path.join(plates_d, "mv_fall_couple_hd.png"),
-        w=fc_w, h=fc_h, col=col, parent=fall_root, curve_deg=12.0, emit_str=0.96
+        w=fc_w, h=fc_h, col=col, parent=fall_root, curve_deg=12.0, emit_str=0.96,
+        subdiv_xy=(24, 24)
     )
     fall_couple.location = (0.0, 0.0, 0.0)
+    fall_flutter_meta = []
+    for vi, v in enumerate(fall_couple.data.vertices):
+        ux = (v.co.x / max(1e-4, fc_w)) + 0.5
+        vz = (v.co.z / max(1e-4, fc_h)) + 0.5
+        # Central oval (faces, arms, torso) locked strictly at weight=0.0 (ZERO jelly/plenger distortion!)
+        r_core = math.hypot((ux - 0.50) / 0.34, (vz - 0.52) / 0.34)
+        w_edge = smootherstep(clamp01((r_core - 1.00) / 0.42))
+        fall_flutter_meta.append((vi, v.co.x, v.co.y, v.co.z, ux, vz, w_edge))
 
-    # 22 SILKY WIDE TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS (extra-long 28..38m -> ZERO visible flat end caps!)
+    # 26 SILKY TRANSLUCENT SATIN 3D WIND-RIBBON BANNERS (22 mid/background + 4 fast foreground parallax wisps!)
     mat_rib_mint  = _make_silky_wind_ribbon_mat("FallSilkMint",  (0.36, 0.96, 0.74), emit_str=0.88, max_alpha=0.72)
     mat_rib_coral = _make_silky_wind_ribbon_mat("FallSilkCoral", (0.98, 0.44, 0.58), emit_str=0.86, max_alpha=0.72)
     mat_rib_teal  = _make_silky_wind_ribbon_mat("FallSilkTeal",  (0.24, 0.54, 0.64), emit_str=0.68, max_alpha=0.66)
@@ -588,10 +685,16 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
 
     ribbons = []
     rib_mats = [mat_rib_mint, mat_rib_coral, mat_rib_teal, mat_rib_mint, mat_rib_coral, mat_rib_crim]
-    for ri in range(22):
-        # Distribute banners gracefully in rear backdrop & side parallax flanks (NEVER slicing directly in front of couple!)
+    for ri in range(26):
+        # 22 mid/background banners + 4 ultra-thin foreground parallax wisps strictly outside couple's silhouette!
+        is_fg_wisp = (ri >= 22)
         is_wisp = (ri % 6 == 5)
-        if is_wisp:
+        if is_fg_wisp:
+            side_s = -1.0 if (ri % 2 == 0) else 1.0
+            bx = side_s * rng.uniform(2.95, 4.45)
+            by = rng.uniform(-5.4, -3.6)
+            w_rib = rng.uniform(0.14, 0.24)
+        elif is_wisp:
             side_s = -1.0 if (ri % 2 == 0) else 1.0
             bx = side_s * rng.uniform(3.15, 4.80)
             by = rng.uniform(-2.6, 0.8)
@@ -600,11 +703,11 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
             ang = lerp(-math.pi * 0.72, math.pi * 0.72, (ri / 21.0)) + rng.uniform(-0.08, 0.08)
             dist = rng.uniform(4.4, 11.8)
             bx = dist * math.sin(ang)
-            by = abs(dist * math.cos(ang)) + 2.0  # strictly BEHIND the couple plane (Y >= +2.0m) -> ZERO leg occlusion!
+            by = abs(dist * math.cos(ang)) + 2.0
             w_rib = rng.uniform(0.95, 2.15)
 
         z_len = rng.uniform(28.0, 38.0)
-        amp = rng.uniform(0.55, 1.45)
+        amp = rng.uniform(0.32, 0.65) if is_fg_wisp else rng.uniform(0.55, 1.45)
         freq = rng.uniform(0.22, 0.40)
         pts, wds = [], []
         n_pts = 64
@@ -624,7 +727,7 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         ribbons.append({
             "obj": orib,
             "z0": rng.uniform(-14.0, 14.0),
-            "speed": rng.uniform(11.5, 17.5) if is_wisp else rng.uniform(6.2, 10.8),
+            "speed": rng.uniform(19.0, 24.0) if is_fg_wisp else (rng.uniform(11.5, 17.5) if is_wisp else rng.uniform(6.2, 10.8)),
             "span": 36.0,
         })
 
@@ -644,22 +747,34 @@ def build_sunset_rooftop_fall(col, cc0_dir, tex_assets_dir):
         "roof_bfly": roof_sun_bfly,
         "fall_root": fall_root,
         "fall_couple": fall_couple,
+        "fall_flutter_meta": fall_flutter_meta,
         "ribbons": ribbons,
         "fall_bfly": fall_bfly,
     }
 
 
 def animate_sunset_fall(sun_info, t, t_fall_start=47.40):
-    """Smooth upward silky wind-banner velocity tunnel & dramatic weightless rotation progression on Official MV Couple."""
+    """Smooth upward silky wind-banner velocity tunnel + subtle outer-edge hair/cloth flutter (100% locked face/body core!)."""
     dt = max(0.0, t - t_fall_start)
     u_prog = clamp01(dt / 5.20)
     c = sun_info["fall_couple"]
-    c.location = (0.16 * math.sin(dt * 1.05), 0.10 * math.cos(dt * 0.85), lerp(0.18, -0.14, u_prog) + 0.14 * math.sin(dt * 1.3))
+    c.location = (0.14 * math.sin(dt * 1.05), 0.08 * math.cos(dt * 0.85), lerp(0.14, -0.10, u_prog) + 0.10 * math.sin(dt * 1.3))
     c.rotation_euler = (
-        math.radians(3.0 * math.sin(dt * 0.9)),
-        math.radians(lerp(-7.0, 8.5, smootherstep(u_prog)) + 2.5 * math.cos(dt * 0.8)),
-        math.radians(lerp(-6.0, 7.5, smootherstep(u_prog))),
+        math.radians(2.2 * math.sin(dt * 0.9)),
+        math.radians(lerp(-5.5, 6.2, smootherstep(u_prog)) + 1.8 * math.cos(dt * 0.8)),
+        math.radians(lerp(-4.5, 5.5, smootherstep(u_prog))),
     )
+    f_meta = sun_info.get("fall_flutter_meta")
+    if f_meta and c.data and len(c.data.vertices) == len(f_meta):
+        verts = c.data.vertices
+        for vi, bx, by, bz, ux, vz, we in f_meta:
+            if we <= 1e-4:
+                continue
+            ph = dt * 9.5 - vz * 7.2 + ux * 3.1
+            dy = (0.026 * math.sin(ph) + 0.010 * math.cos(ph * 1.7 + 0.6)) * we
+            dz = (0.014 * math.cos(ph * 0.9)) * we
+            verts[vi].co = (bx, by + dy, bz + dz)
+        c.data.update()
     for rb in sun_info["ribbons"]:
         sp = rb["span"]
         rb["obj"].location.z = ((rb["z0"] + dt * rb["speed"] + sp * 0.5) % sp) - sp * 0.5
@@ -944,7 +1059,8 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
             link_obj(o_kn, col); o_kn.parent = bed_root
     lamp_nx, lamp_ny = ns_x - 0.02, bed_y - 1.54
     _make_lathe("BedV2LampBase",  [(0.095, 0.0), (0.105, 0.02), (0.068, 0.08), (0.082, 0.17), (0.042, 0.26), (0.024, 0.30)], (lamp_nx, lamp_ny, ns_top), mat_sheet, col, bed_root, segs=32)
-    _make_lathe("BedV2LampShade", [(0.185, 0.24), (0.125, 0.48), (0.120, 0.48), (0.178, 0.24)], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, col, bed_root, segs=32)
+    o_lshd = _make_lathe("BedV2LampShade", [(0.185, 0.24), (0.125, 0.48), (0.120, 0.48), (0.178, 0.24)], (lamp_nx, lamp_ny, ns_top), mat_lamp_shd, col, bed_root, segs=32)
+    o_lshd.visible_shadow = False
 
     # Delicate Slender Frosted MV Bud Vases + White Cosmos Flower tucked low on left window sill (ZERO bowling pins stabbing text!)
     sill_z = 1.18
@@ -1044,12 +1160,63 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
             bm_e = bm_me if (int(abs(py)) % 8 == 4) else bm_ie
             _add_box(bm_e, side * 15.78, py - 0.80, 8.20, 0.06, 0.06, 15.80)
         _add_box(bm_sc, side * 16.5, 3.0, 16.80, 1.45, 34.0, 1.20)
-    # Low-lying atmospheric misty twilight horizon strictly BELOW subtitle baseline (z_top <= 2.0m -> 100% pure violet sky behind L14a/L14b!)
-    for ix in range(-18, 19):
-        hx = ix * 4.6 + rng.uniform(-0.8, 0.8)
-        hy = rng.uniform(54.0, 76.0)
-        z_top = rng.uniform(0.65, 1.85)
-        _add_box(bm_sc, hx, hy, 0.5 * (z_top - 4.0), rng.uniform(3.4, 5.8), 4.6, z_top + 4.0)
+    # Panoramic twilight Tokyo skyline grounded to Z=-24m strictly BELOW L14a/L14b sky reading band + micro-windows + atmospheric mist!
+    bm_sw_m, bm_sw_r = bmesh.new(), bmesh.new()
+    for ix in range(-22, 23):
+        hx = ix * 4.5 + rng.uniform(-0.8, 0.8)
+        hy = rng.uniform(54.0, 82.0)
+        hw = rng.uniform(3.4, 5.8)
+        hd = 4.8
+        z_top = rng.uniform(1.10, 3.25) if abs(hx) > 8.0 else rng.uniform(0.80, 2.05)
+        z_bot = -24.0
+        _add_box(bm_sc, hx, hy, 0.5 * (z_top + z_bot), hw, hd, z_top - z_bot)
+        if z_top > 1.35:
+            for wk in range(2):
+                wx = hx + rng.uniform(-hw * 0.30, hw * 0.30)
+                wz = rng.uniform(0.45, z_top - 0.30)
+                (bm_sw_m if ((ix + wk) % 2 == 0) else bm_sw_r).verts.ensure_lookup_table()
+                _add_box(bm_sw_m if ((ix + wk) % 2 == 0) else bm_sw_r, wx, hy - hd * 0.51, wz, 0.34, 0.06, 0.18)
+    mat_sanc_wm = make_pbr_mat("IndHorizonWinMint", (0.48, 0.96, 0.82, 1.0), 0.0, 0.2, 0.0, emission=(0.45, 0.95, 0.80, 1.0), emission_str=1.35)
+    mat_sanc_wr = make_pbr_mat("IndHorizonWinRose", (0.98, 0.42, 0.68, 1.0), 0.0, 0.2, 0.0, emission=(0.95, 0.38, 0.65, 1.0), emission_str=1.20)
+    for w_nm, w_bm, w_mt in (("IndHorizonWinMintObj", bm_sw_m, mat_sanc_wm), ("IndHorizonWinRoseObj", bm_sw_r, mat_sanc_wr)):
+        bmesh.ops.recalc_face_normals(w_bm, faces=w_bm.faces)
+        wm = bpy.data.meshes.new(w_nm + "M"); w_bm.to_mesh(wm); w_bm.free()
+        wo = bpy.data.objects.new(w_nm, wm); wo.data.materials.append(w_mt); wo.visible_shadow = False
+        link_obj(wo, col); wo.parent = sanc_root
+
+    # Soft twilight atmospheric horizon mist veil (Camera-ray only -> dissolves horizon seam seamlessly!)
+    mat_sanc_mist = bpy.data.materials.new("IndHorizonMistMat")
+    mat_sanc_mist.use_nodes = True
+    if hasattr(mat_sanc_mist, "surface_render_method"):
+        mat_sanc_mist.surface_render_method = 'BLENDED'
+    mnt = mat_sanc_mist.node_tree; mnt.nodes.clear()
+    m_out = mnt.nodes.new("ShaderNodeOutputMaterial")
+    m_lp  = mnt.nodes.new("ShaderNodeLightPath")
+    m_tr  = mnt.nodes.new("ShaderNodeBsdfTransparent")
+    m_em  = mnt.nodes.new("ShaderNodeEmission")
+    m_em.inputs["Color"].default_value = (0.14, 0.12, 0.46, 1.0)
+    m_tc  = mnt.nodes.new("ShaderNodeTexCoord")
+    m_sep = mnt.nodes.new("ShaderNodeSeparateXYZ")
+    mnt.links.new(m_tc.outputs["UV"], m_sep.inputs["Vector"])
+    m_rmp = mnt.nodes.new("ShaderNodeValToRGB"); m_rmp.color_ramp.interpolation = 'EASE'
+    m_rmp.color_ramp.elements[0].position = 0.00; m_rmp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
+    me1 = m_rmp.color_ramp.elements.new(0.18);    me1.color = (0.34, 0.34, 0.34, 1.0)
+    m_rmp.color_ramp.elements[-1].position = 0.92; m_rmp.color_ramp.elements[-1].color = (0.0, 0.0, 0.0, 1.0)
+    mnt.links.new(m_sep.outputs["Y"], m_rmp.inputs["Fac"])
+    mnt.links.new(m_rmp.outputs["Color"], m_em.inputs["Strength"])
+    m_add = mnt.nodes.new("ShaderNodeAddShader")
+    mnt.links.new(m_tr.outputs["BSDF"], m_add.inputs[0])
+    mnt.links.new(m_em.outputs["Emission"], m_add.inputs[1])
+    m_mx = mnt.nodes.new("ShaderNodeMixShader")
+    mnt.links.new(m_lp.outputs["Is Camera Ray"], m_mx.inputs["Fac"])
+    mnt.links.new(m_tr.outputs["BSDF"], m_mx.inputs[1])
+    mnt.links.new(m_add.outputs["Shader"], m_mx.inputs[2])
+    mnt.links.new(m_mx.outputs["Shader"], m_out.inputs["Surface"])
+    bm_hm = bmesh.new(); uv_hm = bm_hm.loops.layers.uv.new("UVMap")
+    _add_uv_quad(bm_hm, uv_hm, [(-95.0, 62.0, -0.5), (95.0, 62.0, -0.5), (95.0, 62.0, 11.5), (-95.0, 62.0, 11.5)])
+    m_hm = bpy.data.meshes.new("IndHorizonMistM"); bm_hm.to_mesh(m_hm); bm_hm.free()
+    o_hm = bpy.data.objects.new("IndHorizonMist", m_hm); o_hm.data.materials.append(mat_sanc_mist); o_hm.visible_shadow = False
+    link_obj(o_hm, col); o_hm.parent = sanc_root
 
     # GROUNDED MONUMENTAL APPLE MUSIC SING ARCHITECTURAL MONOLITH (center (-1.10, 6.80, 2.52)) - 9.4->9.8 HERO!
     mx_c, my_c, mz_c = -1.10, 6.80, 2.52
@@ -1090,16 +1257,15 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     o_ams = bpy.data.objects.new("AM_MonolithSanc", m_ams); o_ams.data.materials.append(mat_am_sanc)
     link_obj(o_ams, col); o_ams.parent = sanc_root
 
-    # Permanent Architectural MV Gallery Tower placed cleanly forward-right at (9.45, 28.80, 3.70):
-    # -> 100% OFF right edge on 12, then wide ~115px sky gap from L14a/L14b on 13 & 14!
+    # Permanent Architectural MV Gallery Tower placed cleanly forward-right (100% OFF on 12, u_max <= 0.96 on 13 & 14!)
     bb_sanc_mv = build_architectural_billboard(
         "BBAct3SancMV", col, w=5.60, h=3.15,
         image_path=os.path.join(mv_clips_dir, "act3_4", "f_0001.jpg"),
         truss_style='rooftop_tower', leg_height=2.2, emission_strength=0.94,
         spill_color=(0.48, 0.96, 0.76), spill_energy=110.0, parent=sanc_root
     )
-    bb_sanc_mv["root"].location = (9.45, 28.80, 3.70)
-    bb_sanc_mv["root"].rotation_euler = (0.0, 0.0, math.radians(-24.0))
+    bb_sanc_mv["root"].location = (8.80, 30.80, 3.68)
+    bb_sanc_mv["root"].rotation_euler = (0.0, 0.0, math.radians(-22.0))
 
     # 12 HAND-CURATED DAINTY Pastel-Mint Butterflies framing pure sky negative space (ZERO bezel/letter/neon collisions!)
     sanc_bfly_specs = [
@@ -1135,6 +1301,7 @@ def build_dark_teal_bedroom_sanctuary(col, cc0_dir, tex_assets_dir, mv_clips_dir
     )):
         ld = bpy.data.lights.new(f"IndSancSpot_{si}", type='SPOT')
         ld.energy = sen; ld.spot_size = math.radians(86.0); ld.spot_blend = 0.70; ld.color = scol
+        ld.shadow_soft_size = 0.65
         lo = bpy.data.objects.new(f"IndSancSpot_{si}", ld)
         lo.location = (sx, sy, sz)
         lo.visible_glossy = False; lo.visible_camera = False
